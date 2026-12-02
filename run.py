@@ -163,12 +163,26 @@ def start_dev_server() -> "tuple[subprocess.Popen, str | None]":
         ready.set()  # output ended, so the server has exited
 
     threading.Thread(target=pump, daemon=True).start()
-    ready.wait(STARTUP_TIMEOUT)
+    try:
+        ready.wait(STARTUP_TIMEOUT)
+    except BaseException:
+        # Interrupted before the caller has the handle: stop the server here,
+        # or nothing else will.
+        stop(server)
+        raise
     if found and server.poll() is None:
         return server, found[0]
-    kill_tree(server)
-    server.wait()
+    stop(server)
     return server, None
+
+
+def stop(proc: subprocess.Popen) -> None:
+    """Terminate a process tree and reap it, waiting a bounded time."""
+    kill_tree(proc)
+    try:
+        proc.wait(timeout=15)
+    except subprocess.TimeoutExpired:
+        pass
 
 
 def remove_profile(profile: str) -> None:
@@ -237,13 +251,15 @@ def serve(route: str = "") -> int:
 
     if not browser:
         print(f"\nOpening {url}. Press Ctrl+C to stop.\n")
-        webbrowser.open(url)
         try:
+            # In the background: on Unix the fallback can be a text browser that
+            # blocks until it quits, and the server must stay watched meanwhile.
+            threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
             return server.wait()
         except KeyboardInterrupt:
             return 0
         finally:
-            kill_tree(server)
+            stop(server)
 
     print("\nTrinket is open; the dev server stops when you close the window.\n")
     # A throwaway profile keeps this window out of your real browser session,
@@ -273,13 +289,9 @@ def serve(route: str = "") -> int:
     except KeyboardInterrupt:
         return 0
     finally:
-        kill_tree(server)
+        stop(server)
         if window is not None:
-            kill_tree(window)
-            try:
-                window.wait(timeout=15)
-            except subprocess.TimeoutExpired:
-                pass
+            stop(window)
         remove_profile(profile)
 
 

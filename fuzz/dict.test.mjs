@@ -19,7 +19,7 @@ describe('fuzz dictionaries', () => {
   });
 
   it.each(files)('%s parses as a libFuzzer dictionary', (file) => {
-    expect(dictErrors(readFileSync(path.join(dictDir, file), 'utf8'))).toEqual([]);
+    expect(dictErrors(readFileSync(path.join(dictDir, file)))).toEqual([]);
   });
 
   it.each(files)('%s belongs to a target', (file) => {
@@ -49,6 +49,18 @@ oct="(\101)"`;
       { line: 2, text: String.raw`esc="(a\)b)"` },
       { line: 3, text: String.raw`oct="(\101)"` },
     ]);
+  });
+
+  it('rejects a zero-byte file', () => {
+    expect(dictErrors(Buffer.alloc(0))).toHaveLength(1);
+  });
+
+  it('rejects raw non-ASCII bytes inside quotes, accepts them as \\x escapes', () => {
+    const raw = Buffer.from('ok="a"\nkw="café"\n', 'utf8');
+    expect(dictErrors(raw)).toEqual([{ line: 2, text: 'kw="café"' }]);
+    expect(dictErrors(Buffer.from('kw="caf\\xc3\\xa9"\n'))).toEqual([]);
+    // A comment may hold any bytes: libFuzzer skips the line.
+    expect(dictErrors(Buffer.from('# café\n"a"\n', 'utf8'))).toEqual([]);
   });
 
   it('rejects unquoted, unterminated and empty values', () => {

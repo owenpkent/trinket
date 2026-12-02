@@ -47,7 +47,8 @@ jobs:
           echo "${GL_SHA256}  gl.tgz" | sha256sum -c -
           sudo tar -xzf gl.tgz -C /usr/local/bin gitleaks
       - name: Gitleaks (SARIF)
-        run: gitleaks dir . --report-format sarif --report-path gitleaks.sarif --no-banner --exit-code 0
+        # --redact=100: the report must never hold the matched credential.
+        run: gitleaks dir . --redact=100 --report-format sarif --report-path gitleaks.sarif --no-banner --exit-code 0
 
       # ---- semgrep + zizmor ----
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -72,14 +73,29 @@ jobs:
         run: |
           pip install pip-audit
           pip-audit -f json -o pip-audit.json || true
+      # The audits exit non-zero when they find something, which is not a
+      # failure here, so their exit code is ignored. What is checked is that
+      # each wrote a report that parses: an empty or broken report would
+      # otherwise pass as "nothing found".
       - name: npm audit (if package.json present)
         if: hashFiles('package.json') != ''
-        run: npm audit --json > npm-audit.json || true
-      - name: cargo audit (if Cargo.toml present)
-        if: hashFiles('Cargo.toml', 'src-tauri/Cargo.toml') != ''
         run: |
-          cargo install cargo-audit --quiet
-          cargo audit --json > cargo-audit.json || true
+          npm audit --json > npm-audit.json || true
+          python -c "import json; d = json.load(open('npm-audit.json')); assert 'vulnerabilities' in d, d.get('error')"
+      - name: cargo audit (if Cargo.lock present)
+        if: hashFiles('Cargo.lock', 'src-tauri/Cargo.lock') != ''
+        run: |
+          cargo install cargo-audit --locked --quiet
+          lock=Cargo.lock
+          [ -f "$lock" ] || lock=src-tauri/Cargo.lock
+          cargo audit --file "$lock" --json > cargo-audit.json || true
+          python -c "import json; d = json.load(open('cargo-audit.json')); assert 'vulnerabilities' in d"
+
+      # Before anything reads or uploads the reports: drop matched text, so a
+      # detected secret is never copied into an artifact or a PR comment.
+      - name: Scrub matched text from SARIF
+        if: always()
+        run: python .github/scripts/scrub_sarif.py gitleaks.sarif semgrep.sarif zizmor.sarif
 
       # ---- reviewdog PR-inline comments ----
       - name: Install reviewdog
@@ -166,46 +182,11 @@ jobs:
         if: steps.download.outcome == 'failure'
         run: |
           echo "::warning::download-artifact failed (artifact absent, or a digest mismatch under v8's error-by-default). No issues were filed from this run; the scan job's findings are unread, not clean."
+      # Only from reports that downloaded and verified cleanly: v8 extracts
+      # before it checks digests, so a failed download can still leave files.
       - name: File issues for high/critical findings
+        if: steps.download.outcome == 'success'
         env: { GH_TOKEN: '${{ github.token }}' }
-        run: |
-          python <<'PY'
-          import json, subprocess, sys
-          from pathlib import Path
-          def existing_titles():
-              out = subprocess.run(["gh","issue","list","--state","open","--label",
-                                    "security-finding","--json","title","-L","200"],
-                                   capture_output=True, text=True, check=True).stdout
-              return {x["title"] for x in json.loads(out or "[]")}
-          existing = existing_titles()
-          opened = 0
-          for sarif_path in Path("artifacts").rglob("*.sarif"):
-              try: data = json.loads(sarif_path.read_text())
-              except Exception: continue
-              tool = sarif_path.stem
-              for run in data.get("runs", []):
-                  rules = {r.get("id"): r for r in (run.get("tool",{}).get("driver",{}).get("rules") or [])}
-                  for res in run.get("results", []):
-                      level = (res.get("level") or "warning").lower()
-                      rule_id = res.get("ruleId","?")
-                      sec_sev = float((rules.get(rule_id,{}).get("properties",{}) or {}).get("security-severity") or 0)
-                      if level != "error" and sec_sev < 7.0: continue
-                      msg = (res.get("message") or {}).get("text","")
-                      locs = res.get("locations",[]) or []
-                      where = ""
-                      if locs:
-                          phys = (locs[0].get("physicalLocation") or {})
-                          where = (phys.get("artifactLocation") or {}).get("uri","")
-                          line = (phys.get("region") or {}).get("startLine","?")
-                          where = f"{where}:{line}"
-                      title = f"[security] {tool}/{rule_id} - {where}"
-                      if title in existing: continue
-                      body = f"**Tool:** `{tool}`\n**Rule:** `{rule_id}`\n**Location:** `{where}`\n\n{msg}\n\n---\n_Auto-filed by security workflow._"
-                      try:
-                          subprocess.run(["gh","issue","create","--title",title,"--body",body,
-                                          "--label","security-finding,automated"], check=True)
-                          existing.add(title); opened += 1
-                      except subprocess.CalledProcessError as e:
-                          print(f"gh issue create failed: {e}", file=sys.stderr)
-          print(f"Opened {opened} issue(s).")
-          PY
+        # SARIF plus the npm, cargo and pip audit JSON; creates its labels and
+        # fails the job if a report is unreadable or an issue cannot be filed.
+        run: python .github/scripts/file_security_issues.py artifacts

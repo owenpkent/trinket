@@ -12,6 +12,14 @@ All notable changes to this project are documented here. The format follows
   semgrep, zizmor, npm and cargo audits on every push and pull request, plus a
   daily run with OpenSSF Scorecard that files issues for high findings. A
   pre-commit config runs gitleaks and pins Action SHAs locally.
+- Reports are redacted before upload (gitleaks `--redact`, snippets and quoted
+  secret matches stripped), cargo audit reads `src-tauri/Cargo.lock`, and the
+  daily run files one issue per vulnerable package from the npm and cargo
+  audits as well as the SARIF scanners. The pre-push hook scans the outgoing
+  commits rather than the index.
+- `npm audit fix` cleared 14 advisories in development dependencies. The one
+  left, `tar` 7 under Jazzer.js's `cmake-js`, has no upstream fix yet; `tar` 8
+  breaks the way `cmake-js` calls it, so it is not overridden.
 - Every GitHub Action in CI and Pages is pinned to a commit SHA, and checkouts
   no longer keep the token on disk.
 - `hexToRgb` rejects strings `parseInt` would only partly read, such as `12zzzz`

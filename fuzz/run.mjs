@@ -5,7 +5,15 @@
 // lives in fuzz/.corpus/<target>/ (untracked) and is seeded from the committed
 // fuzz/corpus/<target>/; crashing inputs land in fuzz/crashes/<target>/.
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -58,12 +66,17 @@ if (merge) {
   // fuzz/.corpus-min/<target>/ (untracked). The inputs are the committed seeds
   // and the evolved corpus, or the directory given as the last argument (for
   // example a cached nightly corpus downloaded and unpacked).
-  const fresh = path.join(root, 'fuzz/.corpus-min', target);
-  rmSync(fresh, { recursive: true, force: true });
-  mkdirSync(fresh, { recursive: true });
+  // Resolve every path first. The merge goes into a temporary directory and
+  // replaces the previous output only once it has succeeded, so the output can
+  // safely be an input (a second merge of .corpus-min/<target>) and a failed
+  // merge keeps the last good result.
+  const final = path.join(root, 'fuzz/.corpus-min', target);
+  const fresh = path.join(root, 'fuzz/.corpus-min', `.tmp-${target}-${process.pid}`);
   const inputs = args[1]
     ? [path.resolve(args[1])]
     : [path.join(root, 'fuzz/corpus', target), evolved].filter((d) => existsSync(d));
+  rmSync(fresh, { recursive: true, force: true });
+  mkdirSync(fresh, { recursive: true });
   const mergeRun = spawnSync(
     process.execPath,
     [
@@ -80,15 +93,22 @@ if (merge) {
     ],
     { cwd: root, stdio: 'inherit' },
   );
-  if (mergeRun.status === 0 && readdirSync(fresh).length === 0) {
+  if (mergeRun.status !== 0) {
+    rmSync(fresh, { recursive: true, force: true });
+    process.exit(mergeRun.status ?? 1);
+  }
+  if (readdirSync(fresh).length === 0) {
     // On Windows libFuzzer may record no coverage features for any input, so it
     // keeps nothing. Do not trust an empty result; run the merge on Linux.
+    rmSync(fresh, { recursive: true, force: true });
     console.error(
       `merge kept no inputs for ${target}: either the corpus adds no coverage or this platform does not report it`,
     );
     process.exit(3);
   }
-  process.exit(mergeRun.status ?? 1);
+  rmSync(final, { recursive: true, force: true });
+  renameSync(fresh, final);
+  process.exit(0);
 }
 
 const crashes = path.join(root, 'fuzz/crashes', target);
@@ -107,7 +127,7 @@ const hasDict = existsSync(dictFile);
 if (hasDict) {
   // libFuzzer gives up on a dictionary it cannot parse, and the process still
   // exits 0. Refuse it here, with the lines named.
-  const errors = dictErrors(readFileSync(dictFile, 'utf8'));
+  const errors = dictErrors(readFileSync(dictFile));
   if (errors.length > 0) {
     console.error(`invalid libFuzzer dictionary ${path.relative(root, dictFile)}:`);
     for (const { line, text } of errors) console.error(`  line ${line}: ${text}`);
