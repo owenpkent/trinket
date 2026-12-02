@@ -1,0 +1,9 @@
+# Hex color shapes and the things parseInt would wrongly accept.
+hash="#"
+hex0x="0x"
+plus="+"
+minus="-"
+white="#ffffff"
+short="#fff"
+comma=","
+space=" "

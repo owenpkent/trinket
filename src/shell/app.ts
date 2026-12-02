@@ -2,6 +2,7 @@ import { allToys, getToy, type ToyDefinition } from '@sdk';
 import { isAlwaysOnTop, isDesktop, toggleAlwaysOnTop } from './desktop';
 import { mountToy, type ToyHost } from './host';
 import { createPanel } from './panel';
+import { routeId } from './route';
 
 /**
  * The shell: a shelf of toys, and a stage that runs one at a time.
@@ -66,7 +67,7 @@ export function startApp(root: HTMLElement): void {
   };
 
   const route = (): void => {
-    const id = window.location.hash.replace(/^#\/?/, '').trim();
+    const id = routeId(window.location.hash);
     if (!id) {
       showShelf();
       return;

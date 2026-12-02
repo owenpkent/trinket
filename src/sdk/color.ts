@@ -1,13 +1,17 @@
 /** Color helpers shared by toys and the shell. */
 
-/** Parse #rgb or #rrggbb into normalized 0..1 components. */
+// Checked up front because parseInt alone stops at the first bad digit and
+// accepts a sign or a 0x prefix, so "12zzzz" would parse as 0x12.
+const HEX6 = /^[0-9a-f]{6}$/i;
+
+/** Parse #rgb or #rrggbb into normalized 0..1 components; anything else is white. */
 export function hexToRgb(hex: string): [number, number, number] {
   let body = hex.trim().replace(/^#/, '');
   if (body.length === 3) {
     body = body[0] + body[0] + body[1] + body[1] + body[2] + body[2];
   }
+  if (!HEX6.test(body)) return [1, 1, 1];
   const value = Number.parseInt(body, 16);
-  if (body.length !== 6 || Number.isNaN(value)) return [1, 1, 1];
   return [((value >> 16) & 255) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255];
 }
 

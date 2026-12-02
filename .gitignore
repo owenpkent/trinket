@@ -14,3 +14,9 @@ _scratch/
 # Generated from assets/icon.svg by `npm run icon`.
 assets/icon.png
 *.tsbuildinfo
+
+# Jazzer.js fuzzing: bundles, evolved corpus, crashing inputs (seeds in fuzz/corpus are tracked)
+out/
+fuzz/.corpus/
+fuzz/.corpus-min/
+fuzz/crashes/

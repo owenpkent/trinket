@@ -1,0 +1,7 @@
+# Location hash shapes.
+hash="#"
+route="#/"
+proto="__proto__"
+ctor="constructor"
+dash="-"
+space=" "

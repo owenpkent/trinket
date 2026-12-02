@@ -6,6 +6,32 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- A `security` workflow (from the security-tooling bootstrap): gitleaks,
+  semgrep, zizmor, npm and cargo audits on every push and pull request, plus a
+  daily run with OpenSSF Scorecard that files issues for high findings. A
+  pre-commit config runs gitleaks and pins Action SHAs locally.
+- Every GitHub Action in CI and Pages is pinned to a commit SHA, and checkouts
+  no longer keep the token on disk.
+- `hexToRgb` rejects strings `parseInt` would only partly read, such as `12zzzz`
+  or `0x1234`, and falls back to white instead of an unrelated colour.
+- Nightly coverage-guided fuzzing (Jazzer.js) of the URL hash routing and color
+  parsing. Crashes open a `Fuzz crash: <target>` issue; it is not a PR gate.
+- Vite raised to 7.3.8, fixing a remote code execution flaw in the dev server
+  (GHSA-p4f5-76q4-ffq7) and a Windows command injection in its editor
+  integration (GHSA-587h-7wmj-h5pm). Only `run.py` and `npm run dev` were
+  affected; the Pages site and desktop builds serve static files.
+- `run.py` opens the app window only after Vite reports that it is listening,
+  binds it to `127.0.0.1` and opens exactly that address, so another program on
+  port 5173 can no longer stand in for Trinket. A failed start now exits non-zero.
+- `run.py` deletes its temporary browser profile on every exit, Ctrl+C included.
+- The Pages workflow grants `pages: write` and `id-token: write` only to the
+  deploy job; the build job, which runs npm install scripts, is read-only.
+- The desktop webview's capability is cut from `core:default` to the single
+  always-on-top permission, and pinning now uses Tauri's window API rather than
+  a custom command.
+
 ## [0.1.0] - 2026-08-18
 
 First cut. The platform and four toys.

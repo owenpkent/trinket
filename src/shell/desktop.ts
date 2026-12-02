@@ -21,8 +21,10 @@ export async function toggleAlwaysOnTop(): Promise<boolean> {
   if (!isDesktop()) return false;
   const next = !alwaysOnTop;
   try {
-    const { invoke } = await import('@tauri-apps/api/core');
-    await invoke('set_always_on_top', { value: next });
+    // The built-in window API, so the webview needs only the one permission
+    // granted in src-tauri/capabilities/default.json.
+    const { getCurrentWindow } = await import('@tauri-apps/api/window');
+    await getCurrentWindow().setAlwaysOnTop(next);
     alwaysOnTop = next;
   } catch (error) {
     // Losing the pin is not worth interrupting play over; leave the flag alone.

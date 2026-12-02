@@ -18,6 +18,7 @@ python run.py toy <id>   # straight into one toy
 npm run verify           # types, lint, tests. Run this before you finish.
 npm run format           # prettier
 npm run build            # static site into dist/
+npm run fuzz -- <target> [seconds]  # route or color; nightly in CI, see CONTRIBUTING.md
 ```
 
 `npm run verify` is the gate. CI additionally runs `prettier --check` and a
@@ -31,6 +32,7 @@ src/shell/    the shelf, the toy host, the generated control panel
 src/toys/     one directory per toy, plus index.ts which registers them
 src-tauri/    the desktop window
 tests/        pure logic only, runs under Node with no DOM
+fuzz/         Jazzer.js targets, seeds and dictionaries (nightly, not a PR gate)
 docs/         TOY_API.md is the reference for everything a toy can do
 ```
 

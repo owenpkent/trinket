@@ -94,6 +94,34 @@ one way` is useful. `// loop over cells` is not.
 - **No em dashes** in code, comments, docs or commit messages. Use a comma, a
   colon, parentheses, or a full stop.
 
+## Coverage-guided fuzzing
+
+The little input Trinket does not produce itself is fuzzed with
+[Jazzer.js](https://github.com/CodeIntelligenceTesting/jazzer.js) (libFuzzer, in
+process). Targets are `fuzz/targets/<name>.fuzz.ts`, seeded from
+`fuzz/corpus/<name>/`, with an optional dictionary in `fuzz/dict/<name>.dict`:
+
+| Target  | Function under test                                              |
+| ------- | ---------------------------------------------------------------- |
+| `route` | `routeId`, the URL hash from a link, and the registry lookup     |
+| `color` | `hexToRgb`, `rgbToHex` and `buildRampLut` over arbitrary strings |
+
+```bash
+npm run fuzz -- route 30    # one target for 30 seconds (default 60, or FUZZ_SECONDS)
+npm run fuzz:merge -- route # minimize a corpus into fuzz/.corpus-min/route/
+```
+
+It is not a PR gate. The [nightly workflow](.github/workflows/fuzz.yml) runs each
+target for ten minutes, caches the evolved corpus, and on a crash uploads the
+input and opens (or comments on) an issue titled `Fuzz crash: <target>`. A fixed
+crash gets a regression test in `tests/`. The evolved corpus (`fuzz/.corpus/`)
+and crashing inputs (`fuzz/crashes/`) are untracked.
+
+No input is expected to throw, so any exception, a hang past 10 seconds, or an
+out-of-memory is a finding. libFuzzer exits 0 on a
+dictionary it cannot parse, so `fuzz/dict.test.mjs` validates every dictionary
+in `npm test`, and `fuzz/run.mjs` fails any run that ends before its time budget.
+
 ## Reporting a problem
 
 Open an issue with your OS, browser or desktop build, GPU if the toy is a WebGL
