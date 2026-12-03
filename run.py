@@ -25,7 +25,6 @@ import argparse
 import os
 import re
 import shutil
-import socket
 import subprocess
 import sys
 import tempfile
@@ -36,9 +35,11 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent
 TOYS = REPO / "src" / "toys"
-# Vite is pinned to this port (strictPort) in vite.config.ts.
-DEV_PORT = 5173
-DEV_URL = f"http://localhost:{DEV_PORT}/"
+# Vite is pinned to port 5173 (strictPort) in vite.config.ts. The launcher binds
+# it to IPv4 loopback explicitly, so the address it opens is the one Vite holds.
+DEV_HOST = "127.0.0.1"
+# How long to wait for Vite to report that it is listening.
+STARTUP_TIMEOUT = 90.0
 WINDOW_SIZE = "1100,720"
 
 
@@ -122,20 +123,80 @@ def kill_tree(proc: subprocess.Popen) -> None:
         proc.terminate()
 
 
-def wait_for_port(host: str, port: int, timeout: float = 90.0) -> bool:
-    """Return True once something is listening, else False on timeout.
+ANSI = re.compile(rb"\x1b\[[0-9;]*m")
+LOCAL_URL = re.compile(r"Local:\s+(http://\S+)")
 
-    Connects by hostname so it matches however the browser resolves it: Vite may
-    bind IPv6 (::1) or IPv4 (127.0.0.1), and checking only one would miss the other.
+
+def start_dev_server() -> "tuple[subprocess.Popen, str | None]":
+    """Start Vite and wait until it reports that it is listening.
+
+    Returns the server process and the exact URL it bound. The URL is None if
+    the server exited first (most often because port 5173 is taken) or never
+    came up. Nothing else counts as a readiness signal: a bare TCP connect would
+    also succeed against any other program that happens to own the port.
     """
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        try:
-            with socket.create_connection((host, port), timeout=1):
-                return True
-        except OSError:
-            time.sleep(0.4)
-    return False
+    env = dict(os.environ)
+    if sys.stdout.isatty():
+        env.setdefault("FORCE_COLOR", "1")  # keep Vite's colours through the pipe
+    command = [need("npm"), "run", "dev", "--", "--host", DEV_HOST]
+    found: "list[str]" = []
+    ready = threading.Event()
+    server: "subprocess.Popen | None" = None
+
+    def pump(proc: subprocess.Popen) -> None:
+        # Echo everything Vite prints, and keep draining the pipe after startup
+        # so a chatty server can never block on a full buffer.
+        assert proc.stdout is not None
+        for raw in iter(proc.stdout.readline, b""):
+            sys.stdout.buffer.write(raw)
+            sys.stdout.flush()
+            if not ready.is_set():
+                match = LOCAL_URL.search(ANSI.sub(b"", raw).decode("utf-8", "replace"))
+                if match:
+                    found.append(match.group(1))
+                    ready.set()
+        ready.set()  # output ended, so the server has exited
+
+    # Everything from the moment the child exists until the caller has its
+    # handle is guarded: an interrupt anywhere in here (starting the reader
+    # thread included) stops the server, or nothing else would.
+    try:
+        server = subprocess.Popen(
+            command,
+            cwd=str(REPO),
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+        )
+        threading.Thread(target=pump, args=(server,), daemon=True).start()
+        ready.wait(STARTUP_TIMEOUT)
+        if found and server.poll() is None:
+            return server, found[0]
+    except BaseException:
+        if server is not None:
+            stop(server)
+        raise
+    stop(server)
+    return server, None
+
+
+def stop(proc: subprocess.Popen) -> None:
+    """Terminate a process tree and reap it, waiting a bounded time."""
+    kill_tree(proc)
+    try:
+        proc.wait(timeout=15)
+    except subprocess.TimeoutExpired:
+        pass
+
+
+def remove_profile(profile: str) -> None:
+    """Delete a throwaway browser profile, retrying while Windows releases locks."""
+    for _ in range(20):
+        shutil.rmtree(profile, ignore_errors=True)
+        if not os.path.exists(profile):
+            return
+        time.sleep(0.25)
+    print(f"(Could not remove the temporary browser profile at {profile}.)")
 
 
 # --- actions ---------------------------------------------------------------
@@ -175,61 +236,67 @@ def serve(route: str = "") -> int:
 
     With a Chromium browser present the toy gets its own frameless-ish window and
     the server stops when that window closes, which is the behaviour you want
-    from something you open, fiddle with, and shut again.
+    from something you open, fiddle with, and shut again. Returns non-zero if
+    the server could not start.
     """
     ensure_deps()
-    url = DEV_URL + (f"#/{route}" if route else "")
-    server = subprocess.Popen([need("npm"), "run", "dev"], cwd=str(REPO))
     browser = find_browser()
-
-    if browser:
-        print("\nStarting Trinket; the dev server stops when you close the window.\n")
-
-        def app_window() -> None:
-            if not wait_for_port("localhost", DEV_PORT):
-                print(f"\n(Server did not come up; open {url} manually.)")
-                return
-            # A throwaway profile keeps this window out of your real browser
-            # session, so closing it cannot take your tabs with it.
-            profile = tempfile.mkdtemp(prefix="trinket_win_")
-            window = subprocess.Popen(
-                [
-                    browser,
-                    f"--app={url}",
-                    f"--user-data-dir={profile}",
-                    f"--window-size={WINDOW_SIZE}",
-                    "--new-window",
-                    "--no-first-run",
-                    "--no-default-browser-check",
-                ]
-            )
-            window.wait()  # blocks until the user closes the app window
-            print("\nWindow closed; stopping the dev server.")
-            kill_tree(server)
-            shutil.rmtree(profile, ignore_errors=True)
-
-        threading.Thread(target=app_window, daemon=True).start()
-        try:
-            server.wait()
-        except KeyboardInterrupt:
-            kill_tree(server)
-        return 0
-
-    print(f"Starting the Vite dev server; opening {url} when it is ready.")
-    print("Press Ctrl+C to stop.\n")
-
-    def open_when_ready() -> None:
-        if wait_for_port("localhost", DEV_PORT):
-            webbrowser.open(url)
-        else:
-            print(f"\n(Server did not come up in time; open {url} manually.)")
-
-    threading.Thread(target=open_when_ready, daemon=True).start()
+    print("\nStarting the Vite dev server...\n")
     try:
-        return server.wait()
+        server, base = start_dev_server()
     except KeyboardInterrupt:
-        kill_tree(server)
         return 0
+    if base is None:
+        code = server.returncode or 1
+        print(f"\nThe dev server did not start (exit code {code}). If another program")
+        print("is using port 5173, close it and try again.")
+        return code
+    url = base + (f"#/{route}" if route else "")
+
+    if not browser:
+        print(f"\nOpening {url}. Press Ctrl+C to stop.\n")
+        try:
+            # In the background: on Unix the fallback can be a text browser that
+            # blocks until it quits, and the server must stay watched meanwhile.
+            threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
+            return server.wait()
+        except KeyboardInterrupt:
+            return 0
+        finally:
+            stop(server)
+
+    print("\nTrinket is open; the dev server stops when you close the window.\n")
+    # A throwaway profile keeps this window out of your real browser session,
+    # so closing it cannot take your tabs with it. It keeps history and cookies,
+    # so it is deleted on every way out, Ctrl+C included.
+    profile = tempfile.mkdtemp(prefix="trinket_win_")
+    window = None
+    try:
+        window = subprocess.Popen(
+            [
+                browser,
+                f"--app={url}",
+                f"--user-data-dir={profile}",
+                f"--window-size={WINDOW_SIZE}",
+                "--new-window",
+                "--no-first-run",
+                "--no-default-browser-check",
+            ]
+        )
+        while window.poll() is None:
+            if server.poll() is not None:
+                print("\nThe dev server stopped; closing the window.")
+                return server.returncode or 1
+            time.sleep(0.3)
+        print("\nWindow closed; stopping the dev server.")
+        return 0
+    except KeyboardInterrupt:
+        return 0
+    finally:
+        stop(server)
+        if window is not None:
+            stop(window)
+        remove_profile(profile)
 
 
 def cmd_dev(_args) -> int:

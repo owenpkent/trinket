@@ -53,6 +53,14 @@ describe('color', () => {
     expect(hexToRgb('nonsense')).toEqual([1, 1, 1]);
   });
 
+  it('rejects hex that parseInt would only partly read', () => {
+    // parseInt stops at the first bad digit and accepts a 0x prefix or a sign,
+    // so each of these used to come back as an unrelated colour.
+    for (const bad of ['12zzzz', '0x1234', '-12345', '+12345', '#1 2345', 'ff ff']) {
+      expect(hexToRgb(bad)).toEqual([1, 1, 1]);
+    }
+  });
+
   it('round-trips through rgbToHex', () => {
     expect(rgbToHex(...hexToRgb('#3a7fd5'))).toBe('#3a7fd5');
   });

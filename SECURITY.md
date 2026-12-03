@@ -15,7 +15,8 @@ Expect an acknowledgement within a few days.
 ## Scope
 
 Trinket runs entirely offline. It makes no network requests, stores no data, and
-the desktop build declares only the core window permissions plus always-on-top.
+the desktop build grants its webview a single native permission: setting
+the window always on top.
 The realistic surface is therefore small: the desktop webview and its content
 security policy, the Tauri capability set in `src-tauri/capabilities/`, and the
 release artifacts themselves.
