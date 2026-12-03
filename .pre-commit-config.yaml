@@ -73,9 +73,7 @@ repos:
           - github.com/zricethezav/gitleaks/v8@v8.21.2
         entry: >-
           bash -c 'set -f;
-          dm=--diff-merges=remerge;
-          git log -1 --format= $dm HEAD >/dev/null 2>&1 || dm=--diff-merges=first-parent;
-          opts="$dm HEAD --branches --tags";
+          opts="--diff-merges=remerge HEAD --branches --tags";
           [ -n "$PRE_COMMIT_TO_REF" ] && opts="$opts $PRE_COMMIT_TO_REF";
           [ -n "$PRE_COMMIT_REMOTE_NAME" ] &&
           git config --get "remote.$PRE_COMMIT_REMOTE_NAME.url" >/dev/null &&
