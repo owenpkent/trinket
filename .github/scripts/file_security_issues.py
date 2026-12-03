@@ -103,8 +103,12 @@ def sarif_findings(path: Path) -> "list[Finding]":
         for res in run.get("results", []):
             # The sanitizer already leaves out results suppressed in source;
             # this covers SARIF that did not pass through it (Scorecard's).
+            # Same test as the sanitizer's is_suppressed: a malformed entry
+            # leaves the result a finding rather than hiding it.
             marks = res.get("suppressions")
-            if marks and all((m or {}).get("status", "accepted") == "accepted" for m in marks):
+            if (isinstance(marks, list) and marks
+                    and all(isinstance(m, dict) and m.get("status", "accepted") == "accepted"
+                            for m in marks)):
                 continue
             rule_id = res.get("ruleId", "?")
             rule = rules.get(rule_id) or {}

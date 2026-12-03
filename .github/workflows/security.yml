@@ -90,7 +90,9 @@ jobs:
       - name: zizmor (workflows audit, SARIF)
         id: zizmor
         if: ${{ !cancelled() && steps.tools.outcome == 'success' && hashFiles('.github/workflows/**') != '' }}
-        run: zizmor --format sarif .github/workflows/ > zizmor.sarif || true
+        # Exit codes 10 and up mean findings; anything else non-zero is a
+        # failed run, which must fail the step so the sanitizer drops it.
+        run: zizmor --format sarif .github/workflows/ > zizmor.sarif || [ $? -ge 10 ]
 
       # ---- dep audits ----
       - name: pip-audit (if Python deps present)
@@ -98,7 +100,12 @@ jobs:
         if: ${{ !cancelled() && steps.python.outcome == 'success' && hashFiles('requirements.txt', 'pyproject.toml') != '' }}
         run: |
           pip install pip-audit
-          pip-audit -f json -o pip-audit.json || true
+          # Audit the project's own dependencies, not the runner's Python.
+          # pip-audit leaves an existing report in place when it crashes, so
+          # remove any first: a stale one must not pass as this run's audit.
+          rm -f pip-audit.json
+          if [ -f requirements.txt ]; then target=(-r requirements.txt); else target=(.); fi
+          pip-audit "${target[@]}" -f json -o pip-audit.json || true
           python -c "import json; d = json.load(open('pip-audit.json')); assert 'dependencies' in d"
       # The audits exit non-zero when they find something, which is not a
       # failure here, so their exit code is ignored. What is checked is that
@@ -184,6 +191,7 @@ jobs:
       # have been sanitized, not the whole step to have succeeded: an empty
       # cargo audit fails the sanitizer after it has written the SARIF.
       - name: Install reviewdog
+        id: reviewdog
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         run: |
           RD_VER=0.20.3
@@ -193,21 +201,21 @@ jobs:
           echo "${RD_SHA256}  rd.tgz" | sha256sum -c -
           sudo tar -xzf rd.tgz -C /usr/local/bin reviewdog
       - name: 'reviewdog: gitleaks'
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.sanitize.outputs.gitleaks_sarif == 'true' }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.reviewdog.outcome == 'success' && steps.sanitize.outputs.gitleaks_sarif == 'true' }}
         env: { REVIEWDOG_GITHUB_API_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
         run: |
           f="$RUNNER_TEMP/security-reports/gitleaks.sarif"
           [ -f "$f" ] || exit 0
           reviewdog -f=sarif -name=gitleaks -reporter=github-pr-review -level=warning < "$f" || true
       - name: 'reviewdog: semgrep'
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.sanitize.outputs.semgrep_sarif == 'true' }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.reviewdog.outcome == 'success' && steps.sanitize.outputs.semgrep_sarif == 'true' }}
         env: { REVIEWDOG_GITHUB_API_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
         run: |
           f="$RUNNER_TEMP/security-reports/semgrep.sarif"
           [ -f "$f" ] || exit 0
           reviewdog -f=sarif -name=semgrep -reporter=github-pr-review -level=warning < "$f" || true
       - name: 'reviewdog: zizmor'
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.sanitize.outputs.zizmor_sarif == 'true' }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.reviewdog.outcome == 'success' && steps.sanitize.outputs.zizmor_sarif == 'true' }}
         env: { REVIEWDOG_GITHUB_API_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
         run: |
           f="$RUNNER_TEMP/security-reports/zizmor.sarif"
