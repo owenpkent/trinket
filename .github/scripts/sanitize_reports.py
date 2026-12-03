@@ -13,30 +13,54 @@ result is rebuilt from:
 
 Rule metadata comes from the scanner's rule set, not from scanned code, and is
 kept. Everything else in a run (invocations, fingerprints, properties, code
-flows, fixes) is dropped.
+flows, fixes) is dropped. That includes a run's error notifications, so a
+scanner that failed must be caught by its exit status in the workflow: its
+report here would read as a clean one.
+
+A result the code itself suppresses (Semgrep's `nosemgrep` comment) is left
+out. SARIF keeps such results and only marks them, and the mark would be lost
+in the rebuild, turning a triaged match back into a finding.
 
 Audit JSON (npm, cargo, pip) holds package names and advisory data, not
-scanned content, and is copied unchanged.
+scanned content, and is copied unchanged, but only if it has the shape of that
+audit's report. An audit that could not reach its registry can still print
+valid JSON: npm prints the registry's response, headers and body included,
+which is not a report and must not be published as one.
 
 Only sanitized output is written to OUT_DIR, together with a MANIFEST listing
-every report written. OUT_DIR must be new or empty, so nothing that was there
+every report written and a REQUIRED list of every report named with
+--require, written or not, so a reader of the folder can tell what the run
+owed from what it produced. OUT_DIR must be new or empty, so nothing that was there
 before (a stray file in a checkout, say) can ride along: the workflow points
 it at a fresh folder under the runner's temp directory and uploads that
 folder and nothing else. A report that fails to sanitize is never written;
 the script then exits non-zero.
+
+Under GitHub Actions each report written is also recorded as a step output
+(`gitleaks_sarif=true`), set even when another report failed, so a later step
+can depend on its own report alone.
 
 Every scanner that applies to the repository is named with --require, and its
 report must exist and sanitize, or the script exits non-zero: a scanner that
 crashed before writing anything must not read as "no findings". A REPORT that
 is not required and does not exist is skipped (its scan does not apply).
 
-    python sanitize_reports.py OUT_DIR [--require NAME ...] REPORT [REPORT ...]
+A report named with --failed is one whose scanner step did not succeed. It is
+never read or written, whatever is on disk, and the script exits non-zero. A
+failed scanner can leave a report that parses and has no results (Semgrep
+does when its rulesets do not load), and a scanner that never ran can find a
+file of its report's name already in the checkout: published, either would
+read as this run's scan.
+
+    python sanitize_reports.py OUT_DIR [--require NAME ...] [--failed NAME ...] REPORT [REPORT ...]
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -44,6 +68,12 @@ from typing import Any
 
 MAX_MESSAGE = 500
 REGION_KEYS = ("startLine", "endLine", "startColumn", "endColumn")
+# The section each audit's report must have, and its type.
+AUDIT_SHAPES = {
+    "npm-audit.json": ("vulnerabilities", dict),
+    "cargo-audit.json": ("vulnerabilities", dict),
+    "pip-audit.json": ("dependencies", list),
+}
 
 
 def text_of(node: Any) -> str:
@@ -51,9 +81,12 @@ def text_of(node: Any) -> str:
 
 
 def static_message(rule: dict, rule_id: str) -> str:
+    # help.text before name: zizmor fills neither description, and its name
+    # only repeats the rule id.
     text = (
         text_of(rule.get("fullDescription"))
         or text_of(rule.get("shortDescription"))
+        or text_of(rule.get("help"))
         or str(rule.get("name") or "")
         or f"{rule_id} matched"
     )
@@ -73,16 +106,44 @@ def clean_location(loc: Any) -> "dict | None":
     return {"physicalLocation": clean} if clean else None
 
 
-def sanitize_sarif(data: Any) -> dict:
+def is_suppressed(res: dict) -> bool:
+    """Whether the code suppresses this result (a `nosemgrep` comment, say).
+
+    Every suppression on it must be accepted, which is also what a missing
+    status means: one that is under review or was rejected leaves it a finding.
+    """
+    marks = res.get("suppressions")
+    return (
+        isinstance(marks, list)
+        and bool(marks)
+        and all(isinstance(m, dict) and m.get("status", "accepted") == "accepted" for m in marks)
+    )
+
+
+def check_audit(name: str, data: Any) -> None:
+    shape = AUDIT_SHAPES.get(name)
+    if shape is None:
+        return
+    key, kind = shape
+    if not isinstance(data, dict) or not isinstance(data.get(key), kind):
+        raise ValueError(f"not an audit report (no `{key}` section)")
+
+
+def sanitize_sarif(data: Any) -> "tuple[dict, int]":
+    """The rebuilt log, and how many suppressed results were left out."""
     if not isinstance(data, dict) or not isinstance(data.get("runs"), list):
         raise ValueError("not a SARIF log (no runs array)")
     runs = []
+    suppressed = 0
     for run in data["runs"]:
         driver = ((run or {}).get("tool") or {}).get("driver") or {}
         rules = [r for r in (driver.get("rules") or []) if isinstance(r, dict)]
         by_id = {r.get("id"): r for r in rules}
         results = []
         for res in run.get("results") or []:
+            if is_suppressed(res):
+                suppressed += 1
+                continue
             rule_id = str(res.get("ruleId") or "?")
             out = {
                 "ruleId": rule_id,
@@ -107,7 +168,17 @@ def sanitize_sarif(data: Any) -> dict:
                 "results": results,
             }
         )
-    return {"version": data.get("version", "2.1.0"), "runs": runs}
+    return {"version": data.get("version", "2.1.0"), "runs": runs}, suppressed
+
+
+def record_outputs(written: "list[str]") -> None:
+    """One step output per report written: gitleaks.sarif -> gitleaks_sarif=true."""
+    path = os.environ.get("GITHUB_OUTPUT")
+    if not path:
+        return
+    with open(path, "a", encoding="utf-8") as out:
+        for name in written:
+            out.write(re.sub(r"[^A-Za-z0-9]", "_", name) + "=true\n")
 
 
 def main(argv: "list[str]") -> int:
@@ -115,6 +186,8 @@ def main(argv: "list[str]") -> int:
     parser.add_argument("out_dir", type=Path)
     parser.add_argument("reports", nargs="*")
     parser.add_argument("--require", action="append", default=[], metavar="NAME")
+    parser.add_argument("--failed", action="append", default=[], metavar="NAME",
+                        help="a report whose scanner step failed: never published")
     # Intermixed: reports may come after --require options (argparse otherwise
     # rejects them on Python 3.11).
     args = parser.parse_intermixed_args(argv)
@@ -125,12 +198,17 @@ def main(argv: "list[str]") -> int:
         return 2
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    names = list(dict.fromkeys([*args.reports, *args.require]))
+    names = list(dict.fromkeys([*args.reports, *args.require, *args.failed]))
     required = set(args.require)
+    broken = set(args.failed)
     written: "list[str]" = []
     failed = 0
     for name in names:
         src = Path(name)
+        if name in broken:
+            print(f"::error::{name} was not published: its scanner did not succeed")
+            failed += 1
+            continue
         if not src.exists():
             if name in required:
                 print(f"::error::{name} is missing: its scanner applies but wrote no report")
@@ -139,12 +217,14 @@ def main(argv: "list[str]") -> int:
         dest = out_dir / src.name
         try:
             if src.suffix == ".sarif":
-                clean = sanitize_sarif(json.loads(src.read_text(encoding="utf-8")))
+                clean, suppressed = sanitize_sarif(json.loads(src.read_text(encoding="utf-8")))
                 dest.write_text(json.dumps(clean), encoding="utf-8")
                 count = sum(len(r["results"]) for r in clean["runs"])
-                print(f"{src.name}: {count} result(s) rebuilt from rule metadata")
+                left_out = f", {suppressed} suppressed in source left out" if suppressed else ""
+                print(f"{src.name}: {count} result(s) rebuilt from rule metadata{left_out}")
             else:
-                json.loads(src.read_text(encoding="utf-8"))  # must parse to be useful
+                # Must parse, and be that audit's report and not an error response.
+                check_audit(src.name, json.loads(src.read_text(encoding="utf-8")))
                 shutil.copyfile(src, dest)
                 print(f"{src.name}: copied")
             written.append(src.name)
@@ -154,6 +234,10 @@ def main(argv: "list[str]") -> int:
             print(f"::error::{src.name} could not be sanitized and was not published: {error}")
             failed += 1
     (out_dir / "MANIFEST").write_text("".join(f"{n}\n" for n in written), encoding="utf-8")
+    # Bare names, like the MANIFEST, also when --require was given a path.
+    (out_dir / "REQUIRED").write_text(
+        "".join(f"{Path(n).name}\n" for n in args.require), encoding="utf-8")
+    record_outputs(written)
     return 1 if failed else 0
 
 
