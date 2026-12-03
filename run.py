@@ -138,21 +138,16 @@ def start_dev_server() -> "tuple[subprocess.Popen, str | None]":
     env = dict(os.environ)
     if sys.stdout.isatty():
         env.setdefault("FORCE_COLOR", "1")  # keep Vite's colours through the pipe
-    server = subprocess.Popen(
-        [need("npm"), "run", "dev", "--", "--host", DEV_HOST],
-        cwd=str(REPO),
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-    )
+    command = [need("npm"), "run", "dev", "--", "--host", DEV_HOST]
     found: "list[str]" = []
     ready = threading.Event()
+    server: "subprocess.Popen | None" = None
 
-    def pump() -> None:
+    def pump(proc: subprocess.Popen) -> None:
         # Echo everything Vite prints, and keep draining the pipe after startup
         # so a chatty server can never block on a full buffer.
-        assert server.stdout is not None
-        for raw in iter(server.stdout.readline, b""):
+        assert proc.stdout is not None
+        for raw in iter(proc.stdout.readline, b""):
             sys.stdout.buffer.write(raw)
             sys.stdout.flush()
             if not ready.is_set():
@@ -162,16 +157,25 @@ def start_dev_server() -> "tuple[subprocess.Popen, str | None]":
                     ready.set()
         ready.set()  # output ended, so the server has exited
 
-    threading.Thread(target=pump, daemon=True).start()
+    # Everything from the moment the child exists until the caller has its
+    # handle is guarded: an interrupt anywhere in here (starting the reader
+    # thread included) stops the server, or nothing else would.
     try:
+        server = subprocess.Popen(
+            command,
+            cwd=str(REPO),
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+        )
+        threading.Thread(target=pump, args=(server,), daemon=True).start()
         ready.wait(STARTUP_TIMEOUT)
+        if found and server.poll() is None:
+            return server, found[0]
     except BaseException:
-        # Interrupted before the caller has the handle: stop the server here,
-        # or nothing else will.
-        stop(server)
+        if server is not None:
+            stop(server)
         raise
-    if found and server.poll() is None:
-        return server, found[0]
     stop(server)
     return server, None
 

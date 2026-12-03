@@ -33,7 +33,10 @@ export function dictErrors(source) {
       // Trim ASCII whitespace only: String.trim would also eat byte 0xA0.
       const text = raw.replace(/^[ \t\v\f\r]+|[ \t\v\f\r]+$/g, '');
       if (text === '' || text.startsWith('#')) return;
-      if (!ENTRY.test(text) || !OK_BYTES.test(text)) {
+      // libFuzzer skips everything before the first quote (the label) and checks
+      // bytes only between the opening and closing quote.
+      const value = text.slice(text.indexOf('"') + 1, -1);
+      if (!ENTRY.test(text) || !OK_BYTES.test(value)) {
         errors.push({ line: index + 1, text: Buffer.from(text, 'latin1').toString('utf8') });
       }
     });

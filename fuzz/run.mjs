@@ -19,6 +19,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { dictErrors } from './dict.mjs';
+import { promoteDir } from './promote.mjs';
 
 const require = createRequire(import.meta.url);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -106,8 +107,13 @@ if (merge) {
     );
     process.exit(3);
   }
-  rmSync(final, { recursive: true, force: true });
-  renameSync(fresh, final);
+  const failure = promoteDir(fresh, final, { existsSync, renameSync, rmSync });
+  if (failure) {
+    console.error(
+      `could not replace ${path.relative(root, final)}; the previous corpus was kept: ${failure.message}`,
+    );
+    process.exit(1);
+  }
   process.exit(0);
 }
 

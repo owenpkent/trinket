@@ -25,21 +25,25 @@ repos:
   # `git commit --no-verify` before they leave the workstation, the closest
   # free analog to GHAS push protection.
   #
-  # pre-commit sets PRE_COMMIT_FROM_REF and PRE_COMMIT_TO_REF to the outgoing
-  # range, including a new branch's first push (from the parent of its first
-  # commit the remote lacks). It sets neither when the push includes a root
-  # commit, and then the whole history is scanned.
+  # It does not use PRE_COMMIT_FROM_REF..PRE_COMMIT_TO_REF: pre-commit passes
+  # only the first ref of a push, so a push of two branches would skip the
+  # second. Instead it scans every commit reachable from HEAD, local branches
+  # or tags that no remote-tracking ref has yet, which covers whatever any push
+  # can send (and, conservatively, unpushed commits on other local branches).
+  # With no remotes yet, that is the whole history.
+  #
+  # --diff-merges=first-parent: git log shows no patch for a merge commit by
+  # default, so a secret added while resolving a conflict would be skipped.
   - repo: local
     hooks:
       - id: gitleaks-pre-push
-        name: gitleaks (outgoing commits)
+        name: gitleaks (unpushed commits)
         language: golang
         additional_dependencies:
           - github.com/zricethezav/gitleaks/v8@v8.21.2
         entry: >-
-          bash -c 'if [ -n "$PRE_COMMIT_FROM_REF" ]; then
-          exec gitleaks git --redact --no-banner --log-opts="$PRE_COMMIT_FROM_REF..$PRE_COMMIT_TO_REF" .;
-          else exec gitleaks git --redact --no-banner .; fi'
+          gitleaks git --redact --no-banner
+          --log-opts="--diff-merges=first-parent HEAD --branches --tags --not --remotes" .
         pass_filenames: false
         always_run: true
         stages: [pre-push]

@@ -63,6 +63,12 @@ oct="(\101)"`;
     expect(dictErrors(Buffer.from('# café\n"a"\n', 'utf8'))).toEqual([]);
   });
 
+  it('checks bytes only between the quotes, not in the label', () => {
+    expect(dictErrors(Buffer.from('authoré="a"\n', 'utf8'))).toEqual([]);
+    expect(dictErrors(Buffer.from('# café\n"a"\n', 'utf8'))).toEqual([]);
+    expect(dictErrors(Buffer.from('é="é"\n', 'utf8'))).toHaveLength(1);
+  });
+
   it('rejects unquoted, unterminated and empty values', () => {
     expect(dictErrors('kw=BT\nkw="BT\nkw=""\nkw="a" trailing').map((e) => e.line)).toEqual([
       1, 2, 3, 4,
