@@ -115,7 +115,9 @@ def main(argv: "list[str]") -> int:
     parser.add_argument("out_dir", type=Path)
     parser.add_argument("reports", nargs="*")
     parser.add_argument("--require", action="append", default=[], metavar="NAME")
-    args = parser.parse_args(argv)
+    # Intermixed: reports may come after --require options (argparse otherwise
+    # rejects them on Python 3.11).
+    args = parser.parse_intermixed_args(argv)
 
     out_dir: Path = args.out_dir
     if out_dir.exists() and any(out_dir.iterdir()):
