@@ -16,11 +16,14 @@ issue, a closed issue is reopened and the new ids are added as a comment.
 Which ids were filed is read from machine-readable markers in the workflow's
 own issue bodies and comments, never from what people write.
 
-The scan job's reports are required: a missing MANIFEST, or a report it lists
-that is absent, is an error rather than "nothing found".
+The scan job's reports are required: a missing MANIFEST, a report it lists
+that is absent, or a --require report it does not list is an error rather
+than "nothing found". Only the files the MANIFEST lists are read from the
+reports folder; --extra folders (Scorecard, passed only when its download
+verified) are read for SARIF.
 
-    python file_security_issues.py ARTIFACTS_DIR            # files issues (needs gh)
-    python file_security_issues.py ARTIFACTS_DIR --dry-run  # prints them instead
+    python file_security_issues.py REPORTS_DIR [--require NAME ...] [--extra DIR ...]
+    python file_security_issues.py REPORTS_DIR ... --dry-run   # prints instead of filing
 
 Exits non-zero if any report could not be read or any issue could not be filed,
 so a broken reporter never passes as "nothing found".
@@ -171,27 +174,35 @@ def by_package(advisories: "list[Advisory]") -> "list[Finding]":
     return found
 
 
-def manifest_errors(root: Path) -> "list[str]":
-    """The scan job writes a MANIFEST of the reports it produced. Without it,
-    or with a listed report missing, an empty folder would read as "clean"."""
-    manifests = sorted(root.rglob("MANIFEST"))
-    if not manifests:
-        return [f"{root}: no MANIFEST, so the scan reports were not downloaded"]
-    errors = []
-    for manifest in manifests:
-        for name in manifest.read_text(encoding="utf-8").split():
-            if not (manifest.parent / name).is_file():
-                errors.append(f"{manifest.parent / name}: listed in MANIFEST but missing")
-    return errors
+def listed_reports(reports: Path, required: "list[str]") -> "tuple[list[Path], list[str]]":
+    """The reports the scan job's MANIFEST lists, and any errors.
+
+    Only listed files are read: anything else in the folder was not written by
+    the sanitizer and is ignored. A missing MANIFEST, a listed file that is
+    absent, or a required report the MANIFEST does not list is an error, so an
+    empty or partial download never reads as "clean".
+    """
+    manifest = reports / "MANIFEST"
+    if not manifest.is_file():
+        return [], [f"{reports}: no MANIFEST, so the scan reports were not downloaded"]
+    names = manifest.read_text(encoding="utf-8").split()
+    errors = [f"{reports / n}: listed in MANIFEST but missing" for n in names
+              if not (reports / n).is_file()]
+    errors += [f"{reports / n}: required but not in MANIFEST" for n in required
+               if n not in names]
+    return [reports / n for n in names if (reports / n).is_file()], errors
 
 
-def collect(root: Path) -> "tuple[list[Finding], list[str]]":
+def collect(reports: Path, required: "list[str] | None" = None,
+            extra: "list[Path] | None" = None) -> "tuple[list[Finding], list[str]]":
+    """Findings from the MANIFEST-listed reports, plus SARIF in `extra` folders
+    (Scorecard, passed only when its download verified)."""
     findings: "list[Finding]" = []
     advisories: "list[Advisory]" = []
-    errors: "list[str]" = manifest_errors(root)
-    for path in sorted(root.rglob("*")):
-        if not path.is_file():
-            continue
+    paths, errors = listed_reports(reports, required or [])
+    for folder in extra or []:
+        paths += sorted(folder.rglob("*.sarif"))
+    for path in paths:
         try:
             if path.suffix == ".sarif":
                 findings.extend(sarif_findings(path))
@@ -234,11 +245,15 @@ def gh(*args: str) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("artifacts", type=Path)
+    parser.add_argument("reports", type=Path, help="the downloaded security-reports folder")
+    parser.add_argument("--require", action="append", default=[], metavar="NAME",
+                        help="a report the MANIFEST must list")
+    parser.add_argument("--extra", action="append", default=[], type=Path, metavar="DIR",
+                        help="another folder of SARIF to read, such as Scorecard's")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
-    findings, errors = collect(args.artifacts)
+    findings, errors = collect(args.reports, args.require, args.extra)
     for error in errors:
         print(f"::error::could not read report {error}")
 

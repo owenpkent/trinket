@@ -95,16 +95,29 @@ jobs:
           python -c "import json; d = json.load(open('cargo-audit.json')); assert 'vulnerabilities' in d"
 
       # Before anything reads or uploads the reports: write sanitized copies
-      # into reports/ (SARIF rebuilt from rule metadata, so no matched text)
-      # plus a MANIFEST. Only reports/ is read by reviewdog or uploaded; a
-      # report that fails to sanitize is left out and fails this step.
+      # (SARIF rebuilt from rule metadata, so no matched text) plus a MANIFEST
+      # into a fresh folder under the runner's temp directory, outside the
+      # checkout, so nothing already on disk can ride along. Only that folder
+      # is read by reviewdog or uploaded.
+      #
+      # Every scanner that applies is required: the conditions below mirror
+      # the scan steps' own, so a scanner that applied but wrote no valid
+      # report fails this step instead of reading as "no findings".
       - name: Sanitize reports
         id: sanitize
         if: always()
-        run: >-
-          python .github/scripts/sanitize_reports.py reports
-          gitleaks.sarif semgrep.sarif zizmor.sarif
-          npm-audit.json cargo-audit.json pip-audit.json
+        env:
+          NEED_ZIZMOR: ${{ hashFiles('.github/workflows/**') != '' }}
+          NEED_NPM: ${{ hashFiles('package.json') != '' }}
+          NEED_CARGO: ${{ hashFiles('Cargo.lock', 'src-tauri/Cargo.lock') != '' }}
+          NEED_PIP: ${{ hashFiles('requirements.txt', 'pyproject.toml') != '' }}
+        run: |
+          need=(--require gitleaks.sarif --require semgrep.sarif)
+          [ "$NEED_ZIZMOR" = true ] && need+=(--require zizmor.sarif)
+          [ "$NEED_NPM" = true ] && need+=(--require npm-audit.json)
+          [ "$NEED_CARGO" = true ] && need+=(--require cargo-audit.json)
+          [ "$NEED_PIP" = true ] && need+=(--require pip-audit.json)
+          python .github/scripts/sanitize_reports.py "$RUNNER_TEMP/security-reports" "${need[@]}"
 
       # ---- reviewdog PR-inline comments ----
       - name: Install reviewdog
@@ -117,20 +130,29 @@ jobs:
           echo "${RD_SHA256}  rd.tgz" | sha256sum -c -
           sudo tar -xzf rd.tgz -C /usr/local/bin reviewdog
       - name: 'reviewdog: gitleaks'
-        if: github.event_name == 'pull_request' && steps.sanitize.outcome == 'success' && hashFiles('reports/gitleaks.sarif') != ''
+        if: github.event_name == 'pull_request' && steps.sanitize.outcome == 'success'
         env: { REVIEWDOG_GITHUB_API_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
-        run: reviewdog -f=sarif -name=gitleaks -reporter=github-pr-review -level=warning < reports/gitleaks.sarif || true
+        run: |
+          f="$RUNNER_TEMP/security-reports/gitleaks.sarif"
+          [ -f "$f" ] || exit 0
+          reviewdog -f=sarif -name=gitleaks -reporter=github-pr-review -level=warning < "$f" || true
       - name: 'reviewdog: semgrep'
-        if: github.event_name == 'pull_request' && steps.sanitize.outcome == 'success' && hashFiles('reports/semgrep.sarif') != ''
+        if: github.event_name == 'pull_request' && steps.sanitize.outcome == 'success'
         env: { REVIEWDOG_GITHUB_API_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
-        run: reviewdog -f=sarif -name=semgrep -reporter=github-pr-review -level=warning < reports/semgrep.sarif || true
+        run: |
+          f="$RUNNER_TEMP/security-reports/semgrep.sarif"
+          [ -f "$f" ] || exit 0
+          reviewdog -f=sarif -name=semgrep -reporter=github-pr-review -level=warning < "$f" || true
       - name: 'reviewdog: zizmor'
-        if: github.event_name == 'pull_request' && steps.sanitize.outcome == 'success' && hashFiles('reports/zizmor.sarif') != ''
+        if: github.event_name == 'pull_request' && steps.sanitize.outcome == 'success'
         env: { REVIEWDOG_GITHUB_API_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
-        run: reviewdog -f=sarif -name=zizmor -reporter=github-pr-review -level=warning < reports/zizmor.sarif || true
+        run: |
+          f="$RUNNER_TEMP/security-reports/zizmor.sarif"
+          [ -f "$f" ] || exit 0
+          reviewdog -f=sarif -name=zizmor -reporter=github-pr-review -level=warning < "$f" || true
 
-      # reports/ holds only sanitized output, so it is safe to upload even
-      # after a failed step.
+      # The folder holds only this run's sanitized output, so it is safe to
+      # upload even after a failed step.
       - name: Upload artifacts
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -138,7 +160,7 @@ jobs:
         with:
           name: security-reports
           retention-days: 7 # Actions artifact quota is small and shared
-          path: reports/
+          path: ${{ runner.temp }}/security-reports/
 
   scorecard:
     name: OpenSSF Scorecard
@@ -184,16 +206,26 @@ jobs:
         with:
           name: security-reports
           path: artifacts/security-reports
-      # Scorecard is optional: it may not have uploaded.
+      # Scorecard is optional: it may not have uploaded. Its folder is read
+      # only if this download succeeded, because v8 extracts files before it
+      # checks their digests and a failed check can leave them on disk.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        id: scorecard
         continue-on-error: true
         with:
           name: scorecard-sarif
           path: artifacts/scorecard
       - name: File issues for high/critical findings
         if: steps.download.outcome == 'success'
-        env: { GH_TOKEN: '${{ github.token }}' }
-        # Requires the scan's MANIFEST and every report it lists; files from
-        # SARIF and the npm, cargo and pip audit JSON; creates its labels; and
-        # fails if a report is missing or unreadable or an issue cannot be filed.
-        run: python .github/scripts/file_security_issues.py artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCORECARD_OK: ${{ steps.scorecard.outcome == 'success' }}
+        # Reads only the reports the scan's MANIFEST lists, and requires the
+        # scanners that always run; files from SARIF and the npm, cargo and pip
+        # audit JSON; creates its labels; and fails if a report is missing or
+        # unreadable or an issue cannot be filed.
+        run: |
+          extra=()
+          [ "$SCORECARD_OK" = true ] && extra+=(--extra artifacts/scorecard)
+          python .github/scripts/file_security_issues.py artifacts/security-reports \
+            --require gitleaks.sarif --require semgrep.sarif "${extra[@]}"

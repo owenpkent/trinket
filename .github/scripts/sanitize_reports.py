@@ -19,16 +19,23 @@ Audit JSON (npm, cargo, pip) holds package names and advisory data, not
 scanned content, and is copied unchanged.
 
 Only sanitized output is written to OUT_DIR, together with a MANIFEST listing
-every report written. The workflow uploads OUT_DIR and nothing else, so a
-report that fails to sanitize is never uploaded in its raw form; the script
-then exits non-zero. An input that does not exist is skipped: the scan it
-comes from does not apply to this repository.
+every report written. OUT_DIR must be new or empty, so nothing that was there
+before (a stray file in a checkout, say) can ride along: the workflow points
+it at a fresh folder under the runner's temp directory and uploads that
+folder and nothing else. A report that fails to sanitize is never written;
+the script then exits non-zero.
 
-    python sanitize_reports.py OUT_DIR REPORT [REPORT ...]
+Every scanner that applies to the repository is named with --require, and its
+report must exist and sanitize, or the script exits non-zero: a scanner that
+crashed before writing anything must not read as "no findings". A REPORT that
+is not required and does not exist is skipped (its scan does not apply).
+
+    python sanitize_reports.py OUT_DIR [--require NAME ...] REPORT [REPORT ...]
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import shutil
 import sys
@@ -104,16 +111,28 @@ def sanitize_sarif(data: Any) -> dict:
 
 
 def main(argv: "list[str]") -> int:
-    if len(argv) < 2:
-        print(__doc__)
+    parser = argparse.ArgumentParser(description="Write sanitized copies of scan reports.")
+    parser.add_argument("out_dir", type=Path)
+    parser.add_argument("reports", nargs="*")
+    parser.add_argument("--require", action="append", default=[], metavar="NAME")
+    args = parser.parse_args(argv)
+
+    out_dir: Path = args.out_dir
+    if out_dir.exists() and any(out_dir.iterdir()):
+        print(f"::error::{out_dir} is not empty; sanitized output needs a fresh folder")
         return 2
-    out_dir = Path(argv[0])
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    names = list(dict.fromkeys([*args.reports, *args.require]))
+    required = set(args.require)
     written: "list[str]" = []
     failed = 0
-    for name in argv[1:]:
+    for name in names:
         src = Path(name)
         if not src.exists():
+            if name in required:
+                print(f"::error::{name} is missing: its scanner applies but wrote no report")
+                failed += 1
             continue
         dest = out_dir / src.name
         try:
