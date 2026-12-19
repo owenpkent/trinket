@@ -21,8 +21,9 @@ npm run build            # static site into dist/
 npm run fuzz -- <target> [seconds]  # route or color; nightly in CI, see CONTRIBUTING.md
 ```
 
-`npm run verify` is the gate. CI additionally runs `prettier --check` and a
-no-em-dash scan over the whole tree.
+`npm run verify` is the gate. CI additionally runs `prettier --check`, the
+production build and a no-em-dash scan over the whole tree. Separate workflows
+run the secret, static-analysis and dependency scans, and CodeQL.
 
 ## Layout
 
@@ -32,6 +33,8 @@ src/shell/    the shelf, the toy host, the generated control panel
 src/toys/     one directory per toy, plus index.ts which registers them
 src-tauri/    the desktop window
 tests/        pure logic only, runs under Node with no DOM
+scripts/      icon generation
+.github/      CI, the security scans and the scripts behind them
 fuzz/         Jazzer.js targets, seeds and dictionaries (nightly, not a PR gate)
 docs/         TOY_API.md is the reference for everything a toy can do
 ```
@@ -85,6 +88,10 @@ chrome --headless --disable-gpu --enable-unsafe-swiftshader \
   --window-size=1100,720 --virtual-time-budget=8000 \
   --screenshot=out.png "http://localhost:4173/#/<toy-id>"
 ```
+
+Ferrofluid is too heavy for software rendering and times out that way. Swap
+`--disable-gpu --enable-unsafe-swiftshader` for `--use-angle=d3d11` (on Windows)
+to render it on the GPU.
 
 Pick the virtual time budget to match what you are checking: a fresh ripple is
 gone in a second, and a lava lamp needs several seconds to circulate.

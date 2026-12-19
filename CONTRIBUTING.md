@@ -15,14 +15,30 @@ python run.py
 
 `run.py` installs dependencies on first use and opens the shelf in its own
 window. `python run.py doctor` tells you what is missing. If you would rather
-drive npm directly, `npm install && npm run dev` does the same thing.
+drive npm directly, `npm install && npm run dev` serves the same shelf at
+<http://localhost:5173>. The [README](README.md#running-it) lists the Node
+versions that work.
 
-That is the whole setup for web work. The desktop build additionally needs a Rust
-toolchain and, on Windows, the MSVC build tools:
+That is the whole setup for web work. The desktop build additionally needs Rust
+1.92 or newer and, on Windows, the MSVC build tools:
 
 ```bash
 python run.py desktop
 ```
+
+### Commit hooks (optional)
+
+The hooks in `.pre-commit-config.yaml` catch a leaked secret before it leaves
+your machine, pin GitHub Actions to a commit SHA, and trim stray whitespace:
+
+```bash
+pip install pre-commit
+pre-commit install
+pre-commit install --hook-type pre-push
+```
+
+They are a convenience, not a requirement: CI scans for secrets either way. If a
+finding is a false positive, add the fingerprint it prints to `.gitleaksignore`.
 
 ## Finding something to work on
 

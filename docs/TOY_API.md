@@ -84,9 +84,9 @@ does not quietly hand your cellular automaton eight million cells.
 ## Pointer
 
 ```ts
-(ctx.pointer.x, y); // current position, device pixels
-(ctx.pointer.px, py); // position at the previous tick
-(ctx.pointer.dx, dy); // movement since the previous tick
+ctx.pointer.x; // current position, device pixels (and .y)
+ctx.pointer.px; // position at the previous tick (and .py)
+ctx.pointer.dx; // movement since the previous tick (and .dy)
 ctx.pointer.speed; // hypot(dx, dy)
 ctx.pointer.down; // any button held
 ctx.pointer.primary; // left button
@@ -229,7 +229,9 @@ shader.dispose();
 It covers the viewport with one oversized triangle generated from `gl_VertexID`,
 so there are no buffers or attributes to manage, and it caches uniform locations.
 Shader compile errors throw with the driver's log attached, and the shell shows
-that message instead of a blank canvas.
+that message instead of a blank canvas. If you need your own vertex shader,
+`createProgram(gl, vertexSource, fragmentSource)` compiles and links with the same
+error reporting.
 
 Two notes:
 
@@ -245,7 +247,7 @@ A toy should hold 60fps on integrated graphics at 1080p. Concretely:
 - CPU grid sims: keep it under about 300k cells per tick. Both CPU toys expose a
   cell-size control and default to a comfortable value rather than the prettiest one.
 - Fragment-shader metaballs: the per-pixel loop is the cost. 64 elements is the
-  practical ceiling for a full-screen pass, which is why both GPU toys cap there.
+  practical ceiling for a full-screen pass. Ferrofluid caps there, Lava Lamp at 48.
 - Allocate in `setup` and `resize`, never in `update` or `render`. A `new
 Float32Array` per frame will show up as jitter.
 

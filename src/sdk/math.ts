@@ -24,8 +24,8 @@ export function smoothstep(edge0: number, edge1: number, x: number): number {
 /**
  * Frame-rate independent exponential approach.
  *
- * `rate` is the fraction of the remaining distance covered per second, so the
- * same value behaves identically at 60Hz and 144Hz.
+ * `rate` is a decay rate per second: after 1/rate seconds about 63% of the
+ * distance is covered, at 60Hz and 144Hz alike.
  */
 export function damp(current: number, target: number, rate: number, dt: number): number {
   return lerp(current, target, 1 - Math.exp(-rate * dt));

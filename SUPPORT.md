@@ -13,12 +13,14 @@ guarantee, but issues do get read.
 | Find something to work on | [IDEAS.md](IDEAS.md) or the `good first issue` label                    |
 | Report a bug              | [Open an issue](https://github.com/owenpkent/trinket/issues/new/choose) |
 | Report a security problem | [SECURITY.md](SECURITY.md), privately                                   |
-| Ask anything else         | [Discussions](https://github.com/owenpkent/trinket/discussions)         |
+| Ask anything else         | [A blank issue](https://github.com/owenpkent/trinket/issues/new)        |
 
 ## Before opening an issue
 
-Run `python run.py doctor`. It checks Node, npm, Rust and whether dependencies
-are installed, which covers most of what goes wrong on a fresh machine.
+Run `python run.py doctor`. It checks that Node, npm and Rust can be found and
+whether dependencies are installed, which covers most of what goes wrong on a
+fresh machine. It does not check versions, so compare yours with the
+[README](README.md#running-it).
 
 If a WebGL toy shows an error box instead of a canvas, that message is the
 driver's own shader log and is worth pasting in full.
