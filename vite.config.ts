@@ -8,6 +8,9 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    // Cargo owns this folder and locks files in it mid-build, which makes the
+    // watcher fail with EBUSY. Tauri watches it for changes itself.
+    watch: { ignored: ['**/src-tauri/**'] },
   },
   resolve: {
     alias: {
