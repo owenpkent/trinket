@@ -64,8 +64,6 @@
     "@tauri-apps/api": "^2.12.0"
   },
   "overrides": {
-    "cmake-js": {
-      "tar": "^8.0.2"
-    }
+    "cmake-js": "^9.0.0"
   }
 }
