@@ -75,5 +75,8 @@ repos:
     hooks:
       - id: detect-private-key # belt-and-suspenders against PEM blocks
       - id: check-merge-conflict
+      # Fuzz seeds are exact bytes: a "fixed" seed is a different input.
       - id: end-of-file-fixer
+        exclude: ^fuzz/corpus/
       - id: trailing-whitespace
+        exclude: ^fuzz/corpus/
