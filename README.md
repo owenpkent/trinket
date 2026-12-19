@@ -87,7 +87,8 @@ npm run verify         # types, lint, tests
 
 The desktop build needs a Rust toolchain and, on Windows, the WebView2 runtime
 (already present on Windows 11) plus the MSVC build tools. The web build needs
-nothing but Node 20 or newer.
+nothing but Node: 22.22.2 or newer in the 22 line, 24.15 or newer in the 24 line,
+or 26 and up.
 
 ## Adding a toy
 

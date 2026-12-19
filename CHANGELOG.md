@@ -23,13 +23,17 @@ All notable changes to this project are documented here. The format follows
 - The security bootstrap is updated to the reviewed template (security-tooling
   #31). A failed Semgrep scan now fails CI instead of passing as clean. Each
   scanner's report and PR comments survive another scanner failing. The
-  pre-push hook no longer lets a push through unscanned when git rejects its
-  options. A SARIF finding whose issue was closed as completed reopens if it is
-  reported again; closing it as not planned keeps it closed.
-- `npm audit fix` cut the affected development packages from 15 to 1. The one
-  left, `tar` 7 under Jazzer.js's `cmake-js`, carries 19 advisories (18 high)
-  and has no upstream fix yet; `tar` 8 breaks the way `cmake-js` calls it, so
-  it is not overridden.
+  pre-push hook blocks when git rejects its options, covers merges with any
+  number of parents, and prints only fingerprints. A SARIF finding whose issue
+  was closed as completed reopens if a scan of the current default branch
+  reports it again; closing it as not planned keeps it closed.
+- `npm audit` is clean. The last affected package, `tar` 7 under Jazzer.js's
+  `cmake-js` 8, is cleared by overriding `cmake-js` to 9, which uses `tar` 8.
+- The minimum Node version is now 22.22.2, 24.15 or 26, up from 20, because
+  `cmake-js` 9 requires it and is part of the standard development install.
+- Tauri is updated to 2.13, which moves the Linux GTK stack to `glib` 0.22 and
+  clears the `VariantStrIter` unsoundness advisory. The desktop build now needs
+  Rust 1.92.
 - Every GitHub Action in CI and Pages is pinned to a commit SHA, and checkouts
   no longer keep the token on disk.
 - `hexToRgb` rejects strings `parseInt` would only partly read, such as `12zzzz`

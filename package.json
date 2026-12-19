@@ -26,7 +26,7 @@
     "tauri"
   ],
   "engines": {
-    "node": ">=20"
+    "node": "^22.22.2 || ^24.15.0 || >=26"
   },
   "scripts": {
     "dev": "vite",
@@ -49,7 +49,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@jazzer.js/core": "^4.0.0",
-    "@tauri-apps/cli": "^2.9.0",
+    "@tauri-apps/cli": "^2.13.1",
     "@types/node": "^26.1.2",
     "esbuild": "^0.28.2",
     "eslint": "^10.8.0",
@@ -61,6 +61,9 @@
     "vitest": "^4.1.10"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2.12.0"
+    "@tauri-apps/api": "^2.13.0"
+  },
+  "overrides": {
+    "cmake-js": "^9.0.0"
   }
 }
