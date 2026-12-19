@@ -35,6 +35,9 @@ All notable changes to this project are documented here. The format follows
 - Tauri is updated to 2.13, which moves the Linux GTK stack to `glib` 0.22 and
   clears the `VariantStrIter` unsoundness advisory. The desktop build now needs
   Rust 1.92.
+- `cargo audit` is clean: `serde_json` 1.0.157 and `url` 2.5.9 fix four
+  advisories, and `tokio`, `serde` and `pin-project-lite` move off unsound or
+  withdrawn releases.
 - Every GitHub Action in CI and Pages is pinned to a commit SHA, and checkouts
   no longer keep the token on disk.
 - `hexToRgb` rejects strings `parseInt` would only partly read, such as `12zzzz`
