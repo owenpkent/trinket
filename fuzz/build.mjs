@@ -1,5 +1,4 @@
 // Bundles fuzz/targets/*.fuzz.ts to out/fuzz/<target>.fuzz.cjs (out/ is gitignored).
-// readdirSync, not fs.globSync: globSync needs Node 22 and Node 20 is supported.
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 

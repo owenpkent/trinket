@@ -20,10 +20,10 @@ All notable changes to this project are documented here. The format follows
   package from the npm and cargo audits as well as the SARIF scanners.
 - The pre-push hook scans every commit the destination remote does not have
   yet, merge commits included, rather than the index.
-- `npm audit fix` cut the affected development packages from 15 to 1. The one
-  left, `tar` 7 under Jazzer.js's `cmake-js`, carries 19 advisories (18 high)
-  and has no upstream fix yet; `tar` 8 breaks the way `cmake-js` calls it, so
-  it is not overridden.
+- `npm audit` is clean. The last affected package, `tar` 7 under Jazzer.js's
+  `cmake-js` 8, is cleared by overriding `cmake-js` to 9, which uses `tar` 8.
+- The minimum Node version is now 22.22.2, 24.15 or 26, up from 20, because
+  `cmake-js` 9 requires it and is part of the standard development install.
 - Every GitHub Action in CI and Pages is pinned to a commit SHA, and checkouts
   no longer keep the token on disk.
 - `hexToRgb` rejects strings `parseInt` would only partly read, such as `12zzzz`
