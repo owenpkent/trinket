@@ -66,10 +66,11 @@ python run.py menu             # pick from a list
 python run.py doctor           # check prerequisites
 ```
 
-`run.py` is stdlib-only and installs dependencies on first use. It opens Trinket
-in a dedicated Chromium app window with no tab strip or address bar, and stops
-the dev server when you close that window, so there is nothing left running
-behind you. Without a Chromium browser it falls back to a normal tab.
+`run.py` needs Python 3.8 or newer and nothing from pip. It installs the npm
+dependencies on first use, opens Trinket in a dedicated Chromium app window with
+no tab strip or address bar, and stops the dev server when you close that window,
+so there is nothing left running behind you. Without a Chromium browser it falls
+back to a normal tab.
 
 The npm scripts are all still there if you prefer them:
 
@@ -85,10 +86,9 @@ npm run verify         # types, lint, tests
 `run.py` has the same set: `dev`, `toy`, `desktop`, `build`, `installer`,
 `verify`, `icon`, `doctor`, `menu`.
 
-The desktop build needs a Rust toolchain and, on Windows, the WebView2 runtime
-(already present on Windows 11) plus the MSVC build tools. The web build needs
-nothing but Node: 22.22.2 or newer in the 22 line, 24.15 or newer in the 24 line,
-or 26 and up.
+The desktop build needs Rust 1.92 or newer and, on Windows, the WebView2 runtime
+(already present on Windows 11) plus the MSVC build tools. Everything needs
+Node: 22.22.2 or newer in the 22 line, 24.15 or newer in the 24 line, or 26 and up.
 
 ## Adding a toy
 

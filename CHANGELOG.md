@@ -26,7 +26,8 @@ All notable changes to this project are documented here. The format follows
   pre-push hook blocks when git rejects its options, covers merges with any
   number of parents, and prints only fingerprints. A SARIF finding whose issue
   was closed as completed reopens if a scan of the current default branch
-  reports it again; closing it as not planned keeps it closed.
+  reports it again; closing it as not planned keeps it closed. pip-audit runs in
+  its own read-only job, and the whitespace hooks leave fuzz seeds alone.
 - `npm audit` is clean. The last affected package, `tar` 7 under Jazzer.js's
   `cmake-js` 8, is cleared by overriding `cmake-js` to 9, which uses `tar` 8.
 - The minimum Node version is now 22.22.2, 24.15 or 26, up from 20, because
@@ -40,9 +41,9 @@ All notable changes to this project are documented here. The format follows
   or `0x1234`, and falls back to white instead of an unrelated colour.
 - Nightly coverage-guided fuzzing (Jazzer.js) of the URL hash routing and color
   parsing. Crashes open a `Fuzz crash: <target>` issue; it is not a PR gate.
-- Vite raised to 7.3.8, fixing a remote code execution flaw in the dev server
-  (GHSA-p4f5-76q4-ffq7) and a Windows command injection in its editor
-  integration (GHSA-587h-7wmj-h5pm). Only `run.py` and `npm run dev` were
+- Vite is now 8.4 and Vitest 5.1. An earlier step to Vite 7.3.8 fixed a remote
+  code execution flaw in the dev server (GHSA-p4f5-76q4-ffq7) and a Windows
+  command injection in its editor integration (GHSA-587h-7wmj-h5pm). Only `run.py` and `npm run dev` were
   affected; the Pages site and desktop builds serve static files.
 - `run.py` opens the app window only after Vite reports that it is listening,
   binds it to `127.0.0.1` and opens exactly that address, so another program on
@@ -53,6 +54,11 @@ All notable changes to this project are documented here. The format follows
 - The desktop webview's capability is cut from `core:default` to the single
   always-on-top permission, and pinning now uses Tauri's window API rather than
   a custom command.
+
+### Fixed
+
+- `python run.py desktop` no longer logs "file watcher error" lines while Cargo
+  builds: Vite now ignores `src-tauri/`.
 
 ## [0.1.0] - 2026-08-18
 
@@ -83,5 +89,5 @@ First cut. The platform and four toys.
   desktop build, the installers, verification, icons and a prerequisite check.
 - Documentation: `docs/TOY_API.md` and `CONTRIBUTING.md`.
 
-[Unreleased]: https://github.com/owenpkent/trinket/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/owenpkent/trinket/releases/tag/v0.1.0
+[Unreleased]: https://github.com/owenpkent/trinket/compare/805742b4feba90039a420cc3a6d9111c2ba78ae4...main
+[0.1.0]: https://github.com/owenpkent/trinket/tree/805742b4feba90039a420cc3a6d9111c2ba78ae4

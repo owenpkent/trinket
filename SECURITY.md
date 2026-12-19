@@ -2,7 +2,8 @@
 
 ## Supported versions
 
-The latest release on `main` is the only supported version.
+There are no tagged releases yet. The current `main`, which is also what the live
+demo runs, is the only supported version.
 
 ## Reporting a vulnerability
 

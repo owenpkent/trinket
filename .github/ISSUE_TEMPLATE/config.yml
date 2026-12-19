@@ -6,6 +6,3 @@ contact_links:
   - name: Toy ideas looking for an author
     url: https://github.com/owenpkent/trinket/blob/main/IDEAS.md
     about: A list of toys nobody has built yet. Claim one by opening an issue.
-  - name: Ask a question
-    url: https://github.com/owenpkent/trinket/discussions
-    about: For anything that is not a bug or a proposal.

@@ -109,7 +109,8 @@ forever.
 
 ## Not toys, but wanted
 
-Things the platform needs that are not a new toy. Look for the `sdk` label.
+Things the platform needs that are not a new toy. Look for the `sdk`
+and `shell` labels.
 
 - **Render targets in the SDK.** Three toys on this list need ping-pong
   framebuffers. Right now each would hand-roll it.
