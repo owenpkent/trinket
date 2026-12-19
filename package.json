@@ -26,7 +26,7 @@
     "tauri"
   ],
   "engines": {
-    "node": ">=20"
+    "node": "^22.22.2 || ^24.15.0 || >=26"
   },
   "scripts": {
     "dev": "vite",
@@ -62,5 +62,8 @@
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.0"
+  },
+  "overrides": {
+    "cmake-js": "^9.0.0"
   }
 }

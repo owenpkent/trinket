@@ -204,7 +204,7 @@ def remove_profile(profile: str) -> None:
 
 def cmd_doctor(_args) -> int:
     checks = [
-        ("node", "Node.js 20+ (required for everything)"),
+        ("node", "Node.js 22.22.2+, 24.15+ or 26+ (required for everything)"),
         ("npm", "npm (install deps, run the toys)"),
         ("cargo", "Rust/Cargo (only for the native desktop build)"),
         ("rustc", "Rust compiler (only for the native desktop build)"),
