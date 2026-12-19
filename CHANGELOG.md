@@ -24,6 +24,9 @@ All notable changes to this project are documented here. The format follows
   `cmake-js` 8, is cleared by overriding `cmake-js` to 9, which uses `tar` 8.
 - The minimum Node version is now 22.22.2, 24.15 or 26, up from 20, because
   `cmake-js` 9 requires it and is part of the standard development install.
+- Tauri is updated to 2.13, which moves the Linux GTK stack to `glib` 0.22 and
+  clears the `VariantStrIter` unsoundness advisory. The desktop build now needs
+  Rust 1.92.
 - Every GitHub Action in CI and Pages is pinned to a commit SHA, and checkouts
   no longer keep the token on disk.
 - `hexToRgb` rejects strings `parseInt` would only partly read, such as `12zzzz`

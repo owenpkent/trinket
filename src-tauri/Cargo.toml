@@ -6,7 +6,7 @@ authors = ["Owen Kent"]
 license = "MIT"
 repository = "https://github.com/owenpkent/trinket"
 edition = "2021"
-rust-version = "1.77.2"
+rust-version = "1.92"
 
 # The binary is a thin wrapper so the same entry point can be reused if this
 # ever needs a mobile target.
