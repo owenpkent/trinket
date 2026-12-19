@@ -20,6 +20,13 @@ All notable changes to this project are documented here. The format follows
   package from the npm and cargo audits as well as the SARIF scanners.
 - The pre-push hook scans every commit the destination remote does not have
   yet, merge commits included, rather than the index.
+- The security bootstrap is updated to the reviewed template (security-tooling
+  #31). A failed Semgrep scan now fails CI instead of passing as clean. Each
+  scanner's report and PR comments survive another scanner failing. The
+  pre-push hook blocks when git rejects its options, covers merges with any
+  number of parents, and prints only fingerprints. A SARIF finding whose issue
+  was closed as completed reopens if a scan of the current default branch
+  reports it again; closing it as not planned keeps it closed.
 - `npm audit` is clean. The last affected package, `tar` 7 under Jazzer.js's
   `cmake-js` 8, is cleared by overriding `cmake-js` to 9, which uses `tar` 8.
 - The minimum Node version is now 22.22.2, 24.15 or 26, up from 20, because
