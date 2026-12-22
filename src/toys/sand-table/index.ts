@@ -85,10 +85,18 @@ const CLICK_TIME = 0.25;
 const CLICK_MOVE = 6;
 /** Seconds of drawing done before the first frame. */
 const PRE_RUN = 24;
-/** Seconds the wiper takes to go once round. */
-const WIPE_TIME = 1.2;
-/** The wiper softens the sand this far behind it, in radians, then flattens it. */
-const WIPE_BAND = 0.16;
+/** Seconds the wiper's arm takes to go once round, easing in and out. */
+const WIPE_TIME = 4.5;
+/** Seconds the arm takes to lower onto the sand before it moves, and to lift after. */
+const WIPE_LIFT = 0.35;
+/** The radius of the arm's hub, in CSS pixels. */
+const WIPER_HUB = 10;
+/** The sand the arm pushes heaps up ahead of it: how far, in CSS pixels, and how high. */
+const BERM_REACH = 22;
+const BERM = 1.1;
+/** The fine combing its tines leave behind: the pitch, in CSS pixels, and the depth. */
+const COMB_PITCH = 7;
+const COMB = 0.14;
 /** The ball keeps this far, as a share of the tray, from the centre and the rim. */
 const NEAR = 0.02;
 const FAR = 0.98;
@@ -228,6 +236,8 @@ export default defineToy({
     let mask = new Uint8Array(0);
     /** Polar angle of each cell round the tray centre, for the wiper. */
     let cellAngle = new Float32Array(0);
+    /** Each cell's distance from the tray centre, in device pixels, for the wiper. */
+    let cellRad = new Float32Array(0);
     let image: ImageData = new ImageData(1, 1);
     let pixels = new Uint32Array(0);
 
@@ -245,7 +255,9 @@ export default defineToy({
 
     /* ----- the ball and its generator ----- */
 
-    /** Wiper progress in radians, or -1 when idle. */
+    /** Seconds since the wipe began, or -1 when idle. */
+    let wipeT = -1;
+    /** How far round the wiper's arm is, in radians, or -1 before it moves. */
     let wipeAt = -1;
     const wipeFrom = -Math.PI / 2;
 
@@ -348,6 +360,7 @@ export default defineToy({
     const COLUMN = 5;
     /** The brass push button under the second column that wipes the tray. */
     const wipeButton = { x: 0, y: 0, hover: 0, press: 0, held: false };
+    const buttonBezel = document.createElement('canvas');
     const buttonCap = document.createElement('canvas');
     const dialBase = document.createElement('canvas');
     const dialBody = document.createElement('canvas');
@@ -854,6 +867,126 @@ export default defineToy({
       staleN = 0;
     };
 
+    /* ----- the wiper ----- */
+
+    /** The wiper's arm, which turns, and its hub, which does not, so its light stays put. */
+    const wiperArm = document.createElement('canvas');
+    const wiperHub = document.createElement('canvas');
+    /** Where the pivot sits in the arm's sprite. */
+    let armOx = 0;
+    let armOy = 0;
+
+    /** The fresh combing the wiper leaves at a distance r (device pixels) from the centre. */
+    const combAt = (r: number): number => {
+      const pitch = COMB_PITCH * ctx.dpr;
+      const hub = WIPER_HUB * ctx.dpr;
+      return (
+        COMB *
+        Math.cos((TAU * r) / pitch) *
+        smoothstep(hub, hub + pitch, r) *
+        smoothstep(0, pitch, trayR - r)
+      );
+    };
+
+    /**
+     * Paint the wiper: a round brass rod from the centre out onto the rim,
+     * with a steel tine under its trailing edge over each groove it combs, a
+     * roller at its tip, and a domed hub.
+     */
+    const paintWiper = (): void => {
+      const u = ctx.dpr;
+      const hubR = WIPER_HUB * u;
+      const length = trayR + rimW * 0.45;
+      const w0 = 5.5 * u;
+      const w1 = 3.5 * u;
+      const tine = 3.5 * u;
+      const pad = 3 * u;
+      armOx = pad;
+      armOy = w0 + tine + pad;
+      wiperArm.width = Math.ceil(armOx + length + w1 * 2 + pad);
+      wiperArm.height = Math.ceil(armOy * 2);
+      const g = wiperArm.getContext('2d');
+      if (g) {
+        g.translate(armOx, armOy);
+        // The tines trail the rod (it turns toward +y), one over each groove.
+        g.fillStyle = '#23272e';
+        const pitch = COMB_PITCH * u;
+        for (let k = 0; ; k++) {
+          const at = pitch * (k + 0.5);
+          if (at > trayR - pitch * 0.5) break;
+          if (at < hubR) continue;
+          g.beginPath();
+          g.roundRect(at - 0.9 * u, -w0 - tine, 1.8 * u, tine + w0 * 0.6, 0.9 * u);
+          g.fill();
+        }
+        // The rod, round in section: bright along its spine, dark at its edges.
+        const rod = g.createLinearGradient(0, -w0, 0, w0);
+        rod.addColorStop(0, '#4a3210');
+        rod.addColorStop(0.28, '#b8873a');
+        rod.addColorStop(0.44, '#f4dc9e');
+        rod.addColorStop(0.62, '#b8873a');
+        rod.addColorStop(1, '#3e2a0c');
+        g.fillStyle = rod;
+        g.beginPath();
+        g.moveTo(0, -w0);
+        g.lineTo(length, -w1);
+        g.arc(length, 0, w1, -Math.PI / 2, Math.PI / 2);
+        g.lineTo(0, w0);
+        g.closePath();
+        g.fill();
+        g.strokeStyle = 'rgba(20,12,2,0.75)';
+        g.lineWidth = 0.8 * u;
+        g.stroke();
+        // The roller its tip runs on, over the rim.
+        const roll = g.createRadialGradient(
+          length - w1 * 0.6,
+          -w1 * 0.5,
+          0,
+          length - w1 * 0.3,
+          0,
+          w1 * 1.3,
+        );
+        roll.addColorStop(0, '#f2f4f8');
+        roll.addColorStop(0.5, '#8d95a3');
+        roll.addColorStop(1, '#2b3038');
+        g.fillStyle = roll;
+        g.beginPath();
+        g.arc(length - w1 * 0.3, 0, w1 * 1.3, 0, TAU);
+        g.fill();
+      }
+      const hs = Math.ceil(hubR * 2 + pad * 2);
+      wiperHub.width = hs;
+      wiperHub.height = hs;
+      const hb = wiperHub.getContext('2d');
+      if (hb) {
+        const m = hs / 2;
+        const dome = hb.createRadialGradient(m - hubR * 0.35, m - hubR * 0.4, 0, m, m, hubR);
+        dome.addColorStop(0, '#f6e0a4');
+        dome.addColorStop(0.35, '#d0a650');
+        dome.addColorStop(0.8, '#9c722c');
+        dome.addColorStop(1, '#5a3d12');
+        hb.fillStyle = dome;
+        hb.beginPath();
+        hb.arc(m, m, hubR, 0, TAU);
+        hb.fill();
+        hb.strokeStyle = 'rgba(28,16,3,0.85)';
+        hb.lineWidth = 1.2 * u;
+        hb.stroke();
+        hb.fillStyle = 'rgba(255,250,235,0.8)';
+        hb.beginPath();
+        hb.ellipse(
+          m - hubR * 0.32,
+          m - hubR * 0.38,
+          hubR * 0.24,
+          hubR * 0.14,
+          -Math.PI / 4,
+          0,
+          TAU,
+        );
+        hb.fill();
+      }
+    };
+
     /* ----- the brass dials ----- */
 
     /**
@@ -1019,12 +1152,61 @@ export default defineToy({
         light.stroke();
       }
 
-      // The push button: a domed brass cap, lit from the upper left.
-      buttonCap.width = size;
-      buttonCap.height = size;
+      // The push button: a turned brass bezel, still, round a domed cap that
+      // sinks when pressed. The cap is engraved with the sweep it starts; its
+      // hand is drawn live, so that it turns with the wiper.
+      for (const canvas of [buttonBezel, buttonCap]) {
+        canvas.width = size;
+        canvas.height = size;
+      }
+      const bz = buttonBezel.getContext('2d');
+      if (bz) {
+        const outer = r * 0.97;
+        const inner = r * 0.76;
+        const turned = bz.createLinearGradient(mid - reach, mid - reach, mid + reach, mid + reach);
+        turned.addColorStop(0, '#f0d28c');
+        turned.addColorStop(0.45, '#b98a3c');
+        turned.addColorStop(1, '#4e3411');
+        bz.fillStyle = turned;
+        bz.beginPath();
+        bz.arc(mid, mid, outer, 0, TAU);
+        bz.arc(mid, mid, inner, 0, TAU, true);
+        bz.fill();
+        bz.lineWidth = Math.max(0.6, 0.7 * u);
+        let n = 0;
+        for (let ring = inner + 1.2 * u; ring < outer - 0.8 * u; ring += 1.4 * u) {
+          const tone = scatter(n++ + 0.25);
+          bz.strokeStyle =
+            tone > 0.5
+              ? `rgba(255,238,190,${0.06 + 0.14 * (tone - 0.5)})`
+              : `rgba(60,36,6,${0.06 + 0.18 * (0.5 - tone)})`;
+          bz.beginPath();
+          bz.arc(mid, mid, ring, 0, TAU);
+          bz.stroke();
+        }
+        bz.strokeStyle = 'rgba(28,16,3,0.85)';
+        bz.lineWidth = 1.2 * u;
+        bz.beginPath();
+        bz.arc(mid, mid, outer, 0, TAU);
+        bz.stroke();
+        // The well the cap sits in, and its lip, which faces the light below.
+        const well = bz.createRadialGradient(mid, mid, r * 0.55, mid, mid, inner);
+        well.addColorStop(0, '#140d04');
+        well.addColorStop(1, '#050302');
+        bz.fillStyle = well;
+        bz.beginPath();
+        bz.arc(mid, mid, inner, 0, TAU);
+        bz.fill();
+        const lip = bz.createLinearGradient(mid - reach, mid - reach, mid + reach, mid + reach);
+        lip.addColorStop(0, 'rgba(0,0,0,0.6)');
+        lip.addColorStop(1, 'rgba(255,236,190,0.45)');
+        bz.strokeStyle = lip;
+        bz.lineWidth = 1.2 * u;
+        bz.stroke();
+      }
       const b = buttonCap.getContext('2d');
       if (b) {
-        const cr = r * 0.78;
+        const cr = r * 0.68;
         const dome = b.createRadialGradient(mid - cr * 0.35, mid - cr * 0.4, 0, mid, mid, cr);
         dome.addColorStop(0, '#f3d995');
         dome.addColorStop(0.35, '#d0a650');
@@ -1035,11 +1217,23 @@ export default defineToy({
         b.arc(mid, mid, cr, 0, TAU);
         b.fill();
         b.strokeStyle = 'rgba(28,16,3,0.8)';
-        b.lineWidth = 1.5 * u;
+        b.lineWidth = 1.2 * u;
         b.stroke();
-        b.fillStyle = 'rgba(255,250,235,0.85)';
+        // The engraving: the tray in miniature, combed in rings, for the hand
+        // to sweep. It is cut in, so its lower edge catches the light.
+        b.lineWidth = Math.max(0.8, cr * 0.05);
+        for (let pass = 0; pass < 2; pass++) {
+          const off = pass === 0 ? 0.7 * u : 0;
+          b.strokeStyle = pass === 0 ? 'rgba(255,240,200,0.35)' : 'rgba(52,32,6,0.7)';
+          for (const ring of [0.3, 0.48, 0.66]) {
+            b.beginPath();
+            b.arc(mid + off, mid + off, cr * ring, 0, TAU);
+            b.stroke();
+          }
+        }
+        b.fillStyle = 'rgba(255,250,235,0.7)';
         b.beginPath();
-        b.ellipse(mid - cr * 0.32, mid - cr * 0.38, cr * 0.22, cr * 0.13, -Math.PI / 4, 0, TAU);
+        b.ellipse(mid - cr * 0.34, mid - cr * 0.4, cr * 0.2, cr * 0.11, -Math.PI / 4, 0, TAU);
         b.fill();
       }
 
@@ -1125,10 +1319,12 @@ export default defineToy({
       if (pointer.pressed && onButton) wipeButton.held = true;
       if (!pointer.primary && wipeButton.held) {
         wipeButton.held = false;
-        if (onButton) wipeAt = 0;
+        if (onButton && wipeT < 0) wipeT = 0;
       }
       wipeButton.hover = damp(wipeButton.hover, onButton ? 1 : 0, 18, dt);
-      wipeButton.press = damp(wipeButton.press, wipeButton.held ? 1 : 0, 30, dt);
+      // It latches half down while the wiper goes round, and pops up after.
+      const down = wipeButton.held ? 1 : wipeT >= 0 ? 0.55 : 0;
+      wipeButton.press = damp(wipeButton.press, down, 24, dt);
       if (!pointer.primary) {
         for (const dial of dials) {
           if (dial.held) {
@@ -1175,11 +1371,38 @@ export default defineToy({
       const u = ctx.dpr;
       c2d.globalAlpha = 1;
       c2d.drawImage(dialBase, x - mid, y - mid);
-      const scale = 1 - 0.08 * wipeButton.press;
+      c2d.drawImage(buttonBezel, x - mid, y - mid);
+      const press = wipeButton.press;
+      const scale = 1 - 0.06 * press;
+      const cr = dialR * 0.68;
       c2d.save();
-      c2d.translate(x, y);
+      c2d.translate(x, y + 1.2 * u * press);
       c2d.scale(scale, scale);
       c2d.drawImage(buttonCap, -mid, -mid);
+      // The hand points where the wiper's arm is, so it goes round with it.
+      const a = wipeFrom + Math.max(0, wipeAt);
+      const reachX = Math.cos(a) * cr * 0.46;
+      const reachY = Math.sin(a) * cr * 0.46;
+      c2d.lineCap = 'round';
+      c2d.lineWidth = cr * 0.1;
+      for (let pass = 0; pass < 2; pass++) {
+        const off = pass === 0 ? 0.8 * u : 0;
+        c2d.strokeStyle = pass === 0 ? 'rgba(255,240,200,0.4)' : 'rgba(52,32,6,0.9)';
+        c2d.fillStyle = c2d.strokeStyle;
+        c2d.beginPath();
+        c2d.moveTo(off, off);
+        c2d.lineTo(reachX + off, reachY + off);
+        c2d.stroke();
+        c2d.beginPath();
+        c2d.arc(off, off, cr * 0.11, 0, TAU);
+        c2d.fill();
+      }
+      // A pressed cap sits in its own shade; a hovered one catches more light.
+      const shade = 0.24 * press - 0.08 * wipeButton.hover;
+      c2d.fillStyle = shade > 0 ? `rgba(20,12,2,${shade})` : `rgba(255,236,190,${-shade})`;
+      c2d.beginPath();
+      c2d.arc(0, 0, cr, 0, TAU);
+      c2d.fill();
       c2d.restore();
       c2d.font = dialFont;
       c2d.letterSpacing = `${1.4 * u}px`;
@@ -1259,6 +1482,7 @@ export default defineToy({
       glint = new Uint8Array(count);
       mask = new Uint8Array(count);
       cellAngle = new Float32Array(count);
+      cellRad = new Float32Array(count);
       for (let s = 0; s < SHADOW_REACH.length; s++) {
         shadowStep[s] = Math.max(1, Math.round(SHADOW_REACH[s] * css * Math.SQRT1_2));
         shadowRise[s] = (SHADOW_RISE * shadowStep[s] * Math.SQRT2) / css;
@@ -1292,6 +1516,7 @@ export default defineToy({
           const dy = (j + 0.5) * cell - gridHalf;
           mask[k] = Math.round(255 * clamp((trayR - Math.hypot(dx, dy)) / cell + 0.5, 0, 1));
           cellAngle[k] = Math.atan2(dy, dx);
+          cellRad[k] = Math.hypot(dx, dy);
         }
       }
       sandCanvas.width = gw;
@@ -1301,8 +1526,10 @@ export default defineToy({
       paintRim();
       paintBall();
       paintDials();
+      paintWiper();
       markAll();
       staleN = 0;
+      wipeT = -1;
       wipeAt = -1;
       font = `600 ${Math.round(13 * ctx.dpr)}px system-ui, sans-serif`;
       pool = c2d.createRadialGradient(
@@ -1668,18 +1895,42 @@ export default defineToy({
         }
       }
 
-      /* The wiper: a front sweeping once round, flattening behind it. */
-      if (wipeAt >= 0) {
+      /*
+       * The wiper: an arm that lowers, sweeps once round and lifts away. Its
+       * tines comb the sand fresh behind it, and the sand it meets heaps up
+       * ahead of it, more as it speeds up and less as it slows, so the heap
+       * is gone by the time it comes round.
+       */
+      if (wipeT >= 0) {
+        wipeT += dt;
+        const p = clamp((wipeT - WIPE_LIFT) / WIPE_TIME, 0, 1);
         const before = wipeAt;
-        const next = wipeAt + ((TAU + WIPE_BAND) / WIPE_TIME) * dt;
-        for (let k = 0; k < h.length; k++) {
-          if (mask[k] === 0) continue;
-          const rel = wrap(cellAngle[k] - wipeFrom, TAU);
-          if (rel > next || rel <= before - WIPE_BAND) continue;
-          h[k] = rel < next - WIPE_BAND ? 0 : h[k] * 0.5;
+        const next = TAU * smoothstep(0, 1, p);
+        if (p > 0 && before < TAU) {
+          const push = BERM * Math.sqrt(4 * p * (1 - p));
+          const reach = BERM_REACH * ctx.dpr;
+          const hub = WIPER_HUB * ctx.dpr;
+          for (let k = 0; k < h.length; k++) {
+            if (mask[k] === 0) continue;
+            const rel = wrap(cellAngle[k] - wipeFrom, TAU);
+            const r = cellRad[k];
+            if (rel <= next) {
+              if (rel > before) h[k] = combAt(r);
+              continue;
+            }
+            const d = (rel - next) * r;
+            if (d >= reach) continue;
+            const t = 1 - d / reach;
+            const heap = push * t * t * smoothstep(hub, hub + reach, r);
+            if (heap > h[k]) h[k] = heap;
+          }
+          markAll();
+          wipeAt = next;
         }
-        markAll();
-        wipeAt = next >= TAU + WIPE_BAND ? -1 : next;
+        if (wipeT >= WIPE_TIME + 2 * WIPE_LIFT) {
+          wipeT = -1;
+          wipeAt = -1;
+        }
       }
     };
 
@@ -1691,22 +1942,25 @@ export default defineToy({
     };
 
     const drawWiper = (): void => {
-      if (wipeAt < 0 || wipeAt > TAU) return;
-      const a = wipeFrom + wipeAt;
-      const length = trayR + rimW * 0.4;
+      if (wipeT < 0) return;
+      const u = ctx.dpr;
+      const end = WIPE_LIFT + WIPE_TIME;
+      // It lowers onto the sand, goes round, and lifts away: its shadow
+      // closes in as it comes down and spreads as it rises.
+      const down = smoothstep(0, WIPE_LIFT, wipeT) * (1 - smoothstep(end, end + WIPE_LIFT, wipeT));
+      const rise = 1 + 2 * (1 - down);
+      const a = wipeFrom + Math.max(0, wipeAt);
       c2d.save();
+      c2d.globalAlpha = down;
+      c2d.shadowColor = 'rgba(0,0,0,0.5)';
+      c2d.shadowBlur = 4 * u * rise;
+      c2d.shadowOffsetX = 2.5 * u * rise;
+      c2d.shadowOffsetY = 3.5 * u * rise;
       c2d.translate(cx, cy);
       c2d.rotate(a);
-      c2d.fillStyle = 'rgba(0,0,0,0.3)';
-      c2d.fillRect(0, 2 * ctx.dpr, length, 4 * ctx.dpr);
-      c2d.fillStyle = '#8a6426';
-      c2d.fillRect(0, -2 * ctx.dpr, length, 4 * ctx.dpr);
-      c2d.fillStyle = '#f0d49a';
-      c2d.fillRect(0, -2 * ctx.dpr, length, 1.5 * ctx.dpr);
-      c2d.fillStyle = '#2a303a';
-      c2d.beginPath();
-      c2d.arc(0, 0, 6 * ctx.dpr, 0, TAU);
-      c2d.fill();
+      c2d.drawImage(wiperArm, -armOx, -armOy);
+      c2d.rotate(-a);
+      c2d.drawImage(wiperHub, -wiperHub.width / 2, -wiperHub.height / 2);
       c2d.restore();
     };
 

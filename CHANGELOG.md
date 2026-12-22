@@ -39,7 +39,9 @@ All notable changes to this project are documented here. The format follows
   panel: nine brass dials in a column each side of the tray set the speed, the
   petals, which figures it draws, how much it drifts, how long a morph takes,
   how often it picks a new figure, how fast old grooves settle away, the size
-  of the ball and the sand, in six colours, and a brass button wipes the tray.
+  of the ball and the sand, in six colours. A brass push button lowers an arm
+  that sweeps once round, heaping sand ahead of it and combing the tray fresh
+  behind.
   Drag a dial up or down to turn it, or click it round with the wheel.
 - **Pointer edges, flick velocity and wheel notches** in the SDK:
   `pointer.pressed` and `pointer.released` are true for one tick each,
