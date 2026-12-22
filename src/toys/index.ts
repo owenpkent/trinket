@@ -1,9 +1,11 @@
 import { registerToy } from '@sdk';
 
+import bubbleWrap from './bubble-wrap';
 import fallingSand from './falling-sand';
 import ferrofluid from './ferrofluid';
 import lavaLamp from './lava-lamp';
 import ripplePool from './ripple-pool';
+import spinner from './spinner';
 
 /**
  * The shelf, in display order.
@@ -11,6 +13,6 @@ import ripplePool from './ripple-pool';
  * Adding a toy is two lines: import it, then list it here. See
  * docs/TOY_API.md for what a toy module has to export.
  */
-for (const toy of [lavaLamp, fallingSand, ripplePool, ferrofluid]) {
+for (const toy of [lavaLamp, fallingSand, ripplePool, ferrofluid, spinner, bubbleWrap]) {
   registerToy(toy);
 }

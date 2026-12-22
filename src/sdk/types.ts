@@ -76,16 +76,34 @@ export interface Pointer {
   dy: number;
   /** Magnitude of (dx, dy), in device pixels per tick. */
   speed: number;
+  /**
+   * Velocity in device pixels per second, smoothed over the last few ticks.
+   * Read it on the tick `released` is true to get the speed of a flick.
+   */
+  vx: number;
+  vy: number;
   /** True while any button is held. */
   down: boolean;
   /** True while the primary (left) button is held. */
   primary: boolean;
   /** True while the secondary (right) button is held. */
   secondary: boolean;
+  /**
+   * True for exactly one tick when the primary button goes down. A click
+   * shorter than a tick still counts: it is held for one tick, then released.
+   */
+  pressed: boolean;
+  /** True for exactly one tick when the primary button comes up. */
+  released: boolean;
   /** True while the cursor is over the canvas. */
   inside: boolean;
   /** Wheel movement accumulated since the last tick, then reset to 0. */
   wheel: number;
+  /**
+   * Whole wheel notches since the last tick, signed like `wheel`: positive is
+   * the wheel rolled toward the user. One click of a detented wheel is 1.
+   */
+  notches: number;
 }
 
 /** Typed reader for the values behind a toy's declared controls. */

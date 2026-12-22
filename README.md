@@ -6,7 +6,7 @@
 
 **A desktop shelf of mouse-driven fidget toys, and a small SDK for building your own.**
 
-Lava lamps, falling sand, ripple pools, magnetic goo. Pick one up, push it around,
+Lava lamps, falling sand, ripple pools, magnetic goo, things that click. Pick one up, push it around,
 put it back. Runs as a native desktop window or in a browser tab from the same code.
 
 ### [Play it now](https://owenpkent.github.io/trinket/)
@@ -28,19 +28,25 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
     <td width="50%"><img src="docs/media/ripple-pool.png" alt="Ripple Pool" /></td>
     <td width="50%"><img src="docs/media/ferrofluid.png" alt="Ferrofluid" /></td>
   </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/spinner.png" alt="Spinner" /></td>
+    <td width="50%"><img src="docs/media/bubble-wrap.png" alt="Bubble Wrap" /></td>
+  </tr>
 </table>
 
 ## What is on the shelf
 
-| Toy              | What it does                                                                               |
-| ---------------- | ------------------------------------------------------------------------------------------ |
-| **Lava Lamp**    | Wax blobs heated from below, rendered as GPU metaballs. Drag to stir, right-drag to chill. |
-| **Falling Sand** | A cellular-automata sandbox: sand, water, oil, wood, stone, fire and smoke that interact.  |
-| **Ripple Pool**  | A wave-equation height field, lit and refracted per pixel. Move the mouse to disturb it.   |
-| **Ferrofluid**   | Anisotropic metaballs that spike along the field lines toward your cursor.                 |
+| Toy              | What it does                                                                                             |
+| ---------------- | -------------------------------------------------------------------------------------------------------- |
+| **Lava Lamp**    | Wax blobs heated from below, rendered as GPU metaballs. Drag to stir, right-drag to chill.               |
+| **Falling Sand** | A cellular-automata sandbox: sand, water, oil, wood, stone, fire and smoke that interact.                |
+| **Ripple Pool**  | A wave-equation height field, lit and refracted per pixel. Move the mouse to disturb it.                 |
+| **Ferrofluid**   | Anisotropic metaballs that spike along the field lines toward your cursor.                               |
+| **Spinner**      | A weighted spinner you flick, catch or brush, inside a dial that clicks round on the wheel.              |
+| **Bubble Wrap**  | A sheet of bubbles that resist, then give. Click, sweep or rest the cursor to pop; the wheel feeds more. |
 
 Every toy is one file plus, at most, one shader. That is on purpose: the interesting
-part of this project is that adding the fifth toy should take an afternoon.
+part of this project is that adding the next toy should take an afternoon.
 
 ## Design rules
 
