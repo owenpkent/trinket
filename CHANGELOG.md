@@ -61,6 +61,8 @@ All notable changes to this project are documented here. The format follows
 - The page now declares the Trinket icon, so the app window that
   `python run.py` opens shows it in the taskbar and title bar, where it showed
   a blank page icon.
+- A new app icon: two arms, brass and cyan, winding into the centre, in place
+  of the lava lamp. It is simpler, so it stays legible at taskbar size.
 
 ### Security
 
