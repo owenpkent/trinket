@@ -33,7 +33,7 @@ All notable changes to this project are documented here. The format follows
   sand. Slow, unrelated drifts make the figure breathe and wander, and every
   change glides from where the ball is now, so it morphs between rosettes,
   petal rings and spirals forever, with no wiping and no waiting. Drag in the
-  sand to steer the ball (it blends back onto its path when you let go), click
+  sand to steer the ball (let go and it carries on from where you left it), click
   for a new figure, roll the wheel for one more or one fewer petal, and
   right-drag to smooth. It moves slowly, like a real sand table. It has no
   panel: nine brass dials in a column each side of the tray set the speed, the

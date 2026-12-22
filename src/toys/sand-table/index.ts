@@ -78,8 +78,13 @@ const MAX_PACE = 4;
 
 /** How fast the ball follows a dragged cursor, in CSS pixels per second. */
 const DRAG_SPEED = 900;
-/** Seconds the ball takes to blend back onto its path after a drag. */
-const RETURN_TIME = 1.5;
+/**
+ * Seconds over which a ball let go off its figure's reach (inside the
+ * innermost ring, say) eases its figure back to its own size.
+ */
+const SETTLE_TIME = 8;
+/** Steps round the sweep phase searched for a figure through the ball's new place. */
+const REPHASE_STEPS = 96;
 /** A press this short and this still is a click, not a drag. */
 const CLICK_TIME = 0.25;
 const CLICK_MOVE = 6;
@@ -385,11 +390,15 @@ export default defineToy({
     let genY = 0;
     let posX = 0;
     let posY = 0;
-    /** The ball in hand: it is led to the cursor, then blends back onto the path. */
+    /** The ball in hand: it is led to the cursor, and carries on from where it is let go. */
     let dragging = false;
     let heldX = 0;
     let heldY = 0;
-    let blendT = 1;
+    /**
+     * What the figure's radius share lacks to reach where the ball was let
+     * go, when no phase of it reaches there. It eases away to nothing.
+     */
+    let shareOff = 0;
     let pending = false;
     let pressAt = 0;
     let pressX = 0;
@@ -1673,9 +1682,51 @@ export default defineToy({
     const genPoint = (): void => {
       const base = eff[P_CENTRE] + eff[P_DEPTH] * tri(sigma);
       const share = clamp(base + eff[P_SWING] * Math.sin(psi), NEAR, FAR);
-      const radius = share * rhoMax;
+      const radius = clamp(share + shareOff, 0, 1) * rhoMax;
       genX = radius * Math.cos(theta);
       genY = radius * Math.sin(theta);
+    };
+
+    /**
+     * Set the phases so that the figure runs through (x, y), where the hand
+     * let the ball go, and the ball carries on from there with no jump. The
+     * angle is the ball's own; the radius is found by trying sweep phases
+     * nearest the present one first, each with the swing phase that fits,
+     * keeping the one closest to the present direction of the swing. If no
+     * phase reaches, the shortfall is made up by `shareOff`, which eases away.
+     */
+    const rephase = (x: number, y: number): void => {
+      theta = wrap(Math.atan2(y, x), TAU);
+      const want = Math.hypot(x, y) / rhoMax;
+      const swing = eff[P_SWING];
+      let bestErr = Infinity;
+      let bestSigma = sigma;
+      let bestPsi = psi;
+      for (let j = 0; j < REPHASE_STEPS; j++) {
+        const turn = (j % 2 === 0 ? 1 : -1) * Math.ceil(j / 2);
+        const sg = sigma + (turn * TAU) / REPHASE_STEPS;
+        const base = eff[P_CENTRE] + eff[P_DEPTH] * tri(sg);
+        let ps = psi;
+        if (Math.abs(swing) > 1e-4) {
+          const a = Math.asin(clamp((want - base) / swing, -1, 1));
+          const b = Math.PI - a;
+          const da = Math.abs(wrap(a - psi + Math.PI, TAU) - Math.PI);
+          const db = Math.abs(wrap(b - psi + Math.PI, TAU) - Math.PI);
+          ps = da <= db ? a : b;
+        }
+        const err = Math.abs(want - clamp(base + swing * Math.sin(ps), NEAR, FAR));
+        if (err < bestErr - 1e-4) {
+          bestErr = err;
+          bestSigma = sg;
+          bestPsi = ps;
+        }
+      }
+      sigma = wrap(bestSigma, TAU);
+      psi = wrap(bestPsi, TAU);
+      shareOff = 0;
+      genPoint();
+      shareOff = want - Math.hypot(genX, genY) / rhoMax;
+      genPoint();
     };
 
     /** Morph the live parameters, drift them, and write the values to use into `eff`. */
@@ -1732,6 +1783,10 @@ export default defineToy({
       const r1 = REACH * ball * css;
       for (let s = 0; s < n; s++) {
         theta += eff[P_OMEGA] * pace * sub;
+        if (shareOff !== 0 && !dragging) {
+          shareOff *= Math.exp(-sub / SETTLE_TIME);
+          if (Math.abs(shareOff) < 1e-4) shareOff = 0;
+        }
         psi += (eff[P_Q] * eff[P_OMEGA] + eff[P_SPIN]) * pace * sub;
         sigma += eff[P_SWEEP] * pace * sub;
         genPoint();
@@ -1753,11 +1808,6 @@ export default defineToy({
           }
           posX = heldX;
           posY = heldY;
-        } else if (blendT < 1) {
-          blendT = Math.min(1, blendT + sub / RETURN_TIME);
-          const w = smoothstep(0, 1, blendT);
-          posX = lerp(heldX, genX, w);
-          posY = lerp(heldY, genY, w);
         } else {
           posX = genX;
           posY = genY;
@@ -1794,7 +1844,7 @@ export default defineToy({
       heldY = genY;
       dragging = false;
       pending = false;
-      blendT = 1;
+      shareOff = 0;
       lastStep = 0;
       joinX = NaN;
       prevQx = (gridHalf + posX) / cell;
@@ -1876,7 +1926,7 @@ export default defineToy({
         }
         if (dragging) {
           dragging = false;
-          blendT = 0;
+          rephase(heldX, heldY);
         }
       }
 
