@@ -58,6 +58,9 @@ All notable changes to this project are documented here. The format follows
   step in seconds. Only the shell calls them; toys are unaffected.
 - A toy that declares no controls gets no panel and no Controls button, where
   it used to get an empty panel that said there was nothing to set.
+- The page now declares the Trinket icon, so the app window that
+  `python run.py` opens shows it in the taskbar and title bar, where it showed
+  a blank page icon.
 
 ### Security
 
