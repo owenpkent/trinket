@@ -1180,17 +1180,6 @@ export default defineToy({
       c2d.translate(x, y);
       c2d.scale(scale, scale);
       c2d.drawImage(buttonCap, -mid, -mid);
-      // It glows while the wiper is going round.
-      const lit = Math.max(wipeButton.hover * 0.3, wipeButton.press, wipeAt >= 0 ? 0.8 : 0);
-      if (lit > 0.01) {
-        c2d.globalAlpha = Math.min(1, lit);
-        c2d.strokeStyle = '#ffe9b8';
-        c2d.lineWidth = Math.max(1.5, 2 * u);
-        c2d.beginPath();
-        c2d.arc(0, 0, dialR * 1.15 + 2 * u, 0, TAU);
-        c2d.stroke();
-        c2d.globalAlpha = 1;
-      }
       c2d.restore();
       c2d.font = dialFont;
       c2d.letterSpacing = `${1.4 * u}px`;
@@ -1207,9 +1196,11 @@ export default defineToy({
       c2d.globalAlpha = 1;
       c2d.drawImage(dialBase, dial.x - mid, dial.y - mid);
       c2d.drawImage(dial.scale, dial.x - mid, dial.y - mid);
-      // The run of the scale that is turned on, in lit brass.
+      // The run of the scale that is turned on, in lit brass. It brightens
+      // under the hand, and when the dial moves by itself; there is no ring.
       const a = dialAngle(dial.shown);
-      c2d.strokeStyle = `rgba(240,200,120,${0.55 + 0.35 * Math.max(dial.hover, dial.press)})`;
+      const lit = Math.max(dial.hover, dial.press, dial.flash);
+      c2d.strokeStyle = `rgba(240,200,120,${0.55 + 0.35 * lit})`;
       c2d.lineWidth = 2 * u;
       c2d.lineCap = 'round';
       c2d.beginPath();
@@ -1224,16 +1215,6 @@ export default defineToy({
       c2d.drawImage(dialBody, -mid, -mid);
       c2d.rotate(-(a + Math.PI / 2));
       c2d.drawImage(dialLight, -mid, -mid);
-      const lit = Math.max(dial.hover * 0.3, dial.press, dial.flash * 0.7);
-      if (lit > 0.01) {
-        c2d.globalAlpha = Math.min(1, lit);
-        c2d.strokeStyle = '#ffe9b8';
-        c2d.lineWidth = Math.max(1.5, 2 * u);
-        c2d.beginPath();
-        c2d.arc(0, 0, dialR * 1.15 + 2 * u, 0, TAU);
-        c2d.stroke();
-        c2d.globalAlpha = 1;
-      }
       c2d.restore();
       // The name, and what it is set to.
       c2d.font = dialFont;
