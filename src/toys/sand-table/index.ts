@@ -1,4 +1,4 @@
-import { TAU, clamp, defineToy, lerp, smoothstep, wrap, type ToyInstance } from '@sdk';
+import { TAU, clamp, damp, defineToy, lerp, smoothstep, wrap, type ToyInstance } from '@sdk';
 
 /** Sand colours: the flat colour, as 0..255 channels. */
 const SANDS: Record<string, readonly [number, number, number]> = {
@@ -63,6 +63,16 @@ const AMBIENT: readonly [number, number, number] = [0.47, 0.47, 0.5];
 /** Tray size, as a fraction of the smaller canvas dimension, and the toolbar strip kept clear. */
 const TRAY = 0.42;
 const TOOLBAR = 0.09;
+/** The dials turn through 270 degrees, from the lower left round over the top. */
+const DIAL_START = 0.75 * Math.PI;
+const DIAL_SWEEP = 1.5 * Math.PI;
+/** The slowest and fastest the ball runs, as multiples of its natural pace. */
+const MIN_PACE = 0.25;
+/** The positions of the Figures and Sand selector dials, in order. */
+const FIGURE_KEYS: readonly string[] = ['mix', 'roses', 'petals', 'spirals'];
+const FIGURE_NAMES: readonly string[] = ['MIX', 'ROSETTES', 'RINGS', 'SPIRALS'];
+const SAND_KEYS: readonly string[] = ['pale', 'golden', 'rose', 'white', 'slate', 'charcoal'];
+const MAX_PACE = 4;
 
 /** How fast the ball follows a dragged cursor, in CSS pixels per second. */
 const DRAG_SPEED = 900;
@@ -141,6 +151,31 @@ function tri(s: number): number {
   return (2 / Math.PI) * Math.asin(0.985 * Math.sin(s));
 }
 
+/** A brass dial beside the tray. `norm` is its setting, 0 to 1 along the scale. */
+interface Dial {
+  label: string;
+  norm: number;
+  /** The setting as drawn: it eases after the real one, so a click settles. */
+  shown: number;
+  detents: number;
+  /** Whether it rests only on its detents. */
+  snap: boolean;
+  x: number;
+  y: number;
+  held: boolean;
+  hover: number;
+  press: number;
+  flash: number;
+  scale: HTMLCanvasElement;
+  /** What it is set to, as words on the label. */
+  text: () => string;
+}
+
+/** Where on the dial's face a setting points, as a canvas angle. */
+function dialAngle(norm: number): number {
+  return DIAL_START + DIAL_SWEEP * norm;
+}
+
 export default defineToy({
   id: 'sand-table',
   name: 'Sand Table',
@@ -152,103 +187,6 @@ export default defineToy({
   surface: '2d',
   tickRate: 60,
   controls: [
-    {
-      id: 'figures',
-      type: 'select',
-      label: 'Figures',
-      default: 'mix',
-      options: [
-        { value: 'mix', label: 'A mix' },
-        { value: 'roses', label: 'Rosettes' },
-        { value: 'petals', label: 'Petal rings' },
-        { value: 'spirals', label: 'Spirals' },
-      ],
-    },
-    {
-      id: 'petals',
-      type: 'range',
-      label: 'Petals',
-      min: 0,
-      max: 12,
-      step: 1,
-      default: 0,
-      help: 'Petals on each ring. At 0 the table chooses.',
-    },
-    {
-      id: 'speed',
-      type: 'range',
-      label: 'Speed',
-      min: 0.25,
-      max: 4,
-      step: 0.05,
-      default: 1,
-    },
-    {
-      id: 'drift',
-      type: 'range',
-      label: 'Drift',
-      min: 0,
-      max: 1,
-      step: 0.05,
-      default: 0.5,
-      help: 'How much the figure breathes and wanders by itself.',
-    },
-    {
-      id: 'morph',
-      type: 'range',
-      label: 'Morph',
-      min: 2,
-      max: 90,
-      step: 1,
-      default: 25,
-      unit: 's',
-      help: 'How long a change takes to glide in.',
-    },
-    {
-      id: 'every',
-      type: 'range',
-      label: 'New figure every',
-      min: 0,
-      max: 600,
-      step: 15,
-      default: 180,
-      unit: 's',
-      help: 'At 0 it keeps the figure it has.',
-    },
-    {
-      id: 'fade',
-      type: 'range',
-      label: 'Fade',
-      min: 0,
-      max: 1,
-      step: 0.05,
-      default: 0.4,
-      help: 'How fast old grooves settle away.',
-    },
-    {
-      id: 'ball',
-      type: 'range',
-      label: 'Ball size',
-      min: MIN_BALL,
-      max: MAX_BALL,
-      step: 0.5,
-      default: BALL,
-      unit: 'px',
-    },
-    {
-      id: 'sand',
-      type: 'select',
-      label: 'Sand',
-      default: 'pale',
-      options: [
-        { value: 'pale', label: 'Pale' },
-        { value: 'golden', label: 'Golden' },
-        { value: 'rose', label: 'Rose' },
-        { value: 'white', label: 'White' },
-        { value: 'slate', label: 'Slate' },
-        { value: 'charcoal', label: 'Charcoal' },
-      ],
-    },
     { id: 'next', type: 'action', label: 'New figure' },
     { id: 'wipe', type: 'action', label: 'Wipe clean' },
   ],
@@ -342,6 +280,87 @@ export default defineToy({
     let readoutT = 0;
     let seenFigures = '';
     let seenPetals = 0;
+
+    /** The dials, top to bottom: Speed, Petals, Drift. */
+    const makeDial = (
+      label: string,
+      norm: number,
+      detents: number,
+      snap: boolean,
+      text: () => string,
+    ): Dial => ({
+      text,
+      label,
+      norm,
+      shown: norm,
+      detents,
+      snap,
+      x: 0,
+      y: 0,
+      held: false,
+      hover: 0,
+      press: 0,
+      flash: 0,
+      scale: document.createElement('canvas'),
+    });
+    const at = (dial: Dial): number => Math.round(dial.shown * dial.detents);
+    const speedDial = makeDial('SPEED', 0.5, 16, false, () => {
+      const v = MIN_PACE * (MAX_PACE / MIN_PACE) ** speedDial.shown;
+      return `${v < 1 ? v.toFixed(2) : v.toFixed(1)}x`;
+    });
+    const petalDial = makeDial('PETALS', 0, 12, true, () => {
+      const k = at(petalDial);
+      return k === 0 ? 'AUTO' : `${k}`;
+    });
+    const figureDial = makeDial('FIGURES', 0, 3, true, () => FIGURE_NAMES[at(figureDial)]);
+    const driftDial = makeDial('DRIFT', 0.5, 20, false, () => {
+      return `${Math.round(driftDial.shown * 100)}%`;
+    });
+    // 25 seconds, on a scale from 2 to 90 that runs evenly in ratio.
+    const morphDial = makeDial('MORPH', Math.log(12.5) / Math.log(45), 20, false, () => {
+      return `${Math.round(2 * 45 ** morphDial.shown)}s`;
+    });
+    // Three minutes, on a scale from off to ten minutes in quarter minutes.
+    const everyDial = makeDial('EVERY', 12 / 40, 40, true, () => {
+      const v = at(everyDial) * 15;
+      if (v === 0) return 'OFF';
+      return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`;
+    });
+    const fadeDial = makeDial('FADE', 0.4, 20, false, () => {
+      return `${Math.round(fadeDial.shown * 100)}%`;
+    });
+    const ballDial = makeDial('BALL', (BALL - MIN_BALL) / (MAX_BALL - MIN_BALL), 18, false, () => {
+      return (MIN_BALL + (MAX_BALL - MIN_BALL) * ballDial.shown).toFixed(1);
+    });
+    const sandDial = makeDial('SAND', 0, 5, true, () => SAND_KEYS[at(sandDial)].toUpperCase());
+    /** Two columns: how it moves on the left, the rest beside it. */
+    const dials: readonly Dial[] = [
+      speedDial,
+      petalDial,
+      figureDial,
+      driftDial,
+      morphDial,
+      everyDial,
+      fadeDial,
+      ballDial,
+      sandDial,
+    ];
+    const COLUMN = 5;
+    const dialBase = document.createElement('canvas');
+    const dialBody = document.createElement('canvas');
+    const dialLight = document.createElement('canvas');
+    let dialR = 1;
+    let dialFont = '';
+    /** What the dials are set to, as the table uses them. */
+    const paceNow = (): number => MIN_PACE * (MAX_PACE / MIN_PACE) ** speedDial.norm;
+    const petalsNow = (): number => Math.round(petalDial.norm * petalDial.detents);
+    const driftNow = (): number => driftDial.norm;
+    const figuresNow = (): string => FIGURE_KEYS[Math.round(figureDial.norm * figureDial.detents)];
+    const morphNow = (): number => 2 * 45 ** morphDial.norm;
+    const everyNow = (): number => Math.round(everyDial.norm * everyDial.detents) * 15;
+    const fadeNow = (): number => fadeDial.norm;
+    const ballNow = (): number => MIN_BALL + (MAX_BALL - MIN_BALL) * ballDial.norm;
+    const sandNow = (): string => SAND_KEYS[Math.round(sandDial.norm * sandDial.detents)];
 
     /** The generator's own point, and where the ball is (centre-relative, device pixels). */
     let genX = 0;
@@ -832,6 +851,329 @@ export default defineToy({
       staleN = 0;
     };
 
+    /* ----- the brass dials ----- */
+
+    /**
+     * Paint the dial sprites: a seat and shadow (still), a knurled brass body
+     * with a lathe-turned cap and a pointer (turns), the light on it (still,
+     * because the light does not turn with the dial), and each dial's scale.
+     */
+    const paintDials = (): void => {
+      const u = ctx.dpr;
+      const size = Math.ceil(dialR * 3.6);
+      const mid = size / 2;
+      const r = dialR;
+      const cap = r * 0.74;
+      const reach = r * Math.SQRT1_2;
+      for (const canvas of [dialBase, dialBody, dialLight]) {
+        canvas.width = size;
+        canvas.height = size;
+      }
+
+      const base = dialBase.getContext('2d');
+      if (base) {
+        const sx = mid + r * 0.18;
+        const sy = mid + r * 0.22;
+        const shadow = base.createRadialGradient(sx, sy, r * 0.7, sx, sy, r * 1.6);
+        shadow.addColorStop(0, 'rgba(0,0,0,0.66)');
+        shadow.addColorStop(1, 'rgba(0,0,0,0)');
+        base.fillStyle = shadow;
+        base.fillRect(0, 0, size, size);
+        const seat = base.createRadialGradient(mid, mid, r * 0.9, mid, mid, r * 1.15);
+        seat.addColorStop(0, '#040507');
+        seat.addColorStop(1, '#141922');
+        base.fillStyle = seat;
+        base.beginPath();
+        base.arc(mid, mid, r * 1.15, 0, TAU);
+        base.fill();
+        const lip = base.createLinearGradient(mid - reach, mid - reach, mid + reach, mid + reach);
+        lip.addColorStop(0, 'rgba(0,0,0,0.7)');
+        lip.addColorStop(1, 'rgba(255,255,255,0.2)');
+        base.strokeStyle = lip;
+        base.lineWidth = 1.5 * u;
+        base.stroke();
+      }
+
+      const body = dialBody.getContext('2d');
+      if (body) {
+        const skirt = body.createRadialGradient(mid, mid, cap, mid, mid, r);
+        skirt.addColorStop(0, '#b58838');
+        skirt.addColorStop(0.65, '#8f6828');
+        skirt.addColorStop(1, '#4c3412');
+        body.fillStyle = skirt;
+        body.beginPath();
+        body.arc(mid, mid, r, 0, TAU);
+        body.fill();
+        // Knurling: each tooth has a bright flank and a dark one.
+        const teeth = 60;
+        const pitch = TAU / teeth;
+        body.lineWidth = Math.max(1, r * pitch * 0.42);
+        body.lineCap = 'butt';
+        for (let i = 0; i < teeth; i++) {
+          for (let side = 0; side < 2; side++) {
+            const a = (i + side * 0.5) * pitch;
+            body.strokeStyle = side ? 'rgba(34,20,4,0.62)' : 'rgba(255,230,165,0.5)';
+            body.beginPath();
+            body.moveTo(mid + Math.cos(a) * cap * 1.07, mid + Math.sin(a) * cap * 1.07);
+            body.lineTo(mid + Math.cos(a) * r * 0.985, mid + Math.sin(a) * r * 0.985);
+            body.stroke();
+          }
+        }
+        body.strokeStyle = 'rgba(28,16,3,0.8)';
+        body.lineWidth = 2 * u;
+        body.beginPath();
+        body.arc(mid, mid, cap * 1.045, 0, TAU);
+        body.stroke();
+        // The cap, faced on a lathe: flat brass with fine concentric tool marks.
+        const face = body.createRadialGradient(mid, mid, 0, mid, mid, cap);
+        face.addColorStop(0, '#d3aa58');
+        face.addColorStop(0.8, '#c79c4b');
+        face.addColorStop(1, '#b0863a');
+        body.fillStyle = face;
+        body.beginPath();
+        body.arc(mid, mid, cap, 0, TAU);
+        body.fill();
+        body.lineWidth = Math.max(0.6, 0.7 * u);
+        let n = 0;
+        for (let ring = cap * 0.1; ring < cap * 0.97; ring += 1.5 * u) {
+          const tone = scatter(n++ + 0.5);
+          body.strokeStyle =
+            tone > 0.5
+              ? `rgba(255,238,190,${0.05 + 0.12 * (tone - 0.5)})`
+              : `rgba(60,36,6,${0.05 + 0.16 * (0.5 - tone)})`;
+          body.beginPath();
+          body.arc(mid, mid, ring, 0, TAU);
+          body.stroke();
+        }
+        // The pointer: a slot milled into the cap and filled with pale enamel.
+        body.lineCap = 'round';
+        body.strokeStyle = '#1d1306';
+        body.lineWidth = r * 0.14;
+        body.beginPath();
+        body.moveTo(mid, mid - cap * 0.4);
+        body.lineTo(mid, mid - cap * 0.86);
+        body.stroke();
+        body.strokeStyle = '#fbf2da';
+        body.lineWidth = r * 0.065;
+        body.beginPath();
+        body.moveTo(mid, mid - cap * 0.4);
+        body.lineTo(mid, mid - cap * 0.86);
+        body.stroke();
+      }
+
+      const light = dialLight.getContext('2d');
+      if (light) {
+        const across = (near: string, far: string): CanvasGradient => {
+          const grad = light.createLinearGradient(
+            mid - reach,
+            mid - reach,
+            mid + reach,
+            mid + reach,
+          );
+          grad.addColorStop(0, near);
+          grad.addColorStop(0.5, 'rgba(0,0,0,0)');
+          grad.addColorStop(1, far);
+          return grad;
+        };
+        // Turned metal throws the light back in a bow tie: two bright fans
+        // along the light and two dark ones across it.
+        light.beginPath();
+        light.arc(mid, mid, cap, 0, TAU);
+        if (typeof light.createConicGradient === 'function') {
+          const fan = light.createConicGradient(-Math.PI * 0.75, mid, mid);
+          const bright = 'rgba(255,247,224,';
+          const dark = 'rgba(52,30,0,';
+          fan.addColorStop(0, `${bright}0.62)`);
+          fan.addColorStop(0.06, `${bright}0.2)`);
+          fan.addColorStop(0.16, `${dark}0.16)`);
+          fan.addColorStop(0.3, `${dark}0.26)`);
+          fan.addColorStop(0.43, `${bright}0.12)`);
+          fan.addColorStop(0.5, `${bright}0.4)`);
+          fan.addColorStop(0.57, `${bright}0.12)`);
+          fan.addColorStop(0.7, `${dark}0.26)`);
+          fan.addColorStop(0.84, `${dark}0.16)`);
+          fan.addColorStop(0.94, `${bright}0.2)`);
+          fan.addColorStop(1, `${bright}0.62)`);
+          light.fillStyle = fan;
+        } else {
+          light.fillStyle = across('rgba(255,247,224,0.5)', 'rgba(52,30,0,0.3)');
+        }
+        light.fill();
+        light.strokeStyle = across('rgba(255,250,232,0.85)', 'rgba(0,0,0,0.5)');
+        light.lineWidth = 1.4 * u;
+        light.beginPath();
+        light.arc(mid, mid, cap - 0.7 * u, 0, TAU);
+        light.stroke();
+        light.strokeStyle = across('rgba(255,240,200,0.3)', 'rgba(0,0,0,0.55)');
+        light.lineWidth = r - cap * 1.07;
+        light.beginPath();
+        light.arc(mid, mid, (r + cap * 1.07) / 2, 0, TAU);
+        light.stroke();
+        light.strokeStyle = across('rgba(255,246,218,0.75)', 'rgba(0,0,0,0.65)');
+        light.lineWidth = 1.2 * u;
+        light.beginPath();
+        light.arc(mid, mid, r - 0.6 * u, 0, TAU);
+        light.stroke();
+      }
+
+      // Each dial's scale: a tick per detent round 270 degrees, the ends and
+      // the middle marked longer.
+      for (const dial of dials) {
+        const canvas = dial.scale;
+        canvas.width = size;
+        canvas.height = size;
+        const g = canvas.getContext('2d');
+        if (!g) continue;
+        g.lineCap = 'round';
+        for (let i = 0; i <= dial.detents; i++) {
+          const a = dialAngle(i / dial.detents);
+          const major = i === 0 || i === dial.detents || 2 * i === dial.detents;
+          const r0 = r * 1.27;
+          const r1 = r * (major ? 1.47 : 1.37);
+          g.strokeStyle = major ? 'rgba(224,180,106,0.85)' : 'rgba(190,198,212,0.32)';
+          g.lineWidth = (major ? 2 : 1.2) * u;
+          g.beginPath();
+          g.moveTo(mid + Math.cos(a) * r0, mid + Math.sin(a) * r0);
+          g.lineTo(mid + Math.cos(a) * r1, mid + Math.sin(a) * r1);
+          g.stroke();
+        }
+      }
+    };
+
+    /** Where the dials go: two columns left of the tray, which shrinks if it must. */
+    const placeDials = (): void => {
+      const u = ctx.dpr;
+      const size = Math.min(ctx.width, ctx.height);
+      const room = ctx.height * (1 - TOOLBAR) - 16 * u;
+      dialR = clamp(Math.min(size * 0.05, room / (COLUMN * 3.4)), 15 * u, 40 * u);
+      const reach = dialR * 1.55;
+      const across = 2 * reach + 26 * u;
+      const need = 2 * across + 6 * u;
+      const margin = cx - trayR - rimW;
+      if (margin < need) trayR = Math.max(trayR * 0.5, cx - rimW - need);
+      const inner = Math.max(across + reach + 8 * u, cx - trayR - rimW - reach - 18 * u);
+      const pitch = dialR * 3.4;
+      for (let i = 0; i < dials.length; i++) {
+        const col = i < COLUMN ? 0 : 1;
+        const row = col === 0 ? i : i - COLUMN;
+        const rows = col === 0 ? COLUMN : dials.length - COLUMN;
+        const top = cy - (pitch * (rows - 1)) / 2 - dialR * 0.3;
+        dials[i].x = col === 0 ? inner - across : inner;
+        dials[i].y = top + row * pitch;
+      }
+      dialFont = `600 ${Math.max(9, Math.round(dialR * 0.26))}px system-ui, sans-serif`;
+    };
+
+    /** The dial under the pointer, if any. */
+    const dialAt = (): Dial | null => {
+      for (const dial of dials) {
+        if (Math.hypot(pointer.x - dial.x, pointer.y - dial.y) < dialR * 1.2) return dial;
+      }
+      return null;
+    };
+
+    /** A dial's value changed: let the table follow it. */
+    const dialMoved = (dial: Dial): void => {
+      if (dial === petalDial) {
+        const k = petalsNow();
+        if (k !== seenPetals) {
+          seenPetals = k;
+          nextFigure();
+          say(k === 0 ? 'any petals' : `${k} petals`);
+        }
+      }
+    };
+
+    /** Hands and the wheel on the dials. Returns true if the pointer was busy with one. */
+    const handleDials = (dt: number): boolean => {
+      const over = pointer.inside ? dialAt() : null;
+      if (pointer.pressed && over) over.held = true;
+      if (!pointer.primary) {
+        for (const dial of dials) {
+          if (dial.held) {
+            dial.held = false;
+            // A detented dial settles on its nearest click when let go.
+            if (dial.snap) dial.norm = Math.round(dial.norm * dial.detents) / dial.detents;
+            dialMoved(dial);
+          }
+        }
+      }
+      let busy = false;
+      for (const dial of dials) {
+        if (dial.held) {
+          busy = true;
+          const rx = pointer.x - dial.x;
+          const ry = pointer.y - dial.y;
+          // Near the centre the lever arm goes to nothing and a pixel of
+          // jitter would be a big turn, so it is never shorter than this.
+          const lever = Math.max(rx * rx + ry * ry, (dialR * 0.5) ** 2);
+          const turn = (rx * pointer.dy - ry * pointer.dx) / lever;
+          dial.norm = clamp(dial.norm + turn / DIAL_SWEEP, 0, 1);
+          dialMoved(dial);
+        }
+        dial.hover = damp(dial.hover, dial === over ? 1 : 0, 18, dt);
+        dial.press = damp(dial.press, dial.held ? 1 : 0, 26, dt);
+        dial.flash = damp(dial.flash, 0, 8, dt);
+        const target =
+          dial.snap && !dial.held ? Math.round(dial.norm * dial.detents) / dial.detents : dial.norm;
+        dial.shown = damp(dial.shown, target, 30, dt);
+      }
+      if (pointer.notches !== 0 && over) {
+        // The wheel clicks a dial round one detent at a time.
+        const step = Math.round(over.norm * over.detents) - pointer.notches;
+        over.norm = clamp(step, 0, over.detents) / over.detents;
+        over.flash = 1;
+        dialMoved(over);
+        busy = true;
+      }
+      return busy || over !== null;
+    };
+
+    const drawDial = (dial: Dial, value: string): void => {
+      const size = dialBody.width;
+      const mid = size / 2;
+      const u = ctx.dpr;
+      c2d.globalAlpha = 1;
+      c2d.drawImage(dialBase, dial.x - mid, dial.y - mid);
+      c2d.drawImage(dial.scale, dial.x - mid, dial.y - mid);
+      // The run of the scale that is turned on, in lit brass.
+      const a = dialAngle(dial.shown);
+      c2d.strokeStyle = `rgba(240,200,120,${0.55 + 0.35 * Math.max(dial.hover, dial.press)})`;
+      c2d.lineWidth = 2 * u;
+      c2d.lineCap = 'round';
+      c2d.beginPath();
+      c2d.arc(dial.x, dial.y, dialR * 1.2, DIAL_START, Math.max(DIAL_START + 0.001, a));
+      c2d.stroke();
+      // The body turns; the cap sinks a little while held.
+      const scale = 1 - 0.05 * dial.press;
+      c2d.save();
+      c2d.translate(dial.x, dial.y);
+      c2d.scale(scale, scale);
+      c2d.rotate(a + Math.PI / 2);
+      c2d.drawImage(dialBody, -mid, -mid);
+      c2d.rotate(-(a + Math.PI / 2));
+      c2d.drawImage(dialLight, -mid, -mid);
+      const lit = Math.max(dial.hover * 0.3, dial.press, dial.flash * 0.7);
+      if (lit > 0.01) {
+        c2d.globalAlpha = Math.min(1, lit);
+        c2d.strokeStyle = '#ffe9b8';
+        c2d.lineWidth = Math.max(1.5, 2 * u);
+        c2d.beginPath();
+        c2d.arc(0, 0, dialR * 1.15 + 2 * u, 0, TAU);
+        c2d.stroke();
+        c2d.globalAlpha = 1;
+      }
+      c2d.restore();
+      // The name, and what it is set to.
+      c2d.font = dialFont;
+      c2d.letterSpacing = `${1.4 * u}px`;
+      c2d.textAlign = 'center';
+      c2d.textBaseline = 'middle';
+      const y = dial.y + dialR * 1.62;
+      c2d.fillStyle = 'rgba(224, 180, 106, 0.66)';
+      c2d.fillText(`${dial.label}  ${value}`, dial.x, y);
+    };
+
     /* ----- allocation and layout ----- */
 
     const layout = (): void => {
@@ -842,6 +1184,7 @@ export default defineToy({
       trayR = Math.min(size * TRAY, ctx.height * 0.43 - rimW);
       cx = ctx.width / 2;
       cy = ctx.height * (TOOLBAR + 1) * 0.5;
+      placeDials();
       rhoMax = trayR - (ball + 2) * u;
     };
 
@@ -905,6 +1248,7 @@ export default defineToy({
       pixels = new Uint32Array(image.data.buffer);
       paintRim();
       paintBall();
+      paintDials();
       markAll();
       staleN = 0;
       wipeAt = -1;
@@ -940,7 +1284,7 @@ export default defineToy({
     const aim = (fam: number, k: number): void => {
       from.set(live);
       morphT = 0;
-      morphDur = Math.max(1, params.num('morph'));
+      morphDur = Math.max(1, morphNow());
       const sign = rng.next() < 0.5 ? -1 : 1;
       if (fam === ROSE) {
         const q = (ROSETTES[k][0] / ROSETTES[k][1]) * (1 + NUDGE * sign);
@@ -978,8 +1322,8 @@ export default defineToy({
 
     /** Pick the next figure as the Figures and Petals controls ask, and morph to it. */
     const nextFigure = (): void => {
-      const want = params.str('figures');
-      const asked = Math.round(params.num('petals'));
+      const want = figuresNow();
+      const asked = petalsNow();
       let fam = ROSE;
       if (want === 'petals') fam = RINGS;
       else if (want === 'spirals') fam = SPIRAL;
@@ -1035,9 +1379,10 @@ export default defineToy({
       }
       aim(fam, k);
       say(describe(fam, k));
-      if (fam === RINGS && params.num('petals') !== 0) {
-        params.set('petals', k);
-        seenPetals = Math.round(params.num('petals'));
+      if (fam === RINGS && petalsNow() !== 0) {
+        petalDial.norm = k / petalDial.detents;
+        petalDial.flash = 1;
+        seenPetals = k;
       }
     };
 
@@ -1060,7 +1405,7 @@ export default defineToy({
         const s = u * u * (3 - 2 * u);
         for (let i = 0; i < P_COUNT; i++) live[i] = from[i] + (to[i] - from[i]) * s;
       }
-      const drift = clamp(params.num('drift'), 0, 1);
+      const drift = clamp(driftNow(), 0, 1);
       const rate = TAU * (0.01 + 0.04 * drift);
       for (let i = 0; i < P_COUNT; i++) {
         driftA[i] += rate * spread[i] * dt;
@@ -1077,7 +1422,7 @@ export default defineToy({
 
     /** Settle part of the sand toward flat: one stripe of rows each tick, round robin. */
     const settle = (dt: number): void => {
-      const rate = clamp(params.num('fade'), 0, 1) * FADE_RATE;
+      const rate = clamp(fadeNow(), 0, 1) * FADE_RATE;
       if (rate <= 0) return;
       fadeStripe = (fadeStripe + 1) % FADE_STRIPES;
       const y0 = Math.floor((fadeStripe * gw) / FADE_STRIPES);
@@ -1152,7 +1497,7 @@ export default defineToy({
     /** The autonomous part of a tick: the Wander clock, then the ball. */
     const tick = (dt: number): void => {
       clock += dt;
-      const every = params.num('every');
+      const every = everyNow();
       wanderT += dt;
       if (every > 0 && wanderT >= every) nextFigure();
       run(dt);
@@ -1189,11 +1534,11 @@ export default defineToy({
       wipeAt = 0;
     });
 
-    sand = params.str('sand');
-    ball = clamp(params.num('ball'), MIN_BALL, MAX_BALL);
-    pace = clamp(params.num('speed'), 0.25, 4);
-    seenFigures = params.str('figures');
-    seenPetals = Math.round(params.num('petals'));
+    sand = sandNow();
+    ball = ballNow();
+    pace = paceNow();
+    seenFigures = figuresNow();
+    seenPetals = petalsNow();
     // The opening figure: a 5:3 rosette, already in place.
     allocate();
     aim(ROSE, 3);
@@ -1206,33 +1551,34 @@ export default defineToy({
 
     const update = (dt: number): void => {
       refresh();
-      const wantSand = params.str('sand');
+      const wantSand = sandNow();
       if (wantSand !== sand) {
         sand = wantSand;
         paintBall();
         markAll();
       }
-      const wantBall = clamp(params.num('ball'), MIN_BALL, MAX_BALL);
+      const wantBall = ballNow();
       if (wantBall !== ball) {
         ball = wantBall;
         rhoMax = trayR - (ball + 2) * ctx.dpr;
         paintBall();
       }
-      pace = clamp(params.num('speed'), 0.25, 4);
       readoutT = Math.max(0, readoutT - dt);
 
       // Changing Figures or Petals glides to a figure that fits, now.
-      const wantFigures = params.str('figures');
-      const wantPetals = Math.round(params.num('petals'));
-      if (wantFigures !== seenFigures || wantPetals !== seenPetals) {
+      const wantFigures = figuresNow();
+      if (wantFigures !== seenFigures) {
         seenFigures = wantFigures;
-        seenPetals = wantPetals;
         nextFigure();
       }
 
+      // The dials come first: a hand on one is not a hand in the sand.
+      const onDial = handleDials(dt);
+      pace = paceNow();
+
       /* The hand: a press that stays or moves takes hold of the ball, a quick one is a click. */
       const inTray = Math.hypot(pointer.x - cx, pointer.y - cy) < trayR;
-      if (pointer.pressed && inTray) {
+      if (pointer.pressed && inTray && !onDial) {
         pending = true;
         pressAt = clock;
         pressX = pointer.x;
@@ -1258,7 +1604,7 @@ export default defineToy({
         }
       }
 
-      if (pointer.notches !== 0 && pointer.inside) wheelStep(-pointer.notches);
+      if (pointer.notches !== 0 && pointer.inside && !onDial) wheelStep(-pointer.notches);
 
       tick(dt);
 
@@ -1344,6 +1690,7 @@ export default defineToy({
       drawBall();
       drawWiper();
       drawReadout();
+      for (const dial of dials) drawDial(dial, dial.text());
     };
 
     const instance: ToyInstance = {
