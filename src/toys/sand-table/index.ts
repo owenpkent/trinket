@@ -85,8 +85,8 @@ const MAX_SUBSTEPS = 40;
 
 /** Settling: the sand is faded a stripe of rows at a time, round robin. */
 const FADE_STRIPES = 32;
-/** The fade rate at the Fade control's top: a groove halves in about 20 seconds. */
-const FADE_RATE = Math.LN2 / 20;
+/** The fade rate at the Fade control's top: a groove halves in about a minute. */
+const FADE_RATE = Math.LN2 / 60;
 
 /** The shape parameters the generator morphs and drifts. */
 const P_OMEGA = 0;
@@ -130,9 +130,9 @@ const PETALS: readonly number[] = [3, 4, 5, 6, 7, 8, 10, 12];
  */
 const STAGGER: readonly number[] = [0, 0, 0.5, 0.08, -0.08];
 /** How fast the ball moves along its path, in CSS pixels per second. */
-const SPEED_ROSE: readonly [number, number] = [120, 200];
-const SPEED_RINGS = 150;
-const SPEED_SPIRAL = 220;
+const SPEED_ROSE: readonly [number, number] = [28, 46];
+const SPEED_RINGS = 36;
+const SPEED_SPIRAL = 52;
 /** Seconds a quiet readout stays up after the wheel. */
 const READOUT = 1.2;
 
@@ -179,7 +179,7 @@ export default defineToy({
       type: 'range',
       label: 'Speed',
       min: 0.25,
-      max: 2,
+      max: 4,
       step: 0.05,
       default: 1,
     },
@@ -197,10 +197,10 @@ export default defineToy({
       id: 'morph',
       type: 'range',
       label: 'Morph',
-      min: 1,
-      max: 30,
-      step: 0.5,
-      default: 8,
+      min: 2,
+      max: 90,
+      step: 1,
+      default: 25,
       unit: 's',
       help: 'How long a change takes to glide in.',
     },
@@ -209,9 +209,9 @@ export default defineToy({
       type: 'range',
       label: 'New figure every',
       min: 0,
-      max: 180,
-      step: 5,
-      default: 45,
+      max: 600,
+      step: 15,
+      default: 180,
       unit: 's',
       help: 'At 0 it keeps the figure it has.',
     },
@@ -222,7 +222,7 @@ export default defineToy({
       min: 0,
       max: 1,
       step: 0.05,
-      default: 0.5,
+      default: 0.4,
       help: 'How fast old grooves settle away.',
     },
     {
@@ -1173,8 +1173,10 @@ export default defineToy({
       joinX = NaN;
       prevQx = (gridHalf + posX) / cell;
       prevQy = (gridHalf + posY) / cell;
+      // The table is slow, so the warm-up runs its clock four times over to
+      // show a whole figure without taking four times as long.
       const ticks = Math.round(PRE_RUN * 60);
-      for (let i = 0; i < ticks; i++) tick(1 / 60);
+      for (let i = 0; i < ticks; i++) tick(4 / 60);
       markAll();
       staleN = 0;
     };
@@ -1189,7 +1191,7 @@ export default defineToy({
 
     sand = params.str('sand');
     ball = clamp(params.num('ball'), MIN_BALL, MAX_BALL);
-    pace = clamp(params.num('speed'), 0.25, 2);
+    pace = clamp(params.num('speed'), 0.25, 4);
     seenFigures = params.str('figures');
     seenPetals = Math.round(params.num('petals'));
     // The opening figure: a 5:3 rosette, already in place.
@@ -1216,7 +1218,7 @@ export default defineToy({
         rhoMax = trayR - (ball + 2) * ctx.dpr;
         paintBall();
       }
-      pace = clamp(params.num('speed'), 0.25, 2);
+      pace = clamp(params.num('speed'), 0.25, 4);
       readoutT = Math.max(0, readoutT - dt);
 
       // Changing Figures or Petals glides to a figure that fits, now.
