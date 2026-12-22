@@ -66,6 +66,8 @@ const TOOLBAR = 0.09;
 /** The dials turn through 270 degrees, from the lower left round over the top. */
 const DIAL_START = 0.75 * Math.PI;
 const DIAL_SWEEP = 1.5 * Math.PI;
+/** CSS pixels of upward drag that turn a dial from one end to the other. */
+const DIAL_DRAG = 220;
 /** The slowest and fastest the ball runs, as multiples of its natural pace. */
 const MIN_PACE = 0.25;
 /** The positions of the Figures and Sand selector dials, in order. */
@@ -96,7 +98,7 @@ const MAX_SUBSTEPS = 40;
 /** Settling: the sand is faded a stripe of rows at a time, round robin. */
 const FADE_STRIPES = 32;
 /** The fade rate at the Fade control's top: a groove halves in about a minute. */
-const FADE_RATE = Math.LN2 / 60;
+const FADE_RATE = Math.LN2 / 120;
 
 /** The shape parameters the generator morphs and drifts. */
 const P_OMEGA = 0;
@@ -140,9 +142,9 @@ const PETALS: readonly number[] = [3, 4, 5, 6, 7, 8, 10, 12];
  */
 const STAGGER: readonly number[] = [0, 0, 0.5, 0.08, -0.08];
 /** How fast the ball moves along its path, in CSS pixels per second. */
-const SPEED_ROSE: readonly [number, number] = [28, 46];
-const SPEED_RINGS = 36;
-const SPEED_SPIRAL = 52;
+const SPEED_ROSE: readonly [number, number] = [14, 23];
+const SPEED_RINGS = 18;
+const SPEED_SPIRAL = 26;
 /** Seconds a quiet readout stays up after the wheel. */
 const READOUT = 1.2;
 
@@ -314,12 +316,12 @@ export default defineToy({
     const driftDial = makeDial('DRIFT', 0.5, 20, false, () => {
       return `${Math.round(driftDial.shown * 100)}%`;
     });
-    // 25 seconds, on a scale from 2 to 90 that runs evenly in ratio.
-    const morphDial = makeDial('MORPH', Math.log(12.5) / Math.log(45), 20, false, () => {
+    // 40 seconds, on a scale from 2 to 90 that runs evenly in ratio.
+    const morphDial = makeDial('MORPH', Math.log(20) / Math.log(45), 20, false, () => {
       return `${Math.round(2 * 45 ** morphDial.shown)}s`;
     });
-    // Three minutes, on a scale from off to ten minutes in quarter minutes.
-    const everyDial = makeDial('EVERY', 12 / 40, 40, true, () => {
+    // Six minutes, on a scale from off to ten minutes in quarter minutes.
+    const everyDial = makeDial('EVERY', 24 / 40, 40, true, () => {
       const v = at(everyDial) * 15;
       if (v === 0) return 'OFF';
       return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`;
@@ -1141,13 +1143,12 @@ export default defineToy({
       for (const dial of dials) {
         if (dial.held) {
           busy = true;
-          const rx = pointer.x - dial.x;
-          const ry = pointer.y - dial.y;
-          // Near the centre the lever arm goes to nothing and a pixel of
-          // jitter would be a big turn, so it is never shorter than this.
-          const lever = Math.max(rx * rx + ry * ry, (dialR * 0.5) ** 2);
-          const turn = (rx * pointer.dy - ry * pointer.dx) / lever;
-          dial.norm = clamp(dial.norm + turn / DIAL_SWEEP, 0, 1);
+          // Drag up to turn it up and down to turn it down, as dials on a
+          // screen usually do. Sideways does nothing, so the hand can wander.
+          // The whole scale is DIAL_DRAG pixels of travel, fine enough to set
+          // carefully.
+          const travel = -pointer.dy / (DIAL_DRAG * ctx.dpr);
+          dial.norm = clamp(dial.norm + travel, 0, 1);
           dialMoved(dial);
         }
         dial.hover = damp(dial.hover, dial === over ? 1 : 0, 18, dt);
@@ -1588,10 +1589,10 @@ export default defineToy({
       joinX = NaN;
       prevQx = (gridHalf + posX) / cell;
       prevQy = (gridHalf + posY) / cell;
-      // The table is slow, so the warm-up runs its clock four times over to
-      // show a whole figure without taking four times as long.
+      // The table is slow, so the warm-up runs its clock eight times over to
+      // show a whole figure without taking eight times as long.
       const ticks = Math.round(PRE_RUN * 60);
-      for (let i = 0; i < ticks; i++) tick(4 / 60);
+      for (let i = 0; i < ticks; i++) tick(8 / 60);
       markAll();
       staleN = 0;
     };

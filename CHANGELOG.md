@@ -40,7 +40,7 @@ All notable changes to this project are documented here. The format follows
   petals, which figures it draws, how much it drifts, how long a morph takes,
   how often it picks a new figure, how fast old grooves settle away, the size
   of the ball and the sand, in six colours, and a brass button wipes the tray.
-  Turn a dial by hand or click it round with the wheel.
+  Drag a dial up or down to turn it, or click it round with the wheel.
 - **Pointer edges, flick velocity and wheel notches** in the SDK:
   `pointer.pressed` and `pointer.released` are true for one tick each,
   `pointer.vx, vy` is a smoothed velocity in pixels per second, and
