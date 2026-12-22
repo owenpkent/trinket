@@ -16,10 +16,6 @@ file against [the toy API](docs/TOY_API.md).
 
 Small, well-understood, and you can see it working within an hour.
 
-**Newton's Cradle** `2d`
-Five balls on strings. Drag one aside and let go. Rigid collisions in one
-dimension, so the maths is a couple of lines; the work is in the drawing.
-
 **Zen Garden** `2d`
 Rake grooves into sand. A height field plus a rake shape dragged through it,
 with grains piling at the edges of each stroke. Wheel to change the rake width.

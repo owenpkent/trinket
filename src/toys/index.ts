@@ -4,6 +4,7 @@ import bubbleWrap from './bubble-wrap';
 import fallingSand from './falling-sand';
 import ferrofluid from './ferrofluid';
 import lavaLamp from './lava-lamp';
+import newtonsCradle from './newtons-cradle';
 import ripplePool from './ripple-pool';
 import spinner from './spinner';
 
@@ -13,6 +14,14 @@ import spinner from './spinner';
  * Adding a toy is two lines: import it, then list it here. See
  * docs/TOY_API.md for what a toy module has to export.
  */
-for (const toy of [lavaLamp, fallingSand, ripplePool, ferrofluid, spinner, bubbleWrap]) {
+for (const toy of [
+  lavaLamp,
+  fallingSand,
+  ripplePool,
+  ferrofluid,
+  spinner,
+  bubbleWrap,
+  newtonsCradle,
+]) {
   registerToy(toy);
 }
