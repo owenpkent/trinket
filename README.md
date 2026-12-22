@@ -34,6 +34,10 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
   </tr>
   <tr>
     <td width="50%"><img src="docs/media/newtons-cradle.png" alt="Newton's Cradle" /></td>
+    <td width="50%"><img src="docs/media/zen-garden.png" alt="Zen Garden" /></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/sand-table.png" alt="Sand Table" /></td>
     <td width="50%"></td>
   </tr>
 </table>
@@ -49,6 +53,8 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
 | **Spinner**         | A weighted spinner you flick, catch or brush, inside a dial that clicks round on the wheel.              |
 | **Bubble Wrap**     | A sheet of bubbles that resist, then give. Click, sweep or rest the cursor to pop; the wheel feeds more. |
 | **Newton's Cradle** | Chrome balls on strings. Pull one or two aside and let go; the wheel taps an end ball.                   |
+| **Zen Garden**      | Raked sand over a height field. Drag to rake, wheel for width, right-drag to smooth, move the stones.    |
+| **Sand Table**      | A steel ball drifts and morphs through sand, forever. Drag to steer it, click for a new figure.          |
 
 Every toy is one file plus, at most, one shader. That is on purpose: the interesting
 part of this project is that adding the next toy should take an afternoon.

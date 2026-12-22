@@ -33,7 +33,7 @@
     "targets": "all",
     "category": "Utility",
     "shortDescription": "A shelf of mouse-driven fidget toys.",
-    "longDescription": "Trinket is a small desktop shelf of mouse-driven fidget toys: a lava lamp, a falling-sand sandbox, a ripple pool, a pot of magnetic goo, a spinner, a sheet of bubble wrap and a Newton's cradle. Each one is a single file built against a tiny toy SDK, so adding your own is a short afternoon.",
+    "longDescription": "Trinket is a small desktop shelf of mouse-driven fidget toys: a lava lamp, a falling-sand sandbox, a ripple pool, a pot of magnetic goo, a spinner, a sheet of bubble wrap, a Newton's cradle, a zen garden and a sand table. Each one is a single file built against a tiny toy SDK, so adding your own is a short afternoon.",
     "copyright": "Copyright (c) Owen Kent",
     "icon": [
       "icons/32x32.png",

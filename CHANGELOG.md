@@ -22,6 +22,23 @@ All notable changes to this project are documented here. The format follows
   through one with no button at all; a throw strikes harder than a drop. One
   ball in sends one out and two in send two, and each wheel notch taps an end
   ball. Steel, brass or glass, three to seven balls, and an air control.
+- **Zen Garden**: sand raked into crisp, lit grooves. Drag a rake through it
+  and the grains pile up beside each tine; cross an old stroke and it is
+  erased, as it would be. The wheel adds and removes tines, right-drag smooths
+  the sand flat, and the stones can be picked up and dragged, leaving a shallow
+  trench. It opens already raked in lines and rings, and "Rake it for me" and
+  "Smooth it over" do what they say. Pale, golden or slate sand, up to five
+  stones.
+- **Sand Table**: a steel ball that never stops, ploughing a round tray of
+  sand. Slow, unrelated drifts make the figure breathe and wander, and every
+  change glides from where the ball is now, so it morphs between rosettes,
+  petal rings and spirals forever, with no wiping and no waiting. Drag in the
+  sand to steer the ball (it blends back onto its path when you let go), click
+  for a new figure, roll the wheel for one more or one fewer petal, and
+  right-drag to smooth. The panel chooses which figures it draws, how many
+  petals, the speed, how much it drifts, how long a morph takes, how often it
+  picks a new figure, how fast old grooves settle away, the size of the ball and
+  the sand, in six colours. "New figure" and "Wipe clean" do what they say.
 - **Pointer edges, flick velocity and wheel notches** in the SDK:
   `pointer.pressed` and `pointer.released` are true for one tick each,
   `pointer.vx, vy` is a smoothed velocity in pixels per second, and
