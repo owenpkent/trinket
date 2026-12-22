@@ -92,8 +92,10 @@ const WIPE_LIFT = 0.35;
 /** The radius of the arm's hub, in CSS pixels. */
 const WIPER_HUB = 10;
 /** The sand the arm pushes heaps up ahead of it: how far, in CSS pixels, and how high. */
-const BERM_REACH = 22;
-const BERM = 1.1;
+const BERM_REACH = 24;
+/** How far ahead of the rod, in CSS pixels, the heap is highest. */
+const BERM_CREST = 7;
+const BERM = 1.8;
 /** The fine combing its tines leave behind: the pitch, in CSS pixels, and the depth. */
 const COMB_PITCH = 7;
 const COMB = 0.14;
@@ -1909,6 +1911,7 @@ export default defineToy({
         if (p > 0 && before < TAU) {
           const push = BERM * Math.sqrt(4 * p * (1 - p));
           const reach = BERM_REACH * ctx.dpr;
+          const crest = BERM_CREST * ctx.dpr;
           const hub = WIPER_HUB * ctx.dpr;
           for (let k = 0; k < h.length; k++) {
             if (mask[k] === 0) continue;
@@ -1920,8 +1923,11 @@ export default defineToy({
             }
             const d = (rel - next) * r;
             if (d >= reach) continue;
-            const t = 1 - d / reach;
-            const heap = push * t * t * smoothstep(hub, hub + reach, r);
+            // The heap crests just clear of the rod, where it can be seen,
+            // and runs out in a long slope ahead; the grains make it lumpy.
+            const shape = d < crest ? 0.8 + (0.2 * d) / crest : smoothstep(reach, crest, d);
+            const lumps = 0.85 + (0.3 * bumpX[k]) / 254;
+            const heap = push * shape * lumps * smoothstep(hub, hub + reach, r);
             if (heap > h[k]) h[k] = heap;
           }
           markAll();
