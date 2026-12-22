@@ -180,19 +180,17 @@ export default defineToy({
   id: 'sand-table',
   name: 'Sand Table',
   blurb:
-    'A steel ball drifts through the sand, morphing from figure to figure. Drag to steer it, click for a new figure, and roll the wheel for more petals.',
+    'A steel ball drifts through the sand, morphing from figure to figure. Drag to steer it, click for a new figure, and turn the brass dials.',
   author: 'OK Studio',
   tags: ['2d', 'tactile', 'calm'],
   accent: BRASS,
   surface: '2d',
   tickRate: 60,
-  controls: [
-    { id: 'next', type: 'action', label: 'New figure' },
-    { id: 'wipe', type: 'action', label: 'Wipe clean' },
-  ],
+  // Every setting is a brass dial on the canvas, so the shell shows no panel.
+  controls: [],
 
   setup(ctx) {
-    const { c2d, pointer, params, rng } = ctx;
+    const { c2d, pointer, rng } = ctx;
 
     const sandCanvas = document.createElement('canvas');
     const sandCtx = sandCanvas.getContext('2d');
@@ -346,6 +344,9 @@ export default defineToy({
       sandDial,
     ];
     const COLUMN = 5;
+    /** The brass push button under the second column that wipes the tray. */
+    const wipeButton = { x: 0, y: 0, hover: 0, press: 0, held: false };
+    const buttonCap = document.createElement('canvas');
     const dialBase = document.createElement('canvas');
     const dialBody = document.createElement('canvas');
     const dialLight = document.createElement('canvas');
@@ -1016,6 +1017,30 @@ export default defineToy({
         light.stroke();
       }
 
+      // The push button: a domed brass cap, lit from the upper left.
+      buttonCap.width = size;
+      buttonCap.height = size;
+      const b = buttonCap.getContext('2d');
+      if (b) {
+        const cr = r * 0.78;
+        const dome = b.createRadialGradient(mid - cr * 0.35, mid - cr * 0.4, 0, mid, mid, cr);
+        dome.addColorStop(0, '#f3d995');
+        dome.addColorStop(0.35, '#d0a650');
+        dome.addColorStop(0.8, '#9c722c');
+        dome.addColorStop(1, '#5a3d12');
+        b.fillStyle = dome;
+        b.beginPath();
+        b.arc(mid, mid, cr, 0, TAU);
+        b.fill();
+        b.strokeStyle = 'rgba(28,16,3,0.8)';
+        b.lineWidth = 1.5 * u;
+        b.stroke();
+        b.fillStyle = 'rgba(255,250,235,0.85)';
+        b.beginPath();
+        b.ellipse(mid - cr * 0.32, mid - cr * 0.38, cr * 0.22, cr * 0.13, -Math.PI / 4, 0, TAU);
+        b.fill();
+      }
+
       // Each dial's scale: a tick per detent round 270 degrees, the ends and
       // the middle marked longer.
       for (const dial of dials) {
@@ -1040,27 +1065,30 @@ export default defineToy({
       }
     };
 
-    /** Where the dials go: two columns left of the tray, which shrinks if it must. */
+    /**
+     * Where the dials go: one column each side of the tray, which is centred
+     * between them and as big as the room between them allows.
+     */
     const placeDials = (): void => {
       const u = ctx.dpr;
       const size = Math.min(ctx.width, ctx.height);
       const room = ctx.height * (1 - TOOLBAR) - 16 * u;
-      dialR = clamp(Math.min(size * 0.05, room / (COLUMN * 3.4)), 15 * u, 40 * u);
+      dialR = clamp(Math.min(size * 0.055, room / (COLUMN * 3.4)), 15 * u, 42 * u);
       const reach = dialR * 1.55;
-      const across = 2 * reach + 26 * u;
-      const need = 2 * across + 6 * u;
-      const margin = cx - trayR - rimW;
-      if (margin < need) trayR = Math.max(trayR * 0.5, cx - rimW - need);
-      const inner = Math.max(across + reach + 8 * u, cx - trayR - rimW - reach - 18 * u);
+      const edge = 16 * u + reach;
+      const between = ctx.width - 2 * (edge + reach + 18 * u);
+      trayR = Math.max(40 * u, Math.min(trayR, between / 2 - rimW));
+      // The columns sit close to the rim when the window is wide.
+      const gap = Math.max(edge, cx - trayR - rimW - reach - 26 * u);
       const pitch = dialR * 3.4;
+      const top = cy - (pitch * (COLUMN - 1)) / 2 - dialR * 0.3;
       for (let i = 0; i < dials.length; i++) {
         const col = i < COLUMN ? 0 : 1;
-        const row = col === 0 ? i : i - COLUMN;
-        const rows = col === 0 ? COLUMN : dials.length - COLUMN;
-        const top = cy - (pitch * (rows - 1)) / 2 - dialR * 0.3;
-        dials[i].x = col === 0 ? inner - across : inner;
-        dials[i].y = top + row * pitch;
+        dials[i].x = col === 0 ? gap : ctx.width - gap;
+        dials[i].y = top + (col === 0 ? i : i - COLUMN) * pitch;
       }
+      wipeButton.x = ctx.width - gap;
+      wipeButton.y = top + (COLUMN - 1) * pitch;
       dialFont = `600 ${Math.max(9, Math.round(dialR * 0.26))}px system-ui, sans-serif`;
     };
 
@@ -1088,6 +1116,17 @@ export default defineToy({
     const handleDials = (dt: number): boolean => {
       const over = pointer.inside ? dialAt() : null;
       if (pointer.pressed && over) over.held = true;
+      // The push button wipes the tray when it is pressed and let go on.
+      const onButton =
+        pointer.inside &&
+        Math.hypot(pointer.x - wipeButton.x, pointer.y - wipeButton.y) < dialR * 1.1;
+      if (pointer.pressed && onButton) wipeButton.held = true;
+      if (!pointer.primary && wipeButton.held) {
+        wipeButton.held = false;
+        if (onButton) wipeAt = 0;
+      }
+      wipeButton.hover = damp(wipeButton.hover, onButton ? 1 : 0, 18, dt);
+      wipeButton.press = damp(wipeButton.press, wipeButton.held ? 1 : 0, 30, dt);
       if (!pointer.primary) {
         for (const dial of dials) {
           if (dial.held) {
@@ -1126,7 +1165,38 @@ export default defineToy({
         dialMoved(over);
         busy = true;
       }
-      return busy || over !== null;
+      return busy || over !== null || onButton || wipeButton.held;
+    };
+
+    const drawButton = (): void => {
+      const mid = dialBase.width / 2;
+      const { x, y } = wipeButton;
+      const u = ctx.dpr;
+      c2d.globalAlpha = 1;
+      c2d.drawImage(dialBase, x - mid, y - mid);
+      const scale = 1 - 0.08 * wipeButton.press;
+      c2d.save();
+      c2d.translate(x, y);
+      c2d.scale(scale, scale);
+      c2d.drawImage(buttonCap, -mid, -mid);
+      // It glows while the wiper is going round.
+      const lit = Math.max(wipeButton.hover * 0.3, wipeButton.press, wipeAt >= 0 ? 0.8 : 0);
+      if (lit > 0.01) {
+        c2d.globalAlpha = Math.min(1, lit);
+        c2d.strokeStyle = '#ffe9b8';
+        c2d.lineWidth = Math.max(1.5, 2 * u);
+        c2d.beginPath();
+        c2d.arc(0, 0, dialR * 1.15 + 2 * u, 0, TAU);
+        c2d.stroke();
+        c2d.globalAlpha = 1;
+      }
+      c2d.restore();
+      c2d.font = dialFont;
+      c2d.letterSpacing = `${1.4 * u}px`;
+      c2d.textAlign = 'center';
+      c2d.textBaseline = 'middle';
+      c2d.fillStyle = 'rgba(224, 180, 106, 0.66)';
+      c2d.fillText('WIPE', x, y + dialR * 1.62);
     };
 
     const drawDial = (dial: Dial, value: string): void => {
@@ -1529,11 +1599,6 @@ export default defineToy({
       if (allocate()) preRun();
     };
 
-    const stopNext = params.onAction('next', () => nextFigure());
-    const stopWipe = params.onAction('wipe', () => {
-      wipeAt = 0;
-    });
-
     sand = sandNow();
     ball = ballNow();
     pace = paceNow();
@@ -1691,6 +1756,7 @@ export default defineToy({
       drawWiper();
       drawReadout();
       for (const dial of dials) drawDial(dial, dial.text());
+      drawButton();
     };
 
     const instance: ToyInstance = {
@@ -1698,8 +1764,7 @@ export default defineToy({
       render,
       resize: refresh,
       dispose() {
-        stopNext();
-        stopWipe();
+        /* Nothing to free: the sprites are plain canvases. */
       },
     };
     return instance;

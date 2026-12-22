@@ -35,12 +35,12 @@ All notable changes to this project are documented here. The format follows
   petal rings and spirals forever, with no wiping and no waiting. Drag in the
   sand to steer the ball (it blends back onto its path when you let go), click
   for a new figure, roll the wheel for one more or one fewer petal, and
-  right-drag to smooth. It moves slowly, like a real sand table. Nine brass
-  dials beside the tray, with no sliders, set the speed, the petals, which
-  figures it draws, how much it drifts, how long a morph takes, how often it
-  picks a new figure, how fast old grooves settle away, the size of the ball
-  and the sand, in six colours. Turn a dial by hand or click it round with the
-  wheel. "New figure" and "Wipe clean" do what they say.
+  right-drag to smooth. It moves slowly, like a real sand table. It has no
+  panel: nine brass dials in a column each side of the tray set the speed, the
+  petals, which figures it draws, how much it drifts, how long a morph takes,
+  how often it picks a new figure, how fast old grooves settle away, the size
+  of the ball and the sand, in six colours, and a brass button wipes the tray.
+  Turn a dial by hand or click it round with the wheel.
 - **Pointer edges, flick velocity and wheel notches** in the SDK:
   `pointer.pressed` and `pointer.released` are true for one tick each,
   `pointer.vx, vy` is a smoothed velocity in pixels per second, and
@@ -54,6 +54,8 @@ All notable changes to this project are documented here. The format follows
   for at least one tick per click.
 - `PointerTracker.commit` and the loop's `beforeTick` hook now take the fixed
   step in seconds. Only the shell calls them; toys are unaffected.
+- A toy that declares no controls gets no panel and no Controls button, where
+  it used to get an empty panel that said there was nothing to set.
 
 ### Security
 

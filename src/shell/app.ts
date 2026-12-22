@@ -192,6 +192,14 @@ function renderToyChrome(
     bar.appendChild(pin);
   }
 
+  // A toy with nothing to set gets no panel and no button for one: its
+  // controls, if any, are on its own canvas.
+  if (host.params.controls.length === 0) {
+    bar.append(reset);
+    chrome.appendChild(bar);
+    return chrome;
+  }
+
   const toggle = document.createElement('button');
   toggle.type = 'button';
   toggle.className = 'chrome-button chrome-toggle';

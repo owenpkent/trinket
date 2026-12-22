@@ -138,6 +138,8 @@ notch.
 ## Controls
 
 Declare them, and the shell renders a two-way-bound panel. You never write DOM.
+A toy that declares none gets no panel and no Controls button: if it has
+settings, it draws them on its own canvas, as Sand Table does with its dials.
 
 ```ts
 controls: [
