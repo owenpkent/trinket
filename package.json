@@ -40,6 +40,7 @@
     "test:watch": "vitest",
     "tauri": "tauri",
     "icon": "node scripts/make-icon.mjs && tauri icon assets/icon.png",
+    "social": "node scripts/make-social.mjs",
     "desktop": "tauri dev",
     "desktop:build": "tauri build",
     "fuzz": "node fuzz/run.mjs",

@@ -63,6 +63,11 @@ All notable changes to this project are documented here. The format follows
   a blank page icon.
 - A new app icon: two arms, brass and cyan, winding into the centre, in place
   of the lava lamp. It is simpler, so it stays legible at taskbar size.
+- The brand is applied across the repo: the mark sits beside the name on the
+  shelf and on every toy's Shelf button, the shell's accent is the mark's
+  cyan, and the site has a social preview card for link previews, rendered by
+  `npm run social`. docs/BRAND.md sets out the mark, its colours and how to
+  regenerate everything from `assets/icon.svg`.
 
 ### Security
 

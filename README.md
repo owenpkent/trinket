@@ -185,6 +185,9 @@ The rules that keep this from turning into a tangle:
 - Anything native is optional and feature-detected, because the same bundle has
   to run in a browser tab.
 
+The mark, its colours and how to regenerate the icons are in
+[docs/BRAND.md](docs/BRAND.md).
+
 ## Licence
 
 MIT. See [LICENSE](LICENSE).

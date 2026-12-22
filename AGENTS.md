@@ -33,10 +33,12 @@ src/shell/    the shelf, the toy host, the generated control panel
 src/toys/     one directory per toy, plus index.ts which registers them
 src-tauri/    the desktop window
 tests/        pure logic only, runs under Node with no DOM
-scripts/      icon generation
+scripts/      icon and social preview generation (see docs/BRAND.md)
 .github/      CI, the security scans and the scripts behind them
 fuzz/         Jazzer.js targets, seeds and dictionaries (nightly, not a PR gate)
-docs/         TOY_API.md is the reference for everything a toy can do
+docs/         TOY_API.md is the reference for everything a toy can do; BRAND.md
+              covers the mark, its colours and how to regenerate it
+public/       files served as they are, such as the social preview card
 ```
 
 ## Rules that are not negotiable
