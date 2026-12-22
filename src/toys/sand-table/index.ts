@@ -97,8 +97,8 @@ const MAX_SUBSTEPS = 40;
 
 /** Settling: the sand is faded a stripe of rows at a time, round robin. */
 const FADE_STRIPES = 32;
-/** The fade rate at the Fade control's top: a groove halves in about a minute. */
-const FADE_RATE = Math.LN2 / 120;
+/** The fade rate at the Fade control's top: a groove halves in about four minutes. */
+const FADE_RATE = Math.LN2 / 240;
 
 /** The shape parameters the generator morphs and drifts. */
 const P_OMEGA = 0;
@@ -142,9 +142,9 @@ const PETALS: readonly number[] = [3, 4, 5, 6, 7, 8, 10, 12];
  */
 const STAGGER: readonly number[] = [0, 0, 0.5, 0.08, -0.08];
 /** How fast the ball moves along its path, in CSS pixels per second. */
-const SPEED_ROSE: readonly [number, number] = [14, 23];
-const SPEED_RINGS = 18;
-const SPEED_SPIRAL = 26;
+const SPEED_ROSE: readonly [number, number] = [7, 12];
+const SPEED_RINGS = 9;
+const SPEED_SPIRAL = 13;
 /** Seconds a quiet readout stays up after the wheel. */
 const READOUT = 1.2;
 
@@ -1589,10 +1589,10 @@ export default defineToy({
       joinX = NaN;
       prevQx = (gridHalf + posX) / cell;
       prevQy = (gridHalf + posY) / cell;
-      // The table is slow, so the warm-up runs its clock eight times over to
-      // show a whole figure without taking eight times as long.
+      // The table is slow, so the warm-up runs its clock sixteen times over to
+      // show a whole figure without taking sixteen times as long.
       const ticks = Math.round(PRE_RUN * 60);
-      for (let i = 0; i < ticks; i++) tick(8 / 60);
+      for (let i = 0; i < ticks; i++) tick(16 / 60);
       markAll();
       staleN = 0;
     };
