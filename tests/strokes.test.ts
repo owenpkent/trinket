@@ -178,6 +178,63 @@ describe('strokes that share a tick stay apart', () => {
     });
   }
 
+  /* Both buttons down, then one let go, and the hand moves on with the other. */
+  for (const c of cases) {
+    it(`${c.name}: a grab ends with its own button`, () => {
+      const [x, y] = c.at;
+      const [wx, wy] = c.way;
+      const run = (apart: boolean, first: number, rest: number): string => {
+        const toy = runToy(c.toy, c.settings);
+        toy.tick(20);
+        toy.event('move', x, y, 0);
+        toy.tick(2);
+        toy.event('down', x, y, first);
+        toy.tick();
+        toy.event('move', x, y, LEFT | RIGHT);
+        toy.tick();
+        toy.event('move', x, y, rest);
+        if (apart) toy.tick();
+        toy.event('move', x + wx, y + wy, rest);
+        toy.tick(apart ? 1 : 2);
+        toy.event('up', x + wx, y + wy, 0);
+        return `${toy.drawing()}\n${picture(toy)}`;
+      };
+      for (const [first, rest] of [
+        [LEFT, RIGHT],
+        [RIGHT, LEFT],
+        [LEFT, LEFT],
+      ]) {
+        const same = run(false, first, rest) === run(true, first, rest);
+        expect([first, rest, same]).toEqual([first, rest, true]);
+      }
+    });
+  }
+
+  it('Spinner: only a hand with no button down brushes it', () => {
+    const pass = (button: number, moved: number, hover: number): string => {
+      const run = runToy(spinner);
+      run.tick(20);
+      run.event('move', 650, 360, 0);
+      run.event('down', 650, 360, LEFT);
+      run.tick(20);
+      run.event('up', 650, 360, 0);
+      run.tick(60);
+      if (button !== 0) run.event('down', 650, 360, button);
+      run.tick(4);
+      run.event('move', 650, 360 + moved, button);
+      if (button !== 0) run.event('up', 650, 360 + moved, 0);
+      run.event('move', 650, 360 + moved + hover, 0);
+      run.tick();
+      run.event('leave', 0, 0, 0);
+      run.tick(3);
+      return run.drawing();
+    };
+    const still = pass(RIGHT, 0, 0);
+    expect(pass(RIGHT, 42, 0) === still).toBe(true);
+    expect(pass(RIGHT, 42, 42) === still).toBe(true);
+    expect(pass(0, 42, 0) === still).toBe(false);
+  });
+
   it("Newton's Cradle: a click on a ball does not throw it with the approach", () => {
     const click = (from: number, hold: number): string => {
       const run = runToy(newtonsCradle);

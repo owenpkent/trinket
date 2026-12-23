@@ -109,7 +109,13 @@ export function createPointerTracker(canvas: HTMLCanvasElement): PointerTracker 
     const next = spans.length > MAX_WAITING ? 0 : buttons;
     if (next === 0) engaged = false;
     if (next === last.buttons) return;
-    spans.push({ buttons: next, fromX: last.toX, fromY: last.toY, toX: last.toX, toY: last.toY });
+    const { toX: x, toY: y } = last;
+    const begin = (held: number): number =>
+      spans.push({ buttons: held, fromX: x, fromY: y, toX: x, toY: y });
+    // One button swapped for another is a release and then a press.
+    const both = last.buttons & next;
+    if (both !== last.buttons && both !== next) begin(both);
+    begin(next);
   };
 
   const toBuffer = (event: PointerEvent): void => {
@@ -225,52 +231,54 @@ export function createPointerTracker(canvas: HTMLCanvasElement): PointerTracker 
       const before = held;
       const { stroke } = state;
 
-      // Move on from a hover that a press has ended, from a span that the last
-      // tick finished, or from one with nothing left before a change of button.
+      // What was held, and moved, in this tick's stroke. Null for no stroke.
+      let piece: Span | null = null;
       let span = spans[0];
-      const still = span.fromX === span.toX && span.fromY === span.toY;
-      const fresh =
-        spans.length > 1 && (spent || span.buttons === 0 || (still && spans[1].buttons !== 0));
-      if (fresh) {
+      const next = spans.length > 1 ? spans[1].buttons : span.buttons;
+      if ((span.buttons & ~next) !== 0) {
+        // A button came up. Its last piece arrives with its release, or a flick
+        // would lose its fastest part, unless the last tick has had it already.
+        // Whatever the hand does next, with another button or none, is not part
+        // of what that button had hold of, so any new stroke waits for a tick.
+        if (!spent) piece = span;
         spans.shift();
         span = spans[0];
         spent = false;
-      }
-
-      const by = span.buttons;
-      held = by;
-      stroke.active = by !== 0;
-      stroke.primary = (by & PRIMARY) !== 0;
-      stroke.secondary = (by & 2) !== 0;
-      if (stroke.active) {
+        held = span.buttons;
+      } else {
+        const still = span.fromX === span.toX && span.fromY === span.toY;
+        if (next !== span.buttons && (span.buttons === 0 || spent || still)) {
+          // On to a press, once there is nothing left from before it.
+          spans.shift();
+          span = spans[0];
+        }
+        // One that is over already is still held for this tick, so every click
+        // is one `pressed` and then one `released`.
+        spent = spans.length > 1 && span.buttons !== 0;
+        held = span.buttons;
+        if (held !== 0) piece = span;
         // Where the press happened, too: a quick hand has often moved on, and a
         // toy hit-testing at x, y would act on the wrong spot.
-        if (by & ~before & PRIMARY) {
+        if (held & ~before & PRIMARY) {
           state.pressX = span.fromX;
           state.pressY = span.fromY;
         }
-        stroke.fromX = span.fromX;
-        stroke.fromY = span.fromY;
-        stroke.toX = span.toX;
-        stroke.toY = span.toY;
-        span.fromX = span.toX;
-        span.fromY = span.toY;
-        if (spans.length > 1) {
-          if (!fresh && spans[1].buttons === 0) {
-            // The last piece of a drag arrives with its release, or a flick
-            // would lose its fastest part.
-            spans.shift();
-            span = spans[0];
-            held = 0;
-          } else {
-            // A click inside one tick is still held for that tick, so every
-            // click is one `pressed` and then one `released`.
-            spent = true;
-          }
-        }
+      }
+
+      const by = piece ? piece.buttons : 0;
+      stroke.active = by !== 0;
+      stroke.primary = (by & PRIMARY) !== 0;
+      stroke.secondary = (by & 2) !== 0;
+      if (piece) {
+        stroke.fromX = piece.fromX;
+        stroke.fromY = piece.fromY;
+        stroke.toX = piece.toX;
+        stroke.toY = piece.toY;
+        piece.fromX = piece.toX;
+        piece.fromY = piece.toY;
       } else {
-        // On the tick after such a click a toy letting go must see no movement,
-        // so the stroke rests at its end. Otherwise it waits at the cursor.
+        // A toy letting go now must see no movement, so the stroke rests at its
+        // end. With nothing to let go of, it waits at the cursor.
         if (before === 0) {
           stroke.toX = span.toX;
           stroke.toY = span.toY;
@@ -287,8 +295,10 @@ export function createPointerTracker(canvas: HTMLCanvasElement): PointerTracker 
 
       state.px = state.x;
       state.py = state.y;
-      state.x = span.toX;
-      state.y = span.toY;
+      // Movement kept for the next tick has not happened yet, as far as a toy knows.
+      const waits = piece !== span && held !== 0;
+      state.x = waits ? span.fromX : span.toX;
+      state.y = waits ? span.fromY : span.toY;
       state.dx = state.x - state.px;
       state.dy = state.y - state.py;
       state.speed = Math.hypot(state.dx, state.dy);

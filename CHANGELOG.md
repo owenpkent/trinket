@@ -117,6 +117,9 @@ All notable changes to this project are documented here. The format follows
 - Two clicks, or a change of button, inside one tick no longer run together. The
   second waits a tick, so a quick left stroke after a right-click no longer
   erases, and a quick second stroke of the rake no longer joins the first.
+- Letting go of the left button with the right one still down no longer drags
+  what the left had hold of a little further, in any toy, and dragging across the
+  Spinner with the right button no longer turns it.
 - Clicking a ball in Newton's Cradle no longer throws it with the speed the hand
   arrived at, and a hover that ends on a dial no longer undoes a drag in Sand
   Table's tray.

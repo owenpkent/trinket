@@ -129,7 +129,9 @@ for choosing what was clicked.
 
 A tick carries at most one stroke, made with one set of buttons. When a hand is
 quicker than that, with two clicks in a tick or a change of button in mid-drag,
-the rest waits for the ticks after it. Two presses never merge into one.
+the rest waits for the ticks after it. Two presses never merge into one, and a
+release never comes with the next stroke, so letting go when `primary` turns false
+is always in time. After a long stall, clicks past the first few are dropped.
 
 A press counts only if it began on the canvas. A button that went down on the
 panel and is dragged in is not a press.

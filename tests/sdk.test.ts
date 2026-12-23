@@ -422,9 +422,82 @@ describe('pointer tracker', () => {
     expect(now()).toEqual([true, false, 10, 60]);
     tracker.commit(TICK);
     expect(now()).toEqual([true, true, 60, 70]);
+    expect(tracker.state.released).toBe(false);
+    // The left button's release, with no movement but its own.
+    tracker.commit(TICK);
+    expect([stroke.active, stroke.fromX, stroke.toX]).toEqual([false, 70, 70]);
+    expect([tracker.state.released, tracker.state.secondary]).toEqual([true, true]);
     tracker.commit(TICK);
     expect(now()).toEqual([false, true, 70, 90]);
-    expect(tracker.state.released).toBe(true);
+  });
+
+  it('gives the same strokes however events fall into ticks', () => {
+    /** Every stroke, press and release, in order, with the pieces of a stroke joined. */
+    const strokes = (seed: number, together: boolean): string => {
+      const { tracker, pointer } = fakeCanvas();
+      const { state } = tracker;
+      const { stroke } = state;
+      const events = createRng(seed);
+      const ticks = createRng(seed + 1000);
+      const out: string[] = [];
+      let line: number[] | null = null;
+      let before = 0;
+      const finish = (): void => {
+        if (line && (line[1] !== line[3] || line[2] !== line[4])) out.push(line.join());
+        line = null;
+      };
+      const commit = (): void => {
+        tracker.commit(TICK);
+        if (stroke.active) {
+          const by = (stroke.primary ? 1 : 0) + (stroke.secondary ? 2 : 0);
+          if (line?.[0] !== by || state.pressed) finish();
+          line ??= [by, stroke.fromX, stroke.fromY, 0, 0];
+          line[3] = stroke.toX;
+          line[4] = stroke.toY;
+          // A stroke without the left button never comes with its release.
+          if (state.released) expect(stroke.primary).toBe(true);
+        }
+        if (state.pressed) out.push(`press ${state.pressX},${state.pressY}`);
+        // A button that came up, either one, ends the line.
+        const held = (state.primary ? 1 : 0) + (state.secondary ? 2 : 0);
+        if ((before & ~held) !== 0) finish();
+        before = held;
+        if (state.released) out.push('release');
+      };
+      let buttons = 0;
+      for (let i = 0; i < 60; i++) {
+        const x = events.int(0, 500);
+        const y = events.int(0, 300);
+        const next = events.next() < 0.5 ? buttons : events.int(0, 4);
+        const type =
+          buttons === 0 && next !== 0 ? 'down' : buttons !== 0 && next === 0 ? 'up' : 'move';
+        pointer(`pointer${type}`, x, y, next);
+        buttons = next;
+        // Bursts, with time to catch up: past the queue's limit, clicks are dropped.
+        const wait = i % 8 === 7 ? 40 : ticks.int(0, 4);
+        for (let n = together ? wait : 4; n > 0; n--) commit();
+      }
+      pointer('pointerup', 0, 0, 0);
+      for (let n = 0; n < 60; n++) commit();
+      return out.join('\n');
+    };
+    for (let seed = 1; seed <= 300; seed++) {
+      expect(strokes(seed, true)).toBe(strokes(seed, false));
+    }
+  });
+
+  it('takes a change from one button to the other as a release and then a press', () => {
+    const { tracker, pointer } = fakeCanvas();
+    const { state } = tracker;
+    pointer('pointerdown', 10, 50, 2);
+    tracker.commit(TICK);
+    pointer('pointermove', 30, 50, 1);
+    pointer('pointermove', 40, 50, 1);
+    tracker.commit(TICK);
+    expect([state.stroke.secondary, state.stroke.toX, state.pressed]).toEqual([true, 30, false]);
+    tracker.commit(TICK);
+    expect([state.stroke.secondary, state.stroke.fromX, state.pressed]).toEqual([false, 30, true]);
+    expect([state.pressX, state.stroke.toX]).toEqual([30, 40]);
   });
 
   it('makes two clicks inside one tick two presses', () => {

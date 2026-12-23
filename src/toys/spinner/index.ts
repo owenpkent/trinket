@@ -290,11 +290,15 @@ export default defineToy({
         handVx = 0;
         handVy = 0;
       }
-      // The other button drags nothing, and is not a free hand either.
-      const moveX = holding || stroke.active ? stroke.toX - stroke.fromX : pointer.dx;
-      const moveY = holding || stroke.active ? stroke.toY - stroke.fromY : pointer.dy;
+      const moveX = holding ? stroke.toX - stroke.fromX : pointer.dx;
+      const moveY = holding ? stroke.toY - stroke.fromY : pointer.dy;
       handVx = damp(handVx, moveX / dt, HAND_RATE, dt);
       handVy = damp(handVy, moveY / dt, HAND_RATE, dt);
+      if (stroke.active && !holding) {
+        // The other button drags nothing, and is not a free hand either.
+        handVx = 0;
+        handVy = 0;
+      }
 
       /* The dial. */
       if (pointer.notches !== 0) {
@@ -343,6 +347,7 @@ export default defineToy({
           grab === NONE &&
           pointer.inside &&
           !pointer.down &&
+          !stroke.active &&
           distance < spinRadius * 1.04
         ) {
           // A brush only drags the spinner toward the cursor's own speed, and
