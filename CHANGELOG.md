@@ -101,7 +101,8 @@ All notable changes to this project are documented here. The format follows
   `run.py` used to take any `node_modules` folder as installed; it now records
   each install that finishes, and what it was for. It also installs again when
   the lockfile changes, once if you ran `npm install` yourself, and when a
-  package the project names is missing, incomplete or the wrong version.
+  package the project names is missing, incomplete or the wrong version. If npm
+  does not see the damage, it installs everything afresh.
 - `python run.py` installs the development tools it needs even where `NODE_ENV`
   is set to `production`.
 - `python run.py desktop` no longer logs "file watcher error" lines while Cargo

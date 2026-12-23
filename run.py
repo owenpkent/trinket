@@ -45,6 +45,8 @@ STARTUP_TIMEOUT = 90.0
 WINDOW_SIZE = "1100,720"
 # Written into node_modules after an install that finished. See missing_deps.
 STAMP = Path("node_modules") / ".trinket-installed"
+# What npm adds to a command's name in node_modules/.bin to run it from here.
+SHIM = ".cmd" if os.name == "nt" else ""
 
 
 # --- small helpers ---------------------------------------------------------
@@ -91,7 +93,8 @@ def lock_id(repo: Path = REPO) -> str:
 def damaged_package(repo: Path) -> "str | None":
     """The first package this project asks for by name that is not all there.
 
-    Looks at its folder, its version against the lockfile, and its commands.
+    Looks at its folder, its version against the lockfile, and its commands: the
+    file each one runs, and the launcher npm calls it by on this system.
     """
     modules = repo / "node_modules"
     wanted = read_json(repo / "package.json")
@@ -100,14 +103,16 @@ def damaged_package(repo: Path) -> "str | None":
         found = read_json(modules / name / "package.json")
         if not found:
             return name
-        version = locked.get(f"node_modules/{name}", {}).get("version")
-        if version and found.get("version") != version:
+        lock = locked.get(f"node_modules/{name}", {})
+        if lock.get("version") and found.get("version") != lock["version"]:
             return name
-        commands = found.get("bin", {})
+        commands = lock.get("bin") or found.get("bin", {})
         if isinstance(commands, str):
-            commands = [name.split("/")[-1]]
-        if any(not (modules / ".bin" / command).exists() for command in commands):
-            return name
+            commands = {name.split("/")[-1]: commands}
+        for command, script in commands.items():
+            launcher = modules / ".bin" / (command + SHIM)
+            if not launcher.exists() or not (modules / name / script).exists():
+                return name
     return None
 
 
@@ -136,6 +141,12 @@ def missing_deps(repo: Path = REPO) -> "str | None":
     return None
 
 
+def install_failed(why: str) -> None:
+    # Another launcher may have finished an install while this one was failing.
+    (REPO / STAMP).unlink(missing_ok=True)
+    sys.exit(f"{why} The next launch will try again.")
+
+
 def ensure_deps() -> None:
     problem = tool_problem("node")
     if problem:
@@ -147,26 +158,29 @@ def ensure_deps() -> None:
         return
     print(f"Installing dependencies first ({reason})...")
     npm = need("npm")
-    stamp = REPO / STAMP
     # Gone before npm touches anything, so an install cut short leaves none.
-    if stamp.exists():
-        stamp.unlink()
+    (REPO / STAMP).unlink(missing_ok=True)
     asked = read_json(REPO / "package.json")
     # Vite and the rest are development packages. npm leaves those out, and
     # reports success, when NODE_ENV is set to production.
-    if run([npm, "install", "--include=dev", "--no-audit", "--no-fund"]) != 0:
-        sys.exit("npm install failed. The next launch will try again.")
+    options = ["--include=dev", "--no-audit", "--no-fund"]
+    if run([npm, "install", *options]) != 0:
+        install_failed("npm install failed.")
     damaged = damaged_package(REPO)
     if damaged:
-        sys.exit(
-            f"npm finished, but {damaged} is missing or incomplete."
-            " The next launch will try again."
-        )
+        # npm calls a package up to date when only some of its files are gone.
+        # Starting node_modules again from nothing is slower, and does fix it.
+        print(f"{damaged} is still incomplete, so installing everything afresh...")
+        if run([npm, "ci", *options]) != 0:
+            install_failed("npm ci failed.")
+        damaged = damaged_package(REPO)
+    if damaged:
+        install_failed(f"npm finished, but {damaged} is missing or incomplete.")
     if read_json(REPO / "package.json") != asked:
         print("package.json changed during the install, so the next launch installs again.")
         return
     # Taken now and not before: npm may have brought the lockfile up to date.
-    stamp.write_text(lock_id() + "\n", encoding="utf-8")
+    (REPO / STAMP).write_text(lock_id() + "\n", encoding="utf-8")
 
 
 def version_ok(version: str, wanted: str) -> bool:

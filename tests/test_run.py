@@ -32,16 +32,23 @@ class Install(unittest.TestCase):
         (self.repo / "package.json").write_text(json.dumps({"devDependencies": names}))
         (self.repo / "package-lock.json").write_text(json.dumps({"packages": packages}))
 
-    def unpack(self):
-        """Put every package the lockfile names in place, each with a command."""
+    def unpack(self, afresh=False):
+        """Put every package the lockfile names in place, each with a command.
+
+        Like npm, it leaves a package that is there alone unless told to start
+        afresh, and only puts its launcher back.
+        """
         locked = json.loads((self.repo / "package-lock.json").read_text())["packages"]
         (self.modules / ".bin").mkdir(parents=True, exist_ok=True)
         for path, entry in locked.items():
             name = path.replace("node_modules/", "")
-            (self.repo / path).mkdir(exist_ok=True)
+            package = self.repo / path / "package.json"
             found = {"version": entry.get("version"), "bin": {name: "cli.js"}}
-            (self.repo / path / "package.json").write_text(json.dumps(found))
-            (self.modules / ".bin" / name).write_text("")
+            if afresh or not package.exists() or json.loads(package.read_text()) != found:
+                package.parent.mkdir(exist_ok=True)
+                package.write_text(json.dumps(found))
+                (package.parent / "cli.js").write_text("")
+            (self.modules / ".bin" / (name + run.SHIM)).write_text("")
 
     def launch(self, npm=None):
         """One launch. Returns how often it ran npm."""
@@ -52,7 +59,7 @@ class Install(unittest.TestCase):
             self.modules.mkdir(exist_ok=True)
             code = npm() if npm else 0
             if code == 0:
-                self.unpack()
+                self.unpack(afresh="ci" in command)
             return code
 
         with mock.patch.object(run, "REPO", self.repo), mock.patch.object(
@@ -106,11 +113,27 @@ class Install(unittest.TestCase):
         package = self.modules / "lib" / "package.json"
         for damage in (
             package.unlink,
-            (self.modules / ".bin" / "lib").unlink,
+            (self.modules / ".bin" / ("lib" + run.SHIM)).unlink,
             lambda: package.write_text('{"version": "2.0.0"}'),
         ):
             damage()
             self.assertEqual([self.launch(), self.launch()], [1, 0])
+
+    def test_a_package_that_npm_wrongly_calls_up_to_date_is_installed_afresh(self):
+        self.launch()
+        (self.modules / "lib" / "cli.js").unlink()
+        # npm install, which does not notice, and then npm ci.
+        self.assertEqual([self.launch(), self.launch()], [2, 0])
+
+    def test_a_failed_install_leaves_no_record_even_if_another_launch_finished(self):
+        def overlapped():
+            self.unpack()
+            (self.modules / ".trinket-installed").write_text(run.lock_id(self.repo))
+            return 1
+
+        with self.assertRaises(SystemExit):
+            self.launch(overlapped)
+        self.assertEqual([self.launch(), self.launch()], [1, 0])
 
     def test_an_install_that_leaves_a_package_out_is_not_recorded(self):
         with mock.patch.object(self, "unpack"), self.assertRaises(SystemExit) as stopped:
