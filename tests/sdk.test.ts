@@ -4,6 +4,7 @@ import { clamp, damp, lerp, remap, smoothstep, wrap } from '../src/sdk/math';
 import { createParamStore } from '../src/sdk/params';
 import { createPointerTracker } from '../src/sdk/pointer';
 import { createRng } from '../src/sdk/rng';
+import { audio } from '../src/sdk/sound';
 import { allToys, clearToys, getToy, registerToy } from '../src/sdk/registry';
 import { defineToy } from '../src/sdk/types';
 
@@ -384,5 +385,58 @@ describe('pointer tracker', () => {
     expect(listeners.size).toBe(8);
     tracker.dispose();
     expect(listeners.size).toBe(0);
+  });
+});
+
+describe('audio', () => {
+  it('is null where there is no Web Audio, so a toy stays silent under Node', () => {
+    expect(audio()).toBeNull();
+  });
+
+  /** A context that starts suspended and whose resume() never settles. */
+  function stubAudio(active: { hasBeenActive: boolean }) {
+    const made: { state: string; resumes: number }[] = [];
+    class FakeContext {
+      state = 'suspended';
+      resumes = 0;
+      constructor() {
+        made.push(this);
+      }
+      resume(): Promise<void> {
+        this.resumes++;
+        return new Promise(() => undefined);
+      }
+    }
+    vi.stubGlobal('AudioContext', FakeContext);
+    vi.stubGlobal('navigator', { userActivation: active });
+    return made;
+  }
+
+  // The module keeps one shared context, so each case loads a fresh copy.
+  const freshAudio = async () => {
+    vi.resetModules();
+    return (await import('../src/sdk/sound')).audio;
+  };
+
+  it('creates nothing and asks nothing before the user has clicked the page', async () => {
+    const made = stubAudio({ hasBeenActive: false });
+    const play = await freshAudio();
+    for (let i = 0; i < 17; i++) expect(play()).toBeNull();
+    expect(made.length).toBe(0);
+    vi.unstubAllGlobals();
+  });
+
+  it('asks a stalled context to resume once, however many sounds are dropped', async () => {
+    const active = { hasBeenActive: false };
+    const made = stubAudio(active);
+    const play = await freshAudio();
+    play();
+    active.hasBeenActive = true;
+    for (let i = 0; i < 17; i++) expect(play()).toBeNull();
+    expect(made.length).toBe(1);
+    expect(made[0].resumes).toBe(1);
+    made[0].state = 'running';
+    expect(play()).toBe(made[0]);
+    vi.unstubAllGlobals();
   });
 });

@@ -22,7 +22,7 @@ any description. Drag the file straight into this box.
 - [ ] It lives in `src/toys/<id>/` and is registered in `src/toys/index.ts`
 - [ ] Everything it does is reachable with the pointer alone
 - [ ] It is playable the frame it opens, with no empty or loading state
-- [ ] No score, no timer, no sound
+- [ ] No score, no timer, and no sound unless in answer to the pointer, with a volume control down to zero
 - [ ] The defaults are the good version of the toy, not a starting point
 - [ ] It holds 60fps at 1080p on integrated graphics
 - [ ] It allocates in `setup` and `resize`, never per frame
