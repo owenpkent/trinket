@@ -18,6 +18,8 @@ const MAX_SPIN = 45;
 /** The spin a fresh toy starts with, and the floor it idles at until touched. */
 const OPENING_SPIN = 11;
 const IDLE_SPIN = 1.3;
+/** Decay rate of the hand velocity estimate, per second, as in the pointer tracker. */
+const HAND_RATE = 25;
 /** Exposure time used for the motion blur, in seconds. */
 const SHUTTER = 1 / 60;
 const MAX_GHOSTS = 18;
@@ -164,6 +166,9 @@ export default defineToy({
     let hover = NONE;
     let press = 0;
     let tick = 1 / 60;
+    /** The hand's own smoothed velocity, restarted at zero on every press. */
+    let handVx = 0;
+    let handVy = 0;
 
     /* Dial state. `detent` is unbounded: the ring just keeps turning. */
     let detent = 0;
@@ -270,9 +275,22 @@ export default defineToy({
       hover = pointer.inside ? zone : NONE;
 
       if (pointer.pressed) {
-        grab = zone;
+        // Pick what was grabbed where the button went down: the hand may have
+        // moved on before this tick, and brushed across the split on the way.
+        grab = Math.hypot(pointer.pressX - cx, pointer.pressY - cy) < split ? SPINNER : DIAL;
         dragTurn = detent * step;
+        // Throws are measured from the grab. The tracker's own velocity still
+        // holds the approach, and a hand that catches the spinner and lets go
+        // without moving must not throw it.
+        handVx = 0;
+        handVy = 0;
       }
+      // Movement this tick. On the press tick it starts at the press point, so
+      // hover motion before the click is not dragged into the grab.
+      const moveX = pointer.pressed ? pointer.x - pointer.pressX : pointer.dx;
+      const moveY = pointer.pressed ? pointer.y - pointer.pressY : pointer.dy;
+      handVx = damp(handVx, moveX / dt, HAND_RATE, dt);
+      handVy = damp(handVy, moveY / dt, HAND_RATE, dt);
 
       /* The dial. */
       if (pointer.notches !== 0) {
@@ -281,12 +299,15 @@ export default defineToy({
         click(Math.sign(pointer.notches));
       }
       if (grab === DIAL) {
-        dragTurn += (rx * pointer.dy - ry * pointer.dx) / lever;
+        dragTurn += (rx * moveY - ry * moveX) / lever;
         const turns = dragTurn / step;
         const nearest = Math.round(turns);
         if (nearest !== detent) {
-          click(Math.sign(nearest - detent));
+          // The accent follows the selected tick, so the detent has to move
+          // before the click rebuilds it.
+          const direction = Math.sign(nearest - detent);
           detent = nearest;
+          click(direction);
         }
         // Cogging: the ring lags the hand near a detent and jumps between
         // them, which is what makes a drag feel like a row of clicks.
@@ -304,15 +325,15 @@ export default defineToy({
       flash = damp(flash, 0, 9, dt);
 
       /* The spinner. */
-      const cursorSpin = clamp((rx * pointer.vy - ry * pointer.vx) / lever, -MAX_SPIN, MAX_SPIN);
+      const cursorSpin = clamp((rx * handVy - ry * handVx) / lever, -MAX_SPIN, MAX_SPIN);
       if (grab === SPINNER) {
         // Held: it turns with the hand, and carries the hand's speed so that
         // letting go is a throw. A hand that has stopped has caught it.
-        angle += (rx * pointer.dy - ry * pointer.dx) / lever;
+        angle += (rx * moveY - ry * moveX) / lever;
         omega = cursorSpin;
         if (!pointer.primary) grab = NONE;
       } else {
-        const moving = Math.hypot(pointer.vx, pointer.vy);
+        const moving = Math.hypot(handVx, handVy);
         if (
           params.bool('brush') &&
           grab === NONE &&

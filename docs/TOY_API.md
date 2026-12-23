@@ -85,6 +85,7 @@ does not quietly hand your cellular automaton eight million cells.
 
 ```ts
 ctx.pointer.x; // current position, device pixels (and .y)
+ctx.pointer.pressX; // where the latest left press began (and .pressY)
 ctx.pointer.px; // position at the previous tick (and .py)
 ctx.pointer.dx; // movement since the previous tick (and .dy)
 ctx.pointer.speed; // hypot(dx, dy)
@@ -98,6 +99,13 @@ ctx.pointer.inside; // cursor is over the canvas
 ctx.pointer.wheel; // wheel delta accumulated since the last tick, then cleared
 ctx.pointer.notches; // whole wheel notches since the last tick, signed like wheel
 ```
+
+`pressX, pressY` are latched when the pointerdown event arrives and held until
+the next press. On the tick `pressed` is true, hit-test at `(pressX, pressY)` and
+measure drag travel from there: `x, y` and `px, py` may include hover motion from
+before or after the press, which is what you want for brushing but not for
+choosing what was clicked. Two complete clicks within consecutive ticks coalesce
+into one `pressed`, since a tick only sees whether the button is held.
 
 Sampled once per tick, not per event, so a 1000Hz mouse cannot starve your
 simulation. The right-click menu is suppressed on the canvas, so right-drag is
