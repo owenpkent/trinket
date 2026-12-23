@@ -379,8 +379,10 @@ export default defineToy({
         }
         waveLeft = 0;
       } else {
-        // A new sheet starts empty and fills from the middle, so the toy is
-        // already moving on the frame it opens.
+        // The opening sheet is whole from its first frame and the wave rocks it
+        // from the middle, so the toy is playable and moving as it opens. A
+        // later sheet starts empty and fills from the middle instead.
+        if (ctx.time <= OPENING) grow.fill(1);
         rowBase = 0;
         startWave(ctx.width / 2, ctx.height / 2);
       }
@@ -456,7 +458,9 @@ export default defineToy({
     /** Roll the sheet by one row per notch. Wrap that leaves is gone for good. */
     const feed = (notches: number): void => {
       const direction = Math.sign(notches);
-      const steps = Math.min(Math.abs(notches), SPARE * 2);
+      // Every notch moves a row, up to the whole sheet. Past that the sheet is
+      // all new anyway, and only the animation offset below is held back.
+      const steps = Math.min(Math.abs(notches), rows);
       for (let step = 0; step < steps; step++) {
         if (direction > 0) {
           for (const array of bytes) array.copyWithin(0, cols);
@@ -500,14 +504,18 @@ export default defineToy({
         // rather than only the ones a tick happened to land on.
         // On the tick the button goes down there is no stroke yet: the path
         // behind the cursor was travelled with the button up, and must not pop.
-        const span = wasDown ? Math.hypot(pointer.x - pointer.px, pointer.y - pointer.py) : 0;
+        // The stroke starts where the button went down, which a quick click can
+        // leave behind the cursor by the time the tick runs. That tick tests only
+        // the press point: the button may already be up again.
+        const fromX = pointer.pressed ? pointer.pressX : pointer.px;
+        const fromY = pointer.pressed ? pointer.pressY : pointer.py;
+        const toX = pointer.pressed ? pointer.pressX : pointer.x;
+        const toY = pointer.pressed ? pointer.pressY : pointer.y;
+        const span = wasDown ? Math.hypot(toX - fromX, toY - fromY) : 0;
         const samples = Math.max(1, Math.ceil(span / (radius * 0.6)));
         for (let s = 1; s <= samples; s++) {
           const t = s / samples;
-          const index = bubbleAt(
-            pointer.px + (pointer.x - pointer.px) * t,
-            pointer.py + (pointer.y - pointer.py) * t,
-          );
+          const index = bubbleAt(fromX + (toX - fromX) * t, fromY + (toY - fromY) * t);
           if (index < 0) continue;
           if (pointer.primary) {
             // Committed, not popped: it still has to hold out for a moment,
@@ -520,9 +528,12 @@ export default defineToy({
       }
       wasDown = pointer.inside && pointer.down;
       // Clicking one that has already gone gets a dull thud and nothing else.
-      if (pointer.pressed && hoverIndex >= 0 && state[hoverIndex] === FLAT) {
-        jolt(hoverIndex, pitch * 1.6);
-        velY[hoverIndex] += pitch * 2.2;
+      if (pointer.pressed) {
+        const clicked = bubbleAt(pointer.pressX, pointer.pressY);
+        if (clicked >= 0 && state[clicked] === FLAT) {
+          jolt(clicked, pitch * 1.6);
+          velY[clicked] += pitch * 2.2;
+        }
       }
 
       const hoverPops = params.bool('hover');
