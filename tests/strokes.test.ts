@@ -213,6 +213,27 @@ describe('strokes that share a tick stay apart', () => {
     });
   }
 
+  it('Spinner: a very quick drag of the dial does not push the wheel', () => {
+    const drag = (quick: boolean): string => {
+      const run = runToy(spinner);
+      run.tick(20);
+      run.event('move', 650, 360, 0);
+      run.event('down', 650, 360, LEFT);
+      run.tick(20);
+      run.event('up', 650, 360, 0);
+      run.tick(60);
+      run.event('move', 760, 360, 0);
+      run.event('down', 760, 360, LEFT);
+      if (!quick) run.tick();
+      run.event('move', 730, 390, LEFT);
+      run.event('up', 730, 390, 0);
+      // Long enough for the ring to settle, wherever it started from.
+      run.tick(240);
+      return run.drawing();
+    };
+    expect(drag(true) === drag(false)).toBe(true);
+  });
+
   it('Spinner: only a hand with no button down brushes it', () => {
     const pass = (button: number, moved: number, hover: number): string => {
       const run = runToy(spinner);

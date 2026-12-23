@@ -344,7 +344,7 @@ export default defineToy({
         const moving = Math.hypot(handVx, handVy);
         if (
           params.bool('brush') &&
-          grab === NONE &&
+          !holding &&
           pointer.inside &&
           !pointer.down &&
           !stroke.active &&
@@ -367,7 +367,7 @@ export default defineToy({
 
         angle += omega * dt;
       }
-      if (stroke.active && !pointer.down) {
+      if (holding && !pointer.primary) {
         // Let go: the drag's speed is in the throw now, and is not a brush.
         handVx = 0;
         handVy = 0;
