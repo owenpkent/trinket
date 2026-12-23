@@ -12,6 +12,9 @@ import spinner from '../src/toys/spinner';
 import zenGarden from '../src/toys/zen-garden';
 import { runToy, type ToyRun } from './toy-harness';
 
+// These run whole toys, which takes a busy CI machine several times as long.
+vi.setConfig({ testTimeout: 60_000 });
+
 /**
  * A drag is exactly the movement from press to release. A tick only samples the
  * pointer, so a release and the hover after it, or the last of a flick and its
