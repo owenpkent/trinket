@@ -101,6 +101,30 @@ export default defineToy({
     let tint = new Uint8Array(0);
     let flow = new Int8Array(0);
 
+    // The whole picture, as far as the window has ever reached. Cells that fall
+    // outside it when it shrinks, or when the grain grows, wait here unchanged
+    // and come back with the space. They are not simulated, so the edge of the
+    // window stays a wall and the cost stays that of what is on screen. Rows
+    // count from the bottom, as the picture is anchored there: that is where
+    // material settles. Each row is only as long as the widest view that had it,
+    // so a wide window and then a tall one do not add up to a huge square.
+    const keptCells: Uint8Array[] = [];
+    const keptLife: Uint8Array[] = [];
+
+    /** Put the cells in view back in the whole picture. */
+    const keep = (): void => {
+      const lay = (rows: Uint8Array[], from: Uint8Array): void => {
+        for (let up = 0; up < gridH; up++) {
+          const at = (gridH - 1 - up) * gridW;
+          const seen = from.subarray(at, at + gridW);
+          if (up < rows.length && rows[up].length > gridW) rows[up].set(seen);
+          else rows[up] = seen.slice();
+        }
+      };
+      lay(keptCells, cells);
+      lay(keptLife, life);
+    };
+
     const buffer = document.createElement('canvas');
     const bufferCtx = buffer.getContext('2d', { alpha: false });
     if (!bufferCtx) throw new Error('Trinket: could not create the sand back buffer.');
@@ -115,7 +139,9 @@ export default defineToy({
       const height = Math.max(8, Math.floor(ctx.height / size));
       if (size === cellSize && width === gridW && height === gridH) return;
 
-      const previous = { cells, life, tint, flow, w: gridW, h: gridH };
+      // Resizing the window must not wipe a picture someone has been building
+      // for ten minutes, not even the part it no longer has room to show.
+      keep();
       cellSize = size;
       gridW = width;
       gridH = height;
@@ -126,20 +152,10 @@ export default defineToy({
       flow = new Int8Array(count);
       for (let i = 0; i < count; i++) tint[i] = rng.int(0, 256);
 
-      // Carry the old contents over so resizing the window does not wipe a
-      // picture someone has been building for ten minutes.
-      if (previous.w > 0 && previous.h > 0) {
-        const copyW = Math.min(previous.w, width);
-        const copyH = Math.min(previous.h, height);
-        for (let y = 0; y < copyH; y++) {
-          // Anchor to the bottom edge: that is where the material has settled.
-          const fromRow = (previous.h - copyH + y) * previous.w;
-          const toRow = (height - copyH + y) * width;
-          for (let x = 0; x < copyW; x++) {
-            cells[toRow + x] = previous.cells[fromRow + x];
-            life[toRow + x] = previous.life[fromRow + x];
-          }
-        }
+      for (let up = 0; up < Math.min(height, keptCells.length); up++) {
+        const at = (height - 1 - up) * width;
+        cells.set(keptCells[up].subarray(0, width), at);
+        life.set(keptLife[up].subarray(0, width), at);
       }
 
       buffer.width = width;
@@ -153,6 +169,8 @@ export default defineToy({
     params.onAction('clear', () => {
       cells.fill(EMPTY);
       life.fill(0);
+      keptCells.length = 0;
+      keptLife.length = 0;
     });
 
     const put = (index: number, material: number): void => {
