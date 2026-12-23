@@ -131,7 +131,7 @@ export function mountToy(
 
   const loop = createLoop(
     {
-      beforeTick: () => pointer.commit(),
+      beforeTick: (dt) => pointer.commit(dt),
       update: (dt) => instance?.update?.(dt),
       render: (alpha) => instance?.render(alpha),
     },

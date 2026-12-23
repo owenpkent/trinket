@@ -68,6 +68,17 @@ export interface Pointer {
   /** Position in device pixels, matching the drawing buffer. */
   x: number;
   y: number;
+  /**
+   * Where the most recent primary press began, in device pixels like `x`, `y`.
+   * Latched when the pointerdown event arrives, not at the commit, so a hand
+   * that moves on before the tick does not move it. It holds until the next
+   * press. On the tick `pressed` is true, hit-test at (pressX, pressY) and
+   * measure drag travel from there, not from `px, py` or `x, y`, which can
+   * include hover motion from before or after the press. Keep using `x, y`
+   * for brushing.
+   */
+  pressX: number;
+  pressY: number;
   /** Position at the previous tick. */
   px: number;
   py: number;
@@ -76,16 +87,36 @@ export interface Pointer {
   dy: number;
   /** Magnitude of (dx, dy), in device pixels per tick. */
   speed: number;
+  /**
+   * Velocity in device pixels per second, smoothed over the last few ticks.
+   * Read it on the tick `released` is true to get the speed of a flick.
+   */
+  vx: number;
+  vy: number;
   /** True while any button is held. */
   down: boolean;
   /** True while the primary (left) button is held. */
   primary: boolean;
   /** True while the secondary (right) button is held. */
   secondary: boolean;
+  /**
+   * True for exactly one tick when the primary button goes down. A click
+   * shorter than a tick still counts: it is held for one tick, then released.
+   * Two complete clicks inside consecutive ticks merge into one press, because
+   * the button is never seen up between them: the held state is all a tick has.
+   */
+  pressed: boolean;
+  /** True for exactly one tick when the primary button comes up. */
+  released: boolean;
   /** True while the cursor is over the canvas. */
   inside: boolean;
   /** Wheel movement accumulated since the last tick, then reset to 0. */
   wheel: number;
+  /**
+   * Whole wheel notches since the last tick, signed like `wheel`: positive is
+   * the wheel rolled toward the user. One click of a detented wheel is 1.
+   */
+  notches: number;
 }
 
 /** Typed reader for the values behind a toy's declared controls. */

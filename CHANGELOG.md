@@ -6,6 +6,31 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Spinner**: the first toy built around a click and a throw instead of a
+  simulation to stir. Flick it and it keeps the speed of the flick, click it to
+  catch it, or brush the cursor across it with no button at all. The ring
+  around it is a dial that moves one detent per wheel notch, or by dragging,
+  and whichever colour sits under the index is the colour the spinner takes.
+- **Bubble Wrap**: a sheet of bubbles that hold out for a moment and then give.
+  Click one, sweep across a row with the button held, or rest the cursor on one
+  with no button at all. Right-drag refills them, each wheel notch feeds one
+  fresh row, and a finished sheet refills itself from the last bubble popped.
+- **Pointer edges, flick velocity and wheel notches** in the SDK:
+  `pointer.pressed` and `pointer.released` are true for one tick each,
+  `pointer.vx, vy` is a smoothed velocity in pixels per second, and
+  `pointer.notches` counts whole wheel clicks. See the pointer section of
+  `docs/TOY_API.md`.
+
+### Changed
+
+- A click shorter than one simulation tick is no longer dropped. The press is
+  held until the next tick, so `pointer.down` and `pointer.primary` are true
+  for at least one tick per click.
+- `PointerTracker.commit` and the loop's `beforeTick` hook now take the fixed
+  step in seconds. Only the shell calls them; toys are unaffected.
+
 ### Security
 
 - A `security` workflow (from the security-tooling bootstrap): gitleaks,

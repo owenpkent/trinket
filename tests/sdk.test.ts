@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildRampLut, hexToRgb, mixRgb, packRgba, rgbToHex } from '../src/sdk/color';
 import { clamp, damp, lerp, remap, smoothstep, wrap } from '../src/sdk/math';
 import { createParamStore } from '../src/sdk/params';
+import { createPointerTracker } from '../src/sdk/pointer';
 import { createRng } from '../src/sdk/rng';
 import { allToys, clearToys, getToy, registerToy } from '../src/sdk/registry';
 import { defineToy } from '../src/sdk/types';
@@ -228,5 +229,160 @@ describe('registry', () => {
       ],
     });
     expect(() => registerToy(toy)).toThrow(/two controls with id/);
+  });
+});
+
+describe('pointer tracker', () => {
+  const TICK = 1 / 60;
+
+  /** Enough of a canvas for the tracker: listeners, a size and pointer capture. */
+  const fakeCanvas = () => {
+    const listeners = new Map<string, (event: unknown) => void>();
+    const canvas = {
+      width: 800,
+      height: 600,
+      addEventListener: (type: string, handler: (event: unknown) => void) =>
+        listeners.set(type, handler),
+      removeEventListener: (type: string) => listeners.delete(type),
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+      setPointerCapture: () => {},
+      hasPointerCapture: () => false,
+      releasePointerCapture: () => {},
+    };
+    const tracker = createPointerTracker(canvas as unknown as HTMLCanvasElement);
+    const pointer = (type: string, x: number, y: number, buttons: number) =>
+      listeners.get(type)?.({ clientX: x, clientY: y, buttons, pointerId: 1 });
+    const wheel = (deltaY: number, deltaMode = 0) =>
+      listeners.get('wheel')?.({ deltaY, deltaMode, preventDefault: () => {} });
+    return { tracker, pointer, wheel, listeners };
+  };
+
+  it('reports a press and a release for exactly one tick each', () => {
+    const { tracker, pointer } = fakeCanvas();
+    const { state } = tracker;
+    pointer('pointerdown', 10, 10, 1);
+    tracker.commit(TICK);
+    expect([state.pressed, state.primary, state.released]).toEqual([true, true, false]);
+    tracker.commit(TICK);
+    expect([state.pressed, state.primary, state.released]).toEqual([false, true, false]);
+    pointer('pointerup', 10, 10, 0);
+    tracker.commit(TICK);
+    expect([state.pressed, state.primary, state.released]).toEqual([false, false, true]);
+    tracker.commit(TICK);
+    expect([state.pressed, state.primary, state.released]).toEqual([false, false, false]);
+  });
+
+  it('does not lose a click that starts and ends inside one tick', () => {
+    const { tracker, pointer } = fakeCanvas();
+    const { state } = tracker;
+    pointer('pointerdown', 10, 10, 1);
+    pointer('pointerup', 10, 10, 0);
+    tracker.commit(TICK);
+    expect([state.pressed, state.primary, state.released]).toEqual([true, true, false]);
+    tracker.commit(TICK);
+    expect([state.pressed, state.primary, state.released]).toEqual([false, false, true]);
+  });
+
+  it('latches where a press began, whatever the pointer does after it', () => {
+    const { tracker, pointer } = fakeCanvas();
+    const { state } = tracker;
+    pointer('pointermove', 5, 5, 0);
+    tracker.commit(TICK);
+    pointer('pointerdown', 100, 120, 1);
+    tracker.commit(TICK);
+    expect([state.pressed, state.pressX, state.pressY]).toEqual([true, 100, 120]);
+    pointer('pointermove', 140, 120, 1);
+    tracker.commit(TICK);
+    expect([state.pressX, state.x]).toEqual([100, 140]);
+  });
+
+  it('keeps the press point when a click is followed by a hover move in the same tick', () => {
+    const { tracker, pointer } = fakeCanvas();
+    const { state } = tracker;
+    pointer('pointermove', 5, 5, 0);
+    tracker.commit(TICK);
+    pointer('pointerdown', 564, 384, 1);
+    pointer('pointerup', 564, 384, 0);
+    pointer('pointermove', 620, 384, 0);
+    tracker.commit(TICK);
+    expect(state.pressed).toBe(true);
+    expect([state.pressX, state.pressY]).toEqual([564, 384]);
+    expect([state.x, state.y]).toEqual([620, 384]);
+  });
+
+  it('leaves the edges alone for the secondary button', () => {
+    const { tracker, pointer } = fakeCanvas();
+    pointer('pointerdown', 10, 10, 2);
+    tracker.commit(TICK);
+    expect(tracker.state.secondary).toBe(true);
+    expect(tracker.state.pressed).toBe(false);
+  });
+
+  it('estimates velocity in pixels per second and lets it die when the hand stops', () => {
+    const { tracker, pointer } = fakeCanvas();
+    const { state } = tracker;
+    pointer('pointermove', 0, 300, 0);
+    tracker.commit(TICK);
+    // 10px a tick at 60 ticks a second is 600px/s.
+    for (let i = 1; i <= 30; i++) {
+      pointer('pointermove', i * 10, 300, 0);
+      tracker.commit(TICK);
+    }
+    expect(state.vx).toBeGreaterThan(590);
+    expect(state.vx).toBeLessThanOrEqual(600);
+    expect(state.vy).toBeCloseTo(0, 6);
+    for (let i = 0; i < 12; i++) tracker.commit(TICK);
+    expect(Math.abs(state.vx)).toBeLessThan(6);
+  });
+
+  it('counts one notch per click of a detented wheel, whatever the scaling', () => {
+    const { tracker, wheel } = fakeCanvas();
+    const { state } = tracker;
+    for (const delta of [100, 80, 125, -100, -150]) {
+      wheel(delta);
+      tracker.commit(TICK);
+      expect(state.notches).toBe(Math.sign(delta));
+      expect(state.wheel).toBe(delta);
+    }
+    tracker.commit(TICK);
+    expect(state.notches).toBe(0);
+    // Two clicks that land inside one tick are two notches.
+    wheel(100);
+    wheel(100);
+    tracker.commit(TICK);
+    expect(state.notches).toBe(2);
+    wheel(-300);
+    tracker.commit(TICK);
+    expect(state.notches).toBe(-3);
+    // Firefox reports lines, three to a notch.
+    wheel(-3, 1);
+    tracker.commit(TICK);
+    expect(state.notches).toBe(-1);
+  });
+
+  it('adds a stream of small wheel deltas up into notches', () => {
+    const { tracker, wheel } = fakeCanvas();
+    const { state } = tracker;
+    let total = 0;
+    for (let i = 0; i < 25; i++) {
+      wheel(12);
+      tracker.commit(TICK);
+      total += state.notches;
+    }
+    expect(total).toBe(3);
+    // Turning back starts a fresh notch instead of unwinding the old one.
+    for (let i = 0; i < 9; i++) {
+      wheel(-12);
+      tracker.commit(TICK);
+      total += state.notches;
+    }
+    expect(total).toBe(2);
+  });
+
+  it('removes every listener on dispose', () => {
+    const { tracker, listeners } = fakeCanvas();
+    expect(listeners.size).toBe(8);
+    tracker.dispose();
+    expect(listeners.size).toBe(0);
   });
 });

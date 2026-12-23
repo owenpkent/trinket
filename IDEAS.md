@@ -16,11 +16,6 @@ file against [the toy API](docs/TOY_API.md).
 
 Small, well-understood, and you can see it working within an hour.
 
-**Bubble Wrap** `2d`
-A grid of bubbles that pop under the cursor and stay popped. The whole thing is
-a boolean array and a bit of shading. The design problem is the pop itself: it
-has to feel like a release, which means the bubble should resist slightly first.
-
 **Newton's Cradle** `2d`
 Five balls on strings. Drag one aside and let go. Rigid collisions in one
 dimension, so the maths is a couple of lines; the work is in the drawing.

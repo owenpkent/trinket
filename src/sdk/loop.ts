@@ -1,6 +1,6 @@
 export interface LoopHooks {
-  /** Called once per fixed tick, before update. */
-  beforeTick?(): void;
+  /** Called once per fixed tick, before update, with the same fixed step. */
+  beforeTick?(dt: number): void;
   /** Fixed-step simulation step, in seconds. */
   update(dt: number): void;
   /** Called once per animation frame. alpha is the 0..1 position between ticks. */
@@ -47,7 +47,7 @@ export function createLoop(hooks: LoopHooks, tickRate = 60): Loop {
 
     accumulator += elapsed;
     while (accumulator >= step) {
-      hooks.beforeTick?.();
+      hooks.beforeTick?.(step);
       hooks.update(step);
       accumulator -= step;
     }

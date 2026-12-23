@@ -85,15 +85,27 @@ does not quietly hand your cellular automaton eight million cells.
 
 ```ts
 ctx.pointer.x; // current position, device pixels (and .y)
+ctx.pointer.pressX; // where the latest left press began (and .pressY)
 ctx.pointer.px; // position at the previous tick (and .py)
 ctx.pointer.dx; // movement since the previous tick (and .dy)
 ctx.pointer.speed; // hypot(dx, dy)
+ctx.pointer.vx; // smoothed velocity, device pixels per second (and .vy)
 ctx.pointer.down; // any button held
 ctx.pointer.primary; // left button
 ctx.pointer.secondary; // right button
+ctx.pointer.pressed; // left button went down this tick
+ctx.pointer.released; // left button came up this tick
 ctx.pointer.inside; // cursor is over the canvas
 ctx.pointer.wheel; // wheel delta accumulated since the last tick, then cleared
+ctx.pointer.notches; // whole wheel notches since the last tick, signed like wheel
 ```
+
+`pressX, pressY` are latched when the pointerdown event arrives and held until
+the next press. On the tick `pressed` is true, hit-test at `(pressX, pressY)` and
+measure drag travel from there: `x, y` and `px, py` may include hover motion from
+before or after the press, which is what you want for brushing but not for
+choosing what was clicked. Two complete clicks within consecutive ticks coalesce
+into one `pressed`, since a tick only sees whether the button is held.
 
 Sampled once per tick, not per event, so a 1000Hz mouse cannot starve your
 simulation. The right-click menu is suppressed on the canvas, so right-drag is
@@ -107,6 +119,29 @@ Two things worth doing:
 - **Make hover do something.** Requiring a click for the primary interaction makes
   a toy tiring. `ripple-pool` ripples on movement alone and reserves the button
   for a heavier effect.
+
+### Clicks, flicks and notches
+
+The held flags answer "is it down", which is all a sim you stir needs. A toy with
+a click in it (a button, a switch, something you throw) needs three more things.
+`spinner` uses all of them, and `bubble-wrap` feeds one row of fresh wrap per
+notch.
+
+- **`pressed` and `released` are edges.** Each is true for exactly one tick, so
+  one click is one pop, with no previous-state bookkeeping in the toy. A click
+  shorter than a tick is not lost: it reads as pressed for one tick and released
+  on the next. They follow the left button only.
+- **`vx, vy` is the speed of a throw.** `dx, dy` is one tick of movement, and the
+  last tick before a release is usually a short one, because the hand is already
+  slowing. `vx, vy` is smoothed over about 40ms and is in pixels per second, so
+  it does not depend on the tick rate. Read it on the tick `released` is true. A
+  hand that stops before letting go reads as zero, which is how a toy tells a
+  throw from a placement.
+- **`notches` is the wheel in clicks.** `wheel` is the raw delta, and its size per
+  click varies with the browser, the zoom and the display scaling. `notches` is
+  a whole number: one click of a detented wheel is 1, and a trackpad's stream of
+  small deltas adds up to one every 100 pixels. Map one notch to one step of
+  something and the wheel's own detent becomes the toy's haptics.
 
 ## Controls
 
