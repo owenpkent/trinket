@@ -22,6 +22,27 @@ All notable changes to this project are documented here. The format follows
   through one with no button at all; a throw strikes harder than a drop. One
   ball in sends one out and two in send two, and each wheel notch taps an end
   ball. Steel, brass or glass, three to seven balls, and an air control.
+- **Zen Garden**: sand raked into crisp, lit grooves. Drag a rake through it
+  and the grains pile up beside each tine; cross an old stroke and it is
+  erased, as it would be. The wheel adds and removes tines, right-drag smooths
+  the sand flat, and the stones can be picked up and dragged, leaving a shallow
+  trench. It opens already raked in lines and rings, and "Rake it for me" and
+  "Smooth it over" do what they say. Pale, golden or slate sand, up to five
+  stones.
+- **Sand Table**: a steel ball that never stops, ploughing a round tray of
+  sand. Slow, unrelated drifts make the figure breathe and wander, and every
+  change glides from where the ball is now, so it morphs between rosettes,
+  petal rings and spirals forever, with no wiping and no waiting. Drag in the
+  sand to steer the ball (let go and it carries on from where you left it), click
+  for a new figure, roll the wheel for one more or one fewer petal, and
+  right-drag to smooth. It moves slowly, like a real sand table. It has no
+  panel: nine brass dials in a column each side of the tray set the speed, the
+  petals, which figures it draws, how much it drifts, how long a morph takes,
+  how often it picks a new figure, how fast old grooves settle away, the size
+  of the ball and the sand, in six colours. A brass push button lowers an arm
+  that sweeps once round, heaping sand ahead of it and combing the tray fresh
+  behind.
+  Drag a dial up or down to turn it, or click it round with the wheel.
 - **Pointer edges, flick velocity and wheel notches** in the SDK:
   `pointer.pressed` and `pointer.released` are true for one tick each,
   `pointer.vx, vy` is a smoothed velocity in pixels per second, and
@@ -35,6 +56,18 @@ All notable changes to this project are documented here. The format follows
   for at least one tick per click.
 - `PointerTracker.commit` and the loop's `beforeTick` hook now take the fixed
   step in seconds. Only the shell calls them; toys are unaffected.
+- A toy that declares no controls gets no panel and no Controls button, where
+  it used to get an empty panel that said there was nothing to set.
+- The page now declares the Trinket icon, so the app window that
+  `python run.py` opens shows it in the taskbar and title bar, where it showed
+  a blank page icon.
+- A new app icon: two arms, brass and cyan, winding into the centre, in place
+  of the lava lamp. It is simpler, so it stays legible at taskbar size.
+- The brand is applied across the repo: the mark sits beside the name on the
+  shelf and on every toy's Shelf button, the shell's accent is the mark's
+  cyan, and the site has a social preview card for link previews, rendered by
+  `npm run social`. docs/BRAND.md sets out the mark, its colours and how to
+  regenerate everything from `assets/icon.svg`.
 
 ### Security
 

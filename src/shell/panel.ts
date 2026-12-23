@@ -12,14 +12,6 @@ export function createPanel(params: ParamStore, accent: string): HTMLElement {
   panel.className = 'panel';
   panel.style.setProperty('--accent', accent);
 
-  if (params.controls.length === 0) {
-    const empty = document.createElement('p');
-    empty.className = 'panel-empty';
-    empty.textContent = 'This toy has no settings. Just play with it.';
-    panel.appendChild(empty);
-    return panel;
-  }
-
   // Each entry knows how to push a store value back into its widget, so
   // params.set() from inside a toy keeps the UI honest.
   const sync = new Map<string, (value: ParamValue) => void>();

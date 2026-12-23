@@ -1,4 +1,5 @@
 import { allToys, getToy, type ToyDefinition } from '@sdk';
+import markUrl from '../../assets/icon.svg';
 import { isAlwaysOnTop, isDesktop, toggleAlwaysOnTop } from './desktop';
 import { mountToy, type ToyHost } from './host';
 import { createPanel } from './panel';
@@ -93,7 +94,10 @@ function renderShelf(): HTMLElement {
   const header = document.createElement('header');
   header.className = 'shelf-header';
   header.innerHTML = `
-    <h1 class="shelf-title">Trinket</h1>
+    <div class="shelf-brand">
+      <img class="shelf-mark" src="${markUrl}" alt="" width="60" height="60" />
+      <h1 class="shelf-title">Trinket</h1>
+    </div>
     <p class="shelf-tagline">A shelf of things to fiddle with. Pick one up.</p>
   `;
   wrap.appendChild(header);
@@ -159,7 +163,11 @@ function renderToyChrome(
   const back = document.createElement('a');
   back.className = 'chrome-button chrome-back';
   back.href = '#/';
-  back.textContent = 'Shelf';
+  const mark = document.createElement('img');
+  mark.className = 'chrome-mark';
+  mark.src = markUrl;
+  mark.alt = '';
+  back.append(mark, 'Shelf');
   back.title = 'Back to the shelf';
 
   const title = document.createElement('span');
@@ -190,6 +198,14 @@ function renderToyChrome(
       void toggleAlwaysOnTop().then((pinned) => pin.classList.toggle('is-active', pinned));
     });
     bar.appendChild(pin);
+  }
+
+  // A toy with nothing to set gets no panel and no button for one: its
+  // controls, if any, are on its own canvas.
+  if (host.params.controls.length === 0) {
+    bar.append(reset);
+    chrome.appendChild(bar);
+    return chrome;
   }
 
   const toggle = document.createElement('button');

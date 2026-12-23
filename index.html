@@ -9,6 +9,21 @@
       content="A desktop shelf of mouse-driven fidget toys: lava lamps, falling sand, ripple pools, magnetic goo."
     />
     <title>Trinket</title>
+    <!-- The app window takes its taskbar and title bar icon from these. -->
+    <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./src-tauri/icons/32x32.png" />
+    <link rel="icon" type="image/png" sizes="256x256" href="./src-tauri/icons/128x128@2x.png" />
+    <link rel="apple-touch-icon" href="./src-tauri/icons/128x128@2x.png" />
+    <meta name="theme-color" content="#0b0d12" />
+    <!-- Link previews. og:image must be absolute, so it names the published site. -->
+    <meta property="og:title" content="Trinket" />
+    <meta
+      property="og:description"
+      content="A desktop shelf of mouse-driven fidget toys, and a small SDK for building your own."
+    />
+    <meta property="og:image" content="https://owenpkent.github.io/trinket/social-preview.png" />
+    <meta property="og:url" content="https://owenpkent.github.io/trinket/" />
+    <meta name="twitter:card" content="summary_large_image" />
   </head>
   <body>
     <div id="app"></div>

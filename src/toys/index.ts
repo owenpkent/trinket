@@ -7,6 +7,8 @@ import lavaLamp from './lava-lamp';
 import newtonsCradle from './newtons-cradle';
 import ripplePool from './ripple-pool';
 import spinner from './spinner';
+import sandTable from './sand-table';
+import zenGarden from './zen-garden';
 
 /**
  * The shelf, in display order.
@@ -22,6 +24,8 @@ for (const toy of [
   spinner,
   bubbleWrap,
   newtonsCradle,
+  zenGarden,
+  sandTable,
 ]) {
   registerToy(toy);
 }

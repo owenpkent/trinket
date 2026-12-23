@@ -16,11 +16,6 @@ file against [the toy API](docs/TOY_API.md).
 
 Small, well-understood, and you can see it working within an hour.
 
-**Zen Garden** `2d`
-Rake grooves into sand. A height field plus a rake shape dragged through it,
-with grains piling at the edges of each stroke. Wheel to change the rake width.
-Nothing to solve, which is the point.
-
 **Kaleidoscope** `2d`
 Mirror the pointer trail into six or twelve wedges. Trivially simple and
 disproportionately satisfying. The interesting decision is how the trail fades.
