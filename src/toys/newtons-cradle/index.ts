@@ -29,6 +29,8 @@ const REST_SPEED = 0.2;
 const MAX_FLICK = 13;
 /** A wheel notch taps an end ball outward about this far (20 degrees). */
 const TAP_SPEED = Math.sqrt(STIFFNESS) * ((20 * Math.PI) / 180);
+/** Most wheel notches in one tick that still add to the strength of a tap. */
+const MAX_NOTCHES = 3;
 /** How far the opening lift raises the left ball, and "Lift two" raises two. */
 const OPENING_LIFT = (40 * Math.PI) / 180;
 const LIFT_TWO = (35 * Math.PI) / 180;
@@ -151,12 +153,15 @@ export default defineToy({
     let barHalf = 1;
     let cell = 2;
     let finish = '';
+    let barGradient: CanvasGradient = c2d.createLinearGradient(0, 0, 0, 1);
     let floorGlow: CanvasGradient = c2d.createRadialGradient(0, 0, 0, 0, 0, 1);
     floorGlow.addColorStop(0, 'rgba(159, 195, 230, 0.12)');
     floorGlow.addColorStop(1, 'rgba(159, 195, 230, 0)');
 
     /* Per-ball state. Sized once for the most balls there can be. */
     const th = new Float64Array(MAX_BALLS);
+    /** The angles the solver had settled on one tick ago, for drawing between. */
+    const prevTh = new Float64Array(MAX_BALLS);
     const w = new Float64Array(MAX_BALLS);
     const pivotX = new Float64Array(MAX_BALLS);
     /** Contact glints, one per neighbouring pair, from 1 down to 0. */
@@ -170,7 +175,6 @@ export default defineToy({
     let held = -1;
     let heldFrom = 0;
     let heldTarget = 0;
-    let tick = 1 / 60;
 
     /* Sound. Built on the first clack, since the page may not be allowed to play before. */
     let noise: AudioBuffer | null = null;
@@ -377,6 +381,9 @@ export default defineToy({
       gc.fill();
     };
 
+    const barTop = (): number => pivotY - radius * 0.5;
+    const barHeight = (): number => radius * 0.6;
+
     const layout = (): void => {
       count = Math.round(params.num('balls'));
       const width = ctx.width;
@@ -401,6 +408,14 @@ export default defineToy({
       floorGlow.addColorStop(0.55, 'rgba(159, 195, 230, 0.04)');
       floorGlow.addColorStop(1, 'rgba(159, 195, 230, 0)');
       floorReach = reach;
+
+      // The crossbar's rail, lit along its top edge. It only changes with the
+      // layout, so it is built here and not on every frame.
+      barGradient = c2d.createLinearGradient(0, barTop(), 0, barTop() + barHeight());
+      barGradient.addColorStop(0, '#8fa6bd');
+      barGradient.addColorStop(0.18, '#c4d4e4');
+      barGradient.addColorStop(0.3, '#6b7f94');
+      barGradient.addColorStop(1, '#222c38');
       paint();
     };
     let floorReach = 1;
@@ -410,6 +425,7 @@ export default defineToy({
       held = -1;
       for (let i = 0; i < MAX_BALLS; i++) {
         th[i] = i < raised ? -angle : 0;
+        prevTh[i] = th[i];
         w[i] = 0;
         glints[i] = 0;
       }
@@ -510,12 +526,12 @@ export default defineToy({
     };
 
     /** The ball under the pointer, or -1. */
-    const pick = (): number => {
+    const pick = (x: number, y: number): number => {
       let best = -1;
       let bestDistance = (1.15 * radius) ** 2;
       for (let i = 0; i < count; i++) {
-        const dx = pointer.x - (pivotX[i] + sx(th[i]));
-        const dy = pointer.y - (pivotY + sy(th[i]));
+        const dx = x - (pivotX[i] + sx(th[i]));
+        const dy = y - (pivotY + sy(th[i]));
         const d = dx * dx + dy * dy;
         if (d < bestDistance) {
           bestDistance = d;
@@ -526,7 +542,7 @@ export default defineToy({
     };
 
     const update = (dt: number): void => {
-      tick = dt;
+      for (let i = 0; i < count; i++) prevTh[i] = th[i];
       if (Math.round(params.num('balls')) !== count) {
         layout();
         lift(1, OPENING_LIFT);
@@ -549,7 +565,8 @@ export default defineToy({
         held = -1;
       }
       if (held < 0 && pointer.pressed) {
-        held = pick();
+        // Where the press began, not where the pointer has got to by this tick.
+        held = pick(pointer.pressX, pointer.pressY);
         if (held >= 0) {
           heldTarget = th[held];
           touched = true;
@@ -565,11 +582,15 @@ export default defineToy({
         }
       }
 
-      /* The wheel taps an end ball outward: one notch, one tap. */
+      /* The wheel taps an end ball outward. A fast burst or a late frame can
+         deliver several notches in one tick, so they add up to a harder tap
+         (up to three) rather than collapsing to one. MAX_ANGLE still caps the
+         swing. */
       if (pointer.notches !== 0) {
         const left = pointer.notches < 0;
         const end = left ? 0 : count - 1;
-        if (held !== end) w[end] = (left ? -1 : 1) * TAP_SPEED;
+        const taps = Math.min(Math.abs(pointer.notches), MAX_NOTCHES);
+        if (held !== end) w[end] = (left ? -1 : 1) * TAP_SPEED * taps;
         touched = true;
       }
 
@@ -626,7 +647,11 @@ export default defineToy({
       c2d.fillRect(0, 0, ctx.width, ctx.height);
 
       for (let i = 0; i < count; i++) {
-        const a = i === held ? th[i] : th[i] + w[i] * alpha * tick;
+        // Draw between the last two solved states, a tick behind. Extrapolating
+        // by velocity would carry an incoming ball past the point of contact
+        // before the next tick could hand its momentum on. The held ball
+        // follows the hand, so it is drawn where it is.
+        const a = i === held ? th[i] : lerp(prevTh[i], th[i], alpha);
         drawSin[i] = Math.sin(a);
         drawCos[i] = Math.cos(a);
         drawX[i] = pivotX[i] + length * drawSin[i];
@@ -655,29 +680,24 @@ export default defineToy({
 
       // The crossbar: a steel rail with a lit top edge.
       const line = Math.max(1, ctx.dpr);
-      const barTop = pivotY - radius * 0.5;
-      const barHeight = radius * 0.6;
-      const bar = c2d.createLinearGradient(0, barTop, 0, barTop + barHeight);
-      bar.addColorStop(0, '#8fa6bd');
-      bar.addColorStop(0.18, '#c4d4e4');
-      bar.addColorStop(0.3, '#6b7f94');
-      bar.addColorStop(1, '#222c38');
-      c2d.fillStyle = bar;
+      const top = barTop();
+      const thick = barHeight();
+      c2d.fillStyle = barGradient;
       c2d.beginPath();
-      c2d.roundRect(centreX - barHalf, barTop, barHalf * 2, barHeight, barHeight * 0.4);
+      c2d.roundRect(centreX - barHalf, top, barHalf * 2, thick, thick * 0.4);
       c2d.fill();
       c2d.strokeStyle = 'rgba(235, 246, 255, 0.55)';
       c2d.lineWidth = line;
       c2d.beginPath();
-      c2d.moveTo(centreX - barHalf + barHeight * 0.4, barTop + line);
-      c2d.lineTo(centreX + barHalf - barHeight * 0.4, barTop + line);
+      c2d.moveTo(centreX - barHalf + thick * 0.4, top + line);
+      c2d.lineTo(centreX + barHalf - thick * 0.4, top + line);
       c2d.stroke();
 
       // Each ball hangs from two strings that meet at its top, a narrow V in
       // the three-quarter view. They leave the bar from either side of the
       // pivot and stop at the ball's surface along the line to its centre.
       const spread = radius * 0.46;
-      const barY = barTop + barHeight * 0.75;
+      const barY = top + thick * 0.75;
       c2d.strokeStyle = 'rgba(176, 196, 216, 0.75)';
       c2d.lineWidth = Math.max(1, radius * 0.04);
       c2d.beginPath();

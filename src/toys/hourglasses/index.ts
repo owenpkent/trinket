@@ -17,9 +17,24 @@ const MAX_GLASSES = 5;
 const SCALES = [0.78, 1, 0.58, 0.88, 0.68];
 /** How much of its sand each glass still holds in the top bulb when the toy opens. */
 const SPLITS = [0.55, 0.3, 0.85, 0.7, 0.2];
-/** The medium glass takes about this long to run through at Flow 1. */
+/**
+ * A glass of scale 0.78 is aimed at this many seconds for a full pour at Flow
+ * 1, and the others scale with height to the power 1.5. Measured on the
+ * automaton: about 47 s at scale 0.58, 74 s at 0.78 and 110 s at 1.0, the
+ * tallest, which is the middle glass of the default three.
+ */
 const MEDIUM_SECONDS = 75;
 const MEDIUM_SCALE = 0.78;
+/**
+ * The height, in device pixels, of the tallest glass in the 1100 by 720 window
+ * the grain grids are sized for. A glass's rows and columns come from its own
+ * scale and this alone, never from the window or the pixel ratio, so a resize
+ * cannot change a grid, lose a grain or reseed. The renderer samples the grain
+ * field bilinearly at device resolution, so a fixed grid drawn larger stays smooth.
+ */
+const GRID_TALL = 475;
+/** Steps the opening pass may run to relax the hand-built piles. */
+const SETTLE_STEPS = 30;
 
 /** Cellular-automaton steps per second at Flow 1. The neck, not this, sets the pace. */
 const BASE_RATE = 150;
@@ -83,7 +98,10 @@ interface Glass {
   baseY: number;
   hs: number;
   r: number;
+  /** Height of the grain area in device pixels, and the pixels one cell covers. */
   hi: number;
+  cellX: number;
+  cellY: number;
   w: number;
   h: number;
   neckRow: number;
@@ -105,7 +123,7 @@ interface Glass {
   tex: Uint8Array;
   /** Half the inside width of the glass on each pixel row. */
   halfPx: Float32Array;
-  /** The sand buffer in device pixels: a whole number of pixels per cell. */
+  /** The sand buffer in device pixels, and its own size, whatever the grid is. */
   pw: number;
   ph: number;
   /** Cells moved since the last paint, as a box, so a paint redoes only that. */
@@ -163,6 +181,8 @@ const makeGlass = (): Glass => {
     hs: 1,
     r: 1,
     hi: 1,
+    cellX: 1,
+    cellY: 1,
     w: 1,
     h: 1,
     neckRow: 0,
@@ -241,7 +261,7 @@ export default defineToy({
   id: 'hourglasses',
   name: 'Hourglasses',
   blurb:
-    'Hourglasses of different heights, already running. Click one to flip it, drag it round by hand, or roll the wheel to tip it.',
+    'Hourglasses of different heights, each already pouring at a different stage. Click one to flip it, drag it round by hand, or roll the wheel to tip it.',
   author: 'OK Studio',
   tags: ['2d', 'calm', 'sand'],
   accent: ACCENT,
@@ -266,7 +286,7 @@ export default defineToy({
       step: 0.05,
       default: 1,
       unit: 'x',
-      help: 'How fast the sand runs. At 1x the middle glass takes about a minute and a quarter.',
+      help: 'How fast the sand runs. At 1x a full pour takes about 50 seconds for the shortest of the three default glasses and 110 for the tallest, and taller glasses take longer.',
     },
     {
       id: 'sand',
@@ -306,7 +326,6 @@ export default defineToy({
     };
 
     let count = 0;
-    let cell = 2;
     let sandKey = '';
     let held = -1;
     let startX = 0;
@@ -422,36 +441,101 @@ export default defineToy({
       }
     };
 
-    /** Fill the top bulb flat, then let the automaton run until `split` of it remains. */
+    /**
+     * Build a glass part way through its pour, directly. The automaton leaves a
+     * flat pile with a 45 degree crater above the neck, a 45 degree cone below,
+     * and a thin stream between, so those are laid down by shape and then a few
+     * steps relax them. Running the automaton from a full bulb to the wanted
+     * split took over a second on a large window.
+     */
     const seedSand = (g: Glass, split: number): void => {
-      const { w, cells, mask, rows } = g;
+      const { w, h, cells, mask, rows } = g;
+      const mid = (w - 1) / 2;
       cells.fill(0);
       rows.fill(0);
-      let capacity = 0;
-      for (let y = 0; y < g.neckRow; y++) {
-        for (let x = 0; x < w; x++) if (mask[y * w + x] !== 0) capacity++;
-      }
-      g.total = Math.round(FILL * capacity);
-      let placed = 0;
-      for (let y = g.neckRow - 1; y >= 0 && placed < g.total; y--) {
-        for (let x = 0; x < w && placed < g.total; x++) {
-          const i = y * w + x;
-          if (mask[i] === 0) continue;
-          cells[i] = 1 + Math.floor(rnd() * 8);
-          rows[y]++;
-          placed++;
-        }
-      }
+      g.lock.fill(0);
+      g.stamp = 0;
       g.dir = 2;
+      const nr = g.neckRow;
       const keep = Math.round(split * g.total);
-      for (let steps = 0; steps < 30000; steps++) {
-        step(g, 1);
-        if ((steps & 3) === 3) {
-          let top = 0;
-          for (let y = 0; y < g.neckRow; y++) top += rows[y];
-          if (top <= keep) break;
+
+      // Count the grains in a pile whose surface in column x is at row `surf(x)`.
+      let wanted = 0;
+      const top = (sc: number, level: number, place: boolean): number => {
+        let n = 0;
+        for (let y = 0; y < nr; y++) {
+          for (let x = 0; x < w; x++) {
+            if (mask[y * w + x] === 0) continue;
+            if (y < Math.max(level, sc - Math.abs(x - mid))) continue;
+            n++;
+            if (place) {
+              cells[y * w + x] = 1 + Math.floor(rnd() * 8);
+              rows[y]++;
+            }
+          }
+        }
+        return n;
+      };
+      // The flat level: the highest row of a full top bulb that holds `total`.
+      let level = nr;
+      for (let held = 0; level > 0 && held < g.total;) {
+        level--;
+        for (let x = 0; x < w; x++) if (mask[level * w + x] !== 0) held++;
+      }
+      // The crater: the shallowest cone that leaves no more than `keep`.
+      let lo = level;
+      let hi = nr + w;
+      while (lo < hi) {
+        const m = (lo + hi) >> 1;
+        if (top(m, level, false) <= keep) hi = m;
+        else lo = m + 1;
+      }
+      wanted += top(lo, level, true);
+
+      // The cone below takes the rest, less a guess at what is in the stream.
+      const flux = g.pass / (1 + g.pass);
+      const streamGuess = wanted > 0 ? Math.round(flux * (h - nr) * 0.5) : 0;
+      const bottom = (sb: number, place: boolean): number => {
+        let n = 0;
+        for (let y = nr + 1; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            if (mask[y * w + x] === 0) continue;
+            if (y < sb + Math.abs(x - mid)) continue;
+            n++;
+            if (place) {
+              cells[y * w + x] = 1 + Math.floor(rnd() * 8);
+              rows[y]++;
+            }
+          }
+        }
+        return n;
+      };
+      const need = Math.max(0, g.total - wanted - streamGuess);
+      lo = nr + 1;
+      hi = h + w;
+      while (lo < hi) {
+        const m = (lo + hi) >> 1;
+        if (bottom(m, false) <= need) hi = m;
+        else lo = m + 1;
+      }
+      bottom(lo, true);
+
+      // The stream: grains falling down the middle column, from the neck to
+      // the top of the cone, as thick as the neck lets them be.
+      if (wanted > 0) {
+        const x = (w - 1) / 2;
+        for (let y = nr; y < h && cells[y * w + x] === 0; y++) {
+          if (rnd() < flux) {
+            cells[y * w + x] = 1 + Math.floor(rnd() * 8);
+            rows[y]++;
+          }
         }
       }
+      for (let k = 0; k < SETTLE_STEPS; k++) step(g, g.pass);
+      g.dx0 = w;
+      g.dx1 = -1;
+      g.dy0 = h;
+      g.dy1 = -1;
       g.dirty = true;
     };
 
@@ -659,8 +743,9 @@ export default defineToy({
       const ry = CAP_RY * r;
       const sw = 2 * Math.ceil(r + 2);
       const sh = 2 * Math.ceil(g.hs / 2 + 2);
-      const half = (g.w * cell) / 2;
-      const neck = (1.5 * cell) / half;
+      const half = g.pw / 2;
+      const cell = g.cellX;
+      const neck = 3 / g.w;
       const line = Math.max(1, ctx.dpr);
 
       g.back.width = sw;
@@ -854,14 +939,111 @@ export default defineToy({
       c.fillRect(0, 0, W, H);
     };
 
-    /** Work out where each glass stands and rebuild everything sized by it. */
+    /**
+     * The grain grid of glass `i`: its rows, columns, shape and pace. It depends
+     * on the glass's scale and the constants above and nothing else, so it is
+     * built once and a resize never touches it.
+     */
+    const buildGrid = (g: Glass, i: number): void => {
+      const rHere = 0.25 * SCALES[i] * GRID_TALL;
+      const cap = 2 * (CAP_THICK + CAP_RY) * rHere;
+      // An odd count of rows and columns gives one centre row for the neck
+      // and a middle column for the stream to fall down.
+      let rows = Math.max(15, Math.round((SCALES[i] * GRID_TALL - cap) / 2));
+      if (rows % 2 === 0) rows++;
+      let cols = Math.max(9, Math.round(BODY * rHere));
+      if (cols % 2 === 0) cols++;
+      g.w = cols;
+      g.h = rows;
+      g.neckRow = (rows - 1) / 2;
+      g.cells = new Uint8Array(cols * rows);
+      g.mask = new Uint8Array(cols * rows);
+      g.rows = new Uint16Array(rows);
+      g.lock = new Uint16Array(cols * rows);
+      g.dens = new Float32Array(cols * rows);
+      g.slopeX = new Float32Array(cols * rows);
+      g.slopeY = new Float32Array(cols * rows);
+      // The shape of the glass, as cells: the neck is 1.5 cells wide, in the
+      // one centre row, which is also what sets the pace.
+      const neck = 3 / cols;
+      let neckCells = 0;
+      for (let y = 0; y < rows; y++) {
+        const wide = profile((y + 0.5) / rows, neck);
+        for (let cx = 0; cx < cols; cx++) {
+          const inside = Math.abs((cx + 0.5 - cols / 2) / (cols / 2)) < wide;
+          g.mask[y * cols + cx] = inside ? (y === g.neckRow ? 2 : 1) : 0;
+          if (inside && y === g.neckRow) neckCells++;
+        }
+      }
+      let capacity = 0;
+      for (let y = 0; y < g.neckRow; y++) {
+        for (let cx = 0; cx < cols; cx++) if (g.mask[y * cols + cx] !== 0) capacity++;
+      }
+      g.total = Math.round(FILL * capacity);
+      // Pace: the neck passes `p` of its grains each step, so the glass runs
+      // through in about the time wanted. Small glasses run quicker, tall ones slower.
+      const seconds = MEDIUM_SECONDS * Math.pow(SCALES[i] / MEDIUM_SCALE, 1.5);
+      // A neck cell refills the step after it empties, so each one passes
+      // p / (1 + p) grains a step, not p.
+      const rate = Math.min(0.45, g.total / (Math.max(1, neckCells) * BASE_RATE * seconds));
+      g.pass = clamp(rate / (1 - rate), 0.02, 1);
+    };
+
+    /**
+     * Size the pixel side of a glass: the sand image, its grain texture and the
+     * per-row widths. These follow the glass's size on screen, so they are
+     * rebuilt when that changes in either direction, whatever the grid is doing.
+     */
+    const sizePixels = (g: Glass, pw: number, ph: number): void => {
+      if (g.image.width === pw && g.image.height === ph) return;
+      g.pw = pw;
+      g.ph = ph;
+      g.sand.width = pw;
+      g.sand.height = ph;
+      g.image = g.sandCtx.createImageData(pw, ph);
+      g.pixels = new Uint32Array(g.image.data.buffer);
+      g.tex = new Uint8Array(pw * ph);
+      g.halfPx = new Float32Array(ph);
+      const neck = 3 / g.w;
+      for (let py = 0; py < ph; py++) g.halfPx[py] = (pw / 2) * profile((py + 0.5) / ph, neck);
+      // The grain: fine speckle over soft blotches a few pixels across,
+      // and a few grains that catch the lamp.
+      const coarse = 5;
+      const bw = Math.ceil(pw / coarse) + 2;
+      const bh = Math.ceil(ph / coarse) + 2;
+      const blot = new Float32Array(bw * bh);
+      for (let k = 0; k < blot.length; k++) blot[k] = rnd() - 0.5;
+      for (let py = 0; py < ph; py++) {
+        const v = py / coarse;
+        const vi = Math.floor(v);
+        const vt = v - vi;
+        for (let px = 0; px < pw; px++) {
+          const u = px / coarse;
+          const ui = Math.floor(u);
+          const ut = u - ui;
+          const c = vi * bw + ui;
+          const soft = lerp(
+            lerp(blot[c], blot[c + 1], ut),
+            lerp(blot[c + bw], blot[c + bw + 1], ut),
+            vt,
+          );
+          const t = 127 + 120 * soft + 80 * (rnd() - 0.5);
+          g.tex[py * pw + px] = rnd() < GLINTS ? 255 : clamp(Math.round(t), 0, 254);
+        }
+      }
+    };
+
+    /**
+     * Work out where each glass stands and size what is drawn from it. The grain
+     * grids are left alone unless the number of glasses changed, in which case
+     * every glass starts again.
+     */
     const layout = (): void => {
       const n = Math.round(params.num('glasses'));
-      const keep = n === count;
+      const reseed = n !== count;
       count = n;
       const W = ctx.width;
       const H = ctx.height;
-      cell = 2 * Math.max(1, Math.round(ctx.dpr));
 
       let sum = 0;
       for (let i = 0; i < n; i++) sum += SCALES[i];
@@ -877,122 +1059,32 @@ export default defineToy({
         const hsWanted = SCALES[i] * tallest;
         const r = 0.25 * hsWanted;
         const cap = 2 * (CAP_THICK + CAP_RY) * r;
-        // An odd count of rows and columns gives one centre row for the neck
-        // and a middle column for the stream to fall down.
-        let rows = Math.max(15, Math.round((hsWanted - cap) / cell));
-        if (rows % 2 === 0) rows++;
-        let cols = Math.max(9, Math.round((2 * BODY * r) / cell));
-        if (cols % 2 === 0) cols++;
+        if (g.cells.length === 0) buildGrid(g, i);
+        // Even pixel sizes, so a glass at rest lands on whole pixels.
+        const ph = 2 * Math.max(1, Math.round((hsWanted - cap) / 2));
+        g.cellY = ph / g.h;
+        const pw = 2 * Math.max(1, Math.round((g.w * g.cellY) / 2));
+        g.cellX = pw / g.w;
         g.r = r;
-        g.hi = rows * cell;
-        g.hs = g.hi + cap;
+        g.hi = ph;
+        g.hs = ph + cap;
         g.x = x + r;
         g.baseY = baseY;
         x += 2 * r + gap * tallest;
-
-        const resized = !keep || g.w !== cols || g.h !== rows || g.cells.length === 0;
-        const old = { cells: g.cells, w: g.w, h: g.h };
-        g.w = cols;
-        g.h = rows;
-        g.neckRow = (rows - 1) / 2;
-        g.pw = cols * cell;
-        g.ph = rows * cell;
-        g.sand.width = g.pw;
-        g.sand.height = g.ph;
-        if (resized) {
-          g.cells = new Uint8Array(cols * rows);
-          g.mask = new Uint8Array(cols * rows);
-          g.rows = new Uint16Array(rows);
-          g.lock = new Uint16Array(cols * rows);
-          g.image = g.sandCtx.createImageData(g.pw, g.ph);
-          g.pixels = new Uint32Array(g.image.data.buffer);
-          g.dens = new Float32Array(cols * rows);
-          g.slopeX = new Float32Array(cols * rows);
-          g.slopeY = new Float32Array(cols * rows);
-          g.halfPx = new Float32Array(g.ph);
-          g.tex = new Uint8Array(g.pw * g.ph);
-          // The grain: fine speckle over soft blotches a few pixels across,
-          // and a few grains that catch the lamp.
-          const coarse = 5;
-          const bw = Math.ceil(g.pw / coarse) + 2;
-          const bh = Math.ceil(g.ph / coarse) + 2;
-          const blot = new Float32Array(bw * bh);
-          for (let k = 0; k < blot.length; k++) blot[k] = rnd() - 0.5;
-          for (let py = 0; py < g.ph; py++) {
-            const v = py / coarse;
-            const vi = Math.floor(v);
-            const vt = v - vi;
-            for (let px = 0; px < g.pw; px++) {
-              const u = px / coarse;
-              const ui = Math.floor(u);
-              const ut = u - ui;
-              const c = vi * bw + ui;
-              const soft = lerp(
-                lerp(blot[c], blot[c + 1], ut),
-                lerp(blot[c + bw], blot[c + bw + 1], ut),
-                vt,
-              );
-              const t = 127 + 120 * soft + 80 * (rnd() - 0.5);
-              g.tex[py * g.pw + px] = rnd() < GLINTS ? 255 : clamp(Math.round(t), 0, 254);
-            }
-          }
+        sizePixels(g, pw, ph);
+        if (reseed) {
+          g.theta = 0;
+          g.omega = 0;
+          g.goal = 0;
+          g.tweenOn = false;
+          g.nudge = 0;
+          seedSand(g, SPLITS[i]);
         }
-        // The shape of the glass, as cells. The one centre row is the neck.
-        const half = (cols * cell) / 2;
-        const neck = (1.5 * cell) / half;
-        for (let py = 0; py < g.ph; py++) g.halfPx[py] = half * profile((py + 0.5) / g.ph, neck);
-        let neckCells = 0;
-        for (let y = 0; y < rows; y++) {
-          const wide = half * profile((y + 0.5) / rows, neck);
-          for (let cx = 0; cx < cols; cx++) {
-            const inside = Math.abs((cx + 0.5 - cols / 2) * cell) < wide;
-            g.mask[y * cols + cx] = inside ? (y === g.neckRow ? 2 : 1) : 0;
-            if (inside && y === g.neckRow) neckCells++;
-          }
-        }
-        if (resized) {
-          if (keep && old.cells.length > 0) {
-            // A resize: carry the sand over by position, so the window can be
-            // dragged larger without the glasses starting again.
-            g.rows.fill(0);
-            for (let y = 0; y < rows; y++) {
-              const oy = Math.min(old.h - 1, Math.floor(((y + 0.5) / rows) * old.h));
-              for (let cx = 0; cx < cols; cx++) {
-                const ox = Math.min(old.w - 1, Math.floor(((cx + 0.5) / cols) * old.w));
-                const v = old.cells[oy * old.w + ox];
-                if (v !== 0 && g.mask[y * cols + cx] !== 0) {
-                  g.cells[y * cols + cx] = v;
-                  g.rows[y]++;
-                }
-              }
-            }
-            let capacity = 0;
-            for (let y = 0; y < g.neckRow; y++) {
-              for (let cx = 0; cx < cols; cx++) if (g.mask[y * cols + cx] !== 0) capacity++;
-            }
-            g.total = Math.round(FILL * capacity);
-            g.dirty = true;
-          } else {
-            g.theta = 0;
-            g.omega = 0;
-            g.goal = 0;
-            g.tweenOn = false;
-            g.nudge = 0;
-            seedSand(g, SPLITS[i]);
-          }
-        }
-        // Pace: the neck passes `p` of its grains each step, so the glass runs
-        // through in about the time wanted. Small glasses run quicker, tall ones slower.
-        const seconds = MEDIUM_SECONDS * Math.pow(SCALES[i] / MEDIUM_SCALE, 1.5);
-        // A neck cell refills the step after it empties, so each one passes
-        // p / (1 + p) grains a step, not p.
-        const rate = Math.min(0.45, g.total / (Math.max(1, neckCells) * BASE_RATE * seconds));
-        g.pass = clamp(rate / (1 - rate), 0.02, 1);
         g.cy = g.baseY - g.hs / 2;
         g.dirty = true;
         paintGlass(g);
       }
-      if (!keep) held = -1;
+      if (reseed) held = -1;
       paintShadow();
       paintTable();
     };
@@ -1049,10 +1141,13 @@ export default defineToy({
       const hit = pointer.inside || held >= 0 ? pick(pointer.x, pointer.y) : -1;
 
       /* Press, drag and release. A press that never travels is a click: a flip. */
-      if (held < 0 && pointer.pressed && hit >= 0) {
-        held = hit;
-        startX = pointer.x;
-        startY = pointer.y;
+      // Where the press began, not where the pointer is when the tick runs: a
+      // hand that moved on before the tick would otherwise lose its first travel.
+      const pressHit = held < 0 && pointer.pressed ? pick(pointer.pressX, pointer.pressY) : -1;
+      if (pressHit >= 0) {
+        held = pressHit;
+        startX = pointer.pressX;
+        startY = pointer.pressY;
         glasses[held].dragging = false;
       }
       if (held >= 0) {
@@ -1075,6 +1170,17 @@ export default defineToy({
             g.omega = 0;
             g.nudge = 0;
             g.dragTarget = g.theta;
+            // Turn from where the hand took hold, so the move that crossed the
+            // drag threshold counts. Pressed near the centre, the angle is noise,
+            // so the reference waits for the first move outside it.
+            const pdx = startX - g.x;
+            const pdy = startY - g.cy;
+            if (Math.hypot(pdx, pdy) > 0.2 * g.hs) {
+              g.refSet = true;
+              g.refTheta = g.theta;
+              g.prevAng = Math.atan2(pdy, pdx);
+              g.unwrapped = 0;
+            }
           }
           if (g.dragging) {
             const dx = pointer.x - g.x;
@@ -1104,7 +1210,7 @@ export default defineToy({
       if (pointer.notches !== 0 && hit >= 0 && held < 0) {
         const g = glasses[hit];
         if (!g.tweenOn) {
-          g.nudge = clamp(g.nudge + Math.sign(pointer.notches) * NUDGE, -4 * NUDGE, 4 * NUDGE);
+          g.nudge = clamp(g.nudge + pointer.notches * NUDGE, -4 * NUDGE, 4 * NUDGE);
           g.nudgeT = NUDGE_HOLD;
         }
       }
@@ -1244,13 +1350,17 @@ export default defineToy({
       const ly = (-LIGHT_X * sin + LIGHT_Y * cos) / ln;
       const lz = LIGHT_Z / ln;
 
-      const k = cell;
+      const kx = g.cellX;
+      const ky = g.cellY;
+      const kd = 0.5 * (kx + ky);
       const mid = pw / 2;
-      const px0 = x0 * k;
-      const px1 = (x1 + 1) * k;
-      for (let py = y0 * k; py < (y1 + 1) * k; py++) {
+      const px0 = Math.floor(x0 * kx);
+      const px1 = Math.min(pw, Math.ceil((x1 + 1) * kx));
+      const py0 = Math.floor(y0 * ky);
+      const py1 = Math.min(g.ph, Math.ceil((y1 + 1) * ky));
+      for (let py = py0; py < py1; py++) {
         const half = halfPx[py];
-        const fy = (py + 0.5) / k - 0.5;
+        const fy = (py + 0.5) / ky - 0.5;
         let cy0 = Math.floor(fy);
         let ty = fy - cy0;
         if (cy0 < 0) {
@@ -1269,7 +1379,7 @@ export default defineToy({
             pixels[p] = 0;
             continue;
           }
-          const fx = (px + 0.5) / k - 0.5;
+          const fx = (px + 0.5) / kx - 0.5;
           let cx0 = Math.floor(fx);
           let tx = fx - cx0;
           if (cx0 < 0) {
@@ -1297,7 +1407,7 @@ export default defineToy({
             // A grain on its own: a round grain, its edge smoothed over a pixel.
             const rx = fx - nx;
             const dist = Math.sqrt(rx * rx + ry * ry);
-            const dot = (0.62 - dist) * k;
+            const dot = (0.62 - dist) * kd;
             if (dot > cover) cover = dot > 1 ? 1 : dot;
           }
           if (cover <= 0.01) {
@@ -1354,7 +1464,7 @@ export default defineToy({
             0;
         }
       }
-      g.sandCtx.putImageData(g.image, 0, 0, px0, y0 * k, px1 - px0, (y1 + 1 - y0) * k);
+      g.sandCtx.putImageData(g.image, 0, 0, px0, py0, px1 - px0, py1 - py0);
     };
 
     const drawGlass = (g: Glass, alpha: number): void => {

@@ -52,7 +52,8 @@ All notable changes to this project are documented here. The format follows
   behind.
   Drag a dial up or down to turn it, or click it round with the wheel.
 - **Hourglasses**: three brass-capped hourglasses of different heights on a
-  dark wooden table, already running at different stages. The grains are a
+  dark wooden table, each already pouring at a different stage and running
+  dry in one to two minutes unless flipped. The grains are a
   falling-sand automaton in each glass's own frame, so the neck meters a thin
   stream, a cone builds below and a crater drains above, and the sand tumbles
   as a glass is turned. Click one to flip it with an eased spin and a small

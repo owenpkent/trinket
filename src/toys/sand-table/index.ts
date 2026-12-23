@@ -90,6 +90,8 @@ const CLICK_TIME = 0.25;
 const CLICK_MOVE = 6;
 /** Seconds of drawing done before the first frame. */
 const PRE_RUN = 24;
+/** A resize this soon after opening is the layout settling, not the user. */
+const OPENING = 0.5;
 /** Seconds the wiper's arm takes to go once round, easing in and out. */
 const WIPE_TIME = 4.5;
 /** Seconds the arm takes to lower onto the sand before it moves, and to lift after. */
@@ -403,6 +405,10 @@ export default defineToy({
     let pressAt = 0;
     let pressX = 0;
     let pressY = 0;
+    /** The brush's cell position last tick, while the right button has stayed down. */
+    let smoothing = false;
+    let lastBx = 0;
+    let lastBy = 0;
     /** How far the ball went last tick, to decide how finely to split this one. */
     let lastStep = 0;
     let prevQx = 0;
@@ -1300,9 +1306,9 @@ export default defineToy({
     };
 
     /** The dial under the pointer, if any. */
-    const dialAt = (): Dial | null => {
+    const dialAt = (x: number, y: number): Dial | null => {
       for (const dial of dials) {
-        if (Math.hypot(pointer.x - dial.x, pointer.y - dial.y) < dialR * 1.2) return dial;
+        if (Math.hypot(x - dial.x, y - dial.y) < dialR * 1.2) return dial;
       }
       return null;
     };
@@ -1321,13 +1327,18 @@ export default defineToy({
 
     /** Hands and the wheel on the dials. Returns true if the pointer was busy with one. */
     const handleDials = (dt: number): boolean => {
-      const over = pointer.inside ? dialAt() : null;
-      if (pointer.pressed && over) over.held = true;
+      const over = pointer.inside ? dialAt(pointer.x, pointer.y) : null;
+      // A press lands where the button went down, not where the hand is by now.
+      const grabbed = pointer.pressed ? dialAt(pointer.pressX, pointer.pressY) : null;
+      if (grabbed) grabbed.held = true;
       // The push button wipes the tray when it is pressed and let go on.
       const onButton =
         pointer.inside &&
         Math.hypot(pointer.x - wipeButton.x, pointer.y - wipeButton.y) < dialR * 1.1;
-      if (pointer.pressed && onButton) wipeButton.held = true;
+      const pressedButton =
+        pointer.pressed &&
+        Math.hypot(pointer.pressX - wipeButton.x, pointer.pressY - wipeButton.y) < dialR * 1.1;
+      if (pressedButton) wipeButton.held = true;
       if (!pointer.primary && wipeButton.held) {
         wipeButton.held = false;
         if (onButton && wipeT < 0) wipeT = 0;
@@ -1354,7 +1365,10 @@ export default defineToy({
           // screen usually do. Sideways does nothing, so the hand can wander.
           // The whole scale is DIAL_DRAG pixels of travel, fine enough to set
           // carefully.
-          const travel = -pointer.dy / (DIAL_DRAG * ctx.dpr);
+          // Only motion after the press counts: on the press tick, dy still
+          // holds the hover that brought the hand to the dial.
+          const dy = dial === grabbed ? pointer.y - pointer.pressY : pointer.dy;
+          const travel = -dy / (DIAL_DRAG * ctx.dpr);
           dial.norm = clamp(dial.norm + travel, 0, 1);
           dialMoved(dial);
         }
@@ -1373,7 +1387,7 @@ export default defineToy({
         dialMoved(over);
         busy = true;
       }
-      return busy || over !== null || onButton || wipeButton.held;
+      return busy || over !== null || grabbed !== null || onButton || wipeButton.held;
     };
 
     const drawButton = (): void => {
@@ -1457,7 +1471,13 @@ export default defineToy({
       c2d.textBaseline = 'middle';
       const y = dial.y + dialR * 1.62;
       c2d.fillStyle = 'rgba(224, 180, 106, 0.66)';
-      c2d.fillText(`${dial.label}  ${value}`, dial.x, y);
+      // At a narrow width the longest label is wider than the dial's distance
+      // from the edge, so it slides in rather than running off the window.
+      const text = `${dial.label}  ${value}`;
+      const half = c2d.measureText(text).width / 2;
+      const margin = 4 * u;
+      const x = Math.max(half + margin, Math.min(ctx.width - half - margin, dial.x));
+      c2d.fillText(text, x, y);
     };
 
     /* ----- allocation and layout ----- */
@@ -1478,6 +1498,19 @@ export default defineToy({
       const key2 = `${ctx.width}x${ctx.height}`;
       if (key2 === layoutKey) return false;
       layoutKey = key2;
+      // The first layout pass often measures the container before it has
+      // settled, so a resize that soon is still the opening: warm up afresh.
+      // After that the tray is carried across, not rebuilt and run ahead.
+      const keep = gw > 0 && ctx.time > OPENING;
+      const oldH = h;
+      const oldGrain = grain;
+      const oldBumpX = bumpX;
+      const oldBumpY = bumpY;
+      const oldGlint = glint;
+      const oldGw = gw;
+      const oldHalf = gridHalf;
+      const oldCell = cell;
+      const oldTray = trayR;
       layout();
       let size = Math.max(1, CELL_CSS * ctx.dpr);
       if ((trayR * 2) ** 2 / (size * size) > MAX_CELLS) size = (trayR * 2) / Math.sqrt(MAX_CELLS);
@@ -1534,14 +1567,46 @@ export default defineToy({
       sandCanvas.height = gw;
       image = sandCtx.createImageData(gw, gw);
       pixels = new Uint32Array(image.data.buffer);
+      // How much bigger the old tray was: the sand keeps its place in the
+      // tray, so a smaller tray holds the same pattern in less room.
+      const s = oldTray / trayR;
+      if (keep) {
+        for (let j = 0; j < gw; j++) {
+          const oj = Math.floor((oldHalf + ((j + 0.5) * cell - gridHalf) * s) / oldCell);
+          if (oj < 0 || oj >= oldGw) continue;
+          for (let i = 0; i < gw; i++) {
+            const oi = Math.floor((oldHalf + ((i + 0.5) * cell - gridHalf) * s) / oldCell);
+            if (oi < 0 || oi >= oldGw) continue;
+            const k = j * gw + i;
+            const ok = oj * oldGw + oi;
+            h[k] = oldH[ok];
+            grain[k] = oldGrain[ok];
+            bumpX[k] = oldBumpX[ok];
+            bumpY[k] = oldBumpY[ok];
+            glint[k] = oldGlint[ok];
+          }
+        }
+        // The ball and the last contact point keep their place in the tray too.
+        posX /= s;
+        posY /= s;
+        heldX /= s;
+        heldY /= s;
+        lastStep /= s;
+        joinX = (gridHalf + (joinX * oldCell - oldHalf) / s) / cell;
+        joinY = (gridHalf + (joinY * oldCell - oldHalf) / s) / cell;
+        prevQx = (gridHalf + posX) / cell;
+        prevQy = (gridHalf + posY) / cell;
+      }
       paintRim();
       paintBall();
       paintDials();
       paintWiper();
       markAll();
       staleN = 0;
-      wipeT = -1;
-      wipeAt = -1;
+      if (!keep) {
+        wipeT = -1;
+        wipeAt = -1;
+      }
       font = `600 ${Math.round(13 * ctx.dpr)}px system-ui, sans-serif`;
       pool = c2d.createRadialGradient(
         cx,
@@ -1554,7 +1619,7 @@ export default defineToy({
       pool.addColorStop(0, '#1a202c');
       pool.addColorStop(0.45, '#11151d');
       pool.addColorStop(1, BACKGROUND);
-      return true;
+      return !keep;
     };
 
     /* ----- the figures: parameter targets and the morph toward them ----- */
@@ -1903,12 +1968,12 @@ export default defineToy({
       pace = paceNow();
 
       /* The hand: a press that stays or moves takes hold of the ball, a quick one is a click. */
-      const inTray = Math.hypot(pointer.x - cx, pointer.y - cy) < trayR;
+      const inTray = Math.hypot(pointer.pressX - cx, pointer.pressY - cy) < trayR;
       if (pointer.pressed && inTray && !onDial) {
         pending = true;
         pressAt = clock;
-        pressX = pointer.x;
-        pressY = pointer.y;
+        pressX = pointer.pressX;
+        pressY = pointer.pressY;
       }
       if (pending && pointer.primary) {
         const moved = Math.hypot(pointer.x - pressX, pointer.y - pressY);
@@ -1938,14 +2003,19 @@ export default defineToy({
       if (pointer.secondary) {
         const bx = (pointer.x - cx + gridHalf) / cell;
         const by = (pointer.y - cy + gridHalf) / cell;
-        const ax = bx - pointer.dx / cell;
-        const ay = by - pointer.dy / cell;
+        // Walk from the last tick's point only while the button stays down;
+        // on first contact, start here, not along the hover that led to it.
+        const ax = smoothing ? lastBx : bx;
+        const ay = smoothing ? lastBy : by;
         const radius = BRUSH * css;
         const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / (radius * 0.35)));
         for (let s = 1; s <= steps; s++) {
           flatten(lerp(ax, bx, s / steps), lerp(ay, by, s / steps), radius);
         }
+        lastBx = bx;
+        lastBy = by;
       }
+      smoothing = pointer.secondary;
 
       /*
        * The wiper: an arm that lowers, sweeps once round and lifts away. Its

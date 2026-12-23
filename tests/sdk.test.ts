@@ -284,6 +284,33 @@ describe('pointer tracker', () => {
     expect([state.pressed, state.primary, state.released]).toEqual([false, false, true]);
   });
 
+  it('latches where a press began, whatever the pointer does after it', () => {
+    const { tracker, pointer } = fakeCanvas();
+    const { state } = tracker;
+    pointer('pointermove', 5, 5, 0);
+    tracker.commit(TICK);
+    pointer('pointerdown', 100, 120, 1);
+    tracker.commit(TICK);
+    expect([state.pressed, state.pressX, state.pressY]).toEqual([true, 100, 120]);
+    pointer('pointermove', 140, 120, 1);
+    tracker.commit(TICK);
+    expect([state.pressX, state.x]).toEqual([100, 140]);
+  });
+
+  it('keeps the press point when a click is followed by a hover move in the same tick', () => {
+    const { tracker, pointer } = fakeCanvas();
+    const { state } = tracker;
+    pointer('pointermove', 5, 5, 0);
+    tracker.commit(TICK);
+    pointer('pointerdown', 564, 384, 1);
+    pointer('pointerup', 564, 384, 0);
+    pointer('pointermove', 620, 384, 0);
+    tracker.commit(TICK);
+    expect(state.pressed).toBe(true);
+    expect([state.pressX, state.pressY]).toEqual([564, 384]);
+    expect([state.x, state.y]).toEqual([620, 384]);
+  });
+
   it('leaves the edges alone for the secondary button', () => {
     const { tracker, pointer } = fakeCanvas();
     pointer('pointerdown', 10, 10, 2);
