@@ -97,6 +97,10 @@ All notable changes to this project are documented here. The format follows
 - Reset no longer stacks old toys' actions (a Ripple Pool action cleared one
   more grid per Reset) and restarts the toy clock, so Bubble Wrap shows its
   bubbles straight after Reset.
+- Falling Sand and Zen Garden keep the part of a drawing that a smaller window
+  cuts off, and show it again when there is room. Changing Falling Sand's grain
+  and back no longer crops the picture either, and Zen Garden's stones return to
+  where they were put.
 - A cursor resting where a toy opens no longer pops a bubble in the corner.
 - Falling Sand and Lava Lamp no longer act on hover motion from before a click.
 - A toy declaring an invalid `tickRate` is rejected instead of freezing the app.
