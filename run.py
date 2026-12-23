@@ -91,10 +91,12 @@ def lock_id(repo: Path = REPO) -> str:
 
 
 def damaged_package(repo: Path) -> "str | None":
-    """The first package this project asks for by name that is not all there.
+    """The first package this project asks for by name that is visibly broken.
 
     Looks at its folder, its version against the lockfile, and its commands: the
-    file each one runs, and the launcher npm calls it by on this system.
+    file each one runs, and the launcher npm calls it by on this system. Any
+    other file could be gone too, and is not looked for: README.md says what to
+    do then.
     """
     modules = repo / "node_modules"
     wanted = read_json(repo / "package.json")
