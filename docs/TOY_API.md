@@ -107,6 +107,7 @@ does not quietly hand your cellular automaton eight million cells.
 ```ts
 ctx.pointer.x; // current position, device pixels (and .y)
 ctx.pointer.pressX; // where the latest left press began (and .pressY)
+ctx.pointer.stroke; // what a held button did this tick, see below
 ctx.pointer.px; // position at the previous tick (and .py)
 ctx.pointer.dx; // movement since the previous tick (and .dy)
 ctx.pointer.speed; // hypot(dx, dy)
@@ -122,11 +123,47 @@ ctx.pointer.notches; // whole wheel notches since the last tick, signed like whe
 ```
 
 `pressX, pressY` are latched when the pointerdown event arrives and held until
-the next press. On the tick `pressed` is true, hit-test at `(pressX, pressY)` and
-measure drag travel from there: `x, y` and `px, py` may include hover motion from
-before or after the press, which is what you want for brushing but not for
-choosing what was clicked. Two complete clicks within consecutive ticks coalesce
-into one `pressed`, since a tick only sees whether the button is held.
+the next press. On the tick `pressed` is true, hit-test at `(pressX, pressY)`:
+`x, y` may already be somewhere else, which is what you want for brushing but not
+for choosing what was clicked.
+
+A tick carries at most one stroke, made with one set of buttons. When a hand is
+quicker than that, with two clicks in a tick or a change of button in mid-drag,
+the rest waits for the ticks after it. Two presses never merge into one, and a
+release never comes with the next stroke, so letting go when `primary` turns false
+is always in time. After a long stall, clicks past the first few are dropped.
+
+A press counts only if it began on the canvas. A button that went down on the
+panel and is dragged in is not a press.
+
+### Drags
+
+```ts
+ctx.pointer.stroke.active; // a button was held during this tick, moving or not
+ctx.pointer.stroke.primary; // it was the left one
+ctx.pointer.stroke.secondary; // it was the right one
+ctx.pointer.stroke.fromX; // where this tick's held movement began (and .fromY)
+ctx.pointer.stroke.toX; // and ended (and .toY)
+```
+
+A drag is exactly the movement from press to release, and `stroke` is this tick's
+piece of it. `x, y` and `dx, dy` are the cursor's, held or not: a hand that lets go
+and moves on within one tick would drag along places nobody touched. So:
+
+- **Draw, drag and throw from `stroke`.** Never from `x, y`, `dx, dy` or `vx, vy`.
+- **Read the stroke first, let go second.** The last piece arrives on the tick the
+  button is found to be up, when `primary` is already false. It is often the
+  fastest part of a flick.
+- **While something is held, the hand is at `toX, toY`,** even on a tick with no
+  stroke, such as the one after a very quick click.
+- **Decide what a press took hold of when it is `pressed`, from `pressX, pressY`.**
+  Where the cursor hovers now says nothing about it.
+- **Measure a free hand's speed only while `stroke.active` is false,** and from
+  zero after a drag. `vx, vy` still holds the approach to a click, and would push
+  the thing just let go of.
+
+`tests/strokes.test.ts` puts every toy that drags through the awkward orders of
+events. Add yours to its list.
 
 Sampled once per tick, not per event, so a 1000Hz mouse cannot starve your
 simulation. The right-click menu is suppressed on the canvas, so right-drag is
@@ -135,8 +172,7 @@ reporting.
 
 Two things worth doing:
 
-- **Interpolate between `px,py` and `x,y`** when a fast drag would otherwise leave
-  gaps. `falling-sand` does this to paint a line rather than a row of dots.
+- **Interpolate along the stroke** when a fast drag would otherwise leave gaps. `falling-sand` does this to paint a line rather than a row of dots.
 - **Make hover do something.** Requiring a click for the primary interaction makes
   a toy tiring. `ripple-pool` ripples on movement alone and reserves the button
   for a heavier effect.
@@ -155,7 +191,9 @@ notch.
 - **`vx, vy` is the speed of a throw.** `dx, dy` is one tick of movement, and the
   last tick before a release is usually a short one, because the hand is already
   slowing. `vx, vy` is smoothed over about 40ms and is in pixels per second, so
-  it does not depend on the tick rate. Read it on the tick `released` is true. A
+  it does not depend on the tick rate. It follows the cursor, button or not, so
+  it suits a toy that only hovers. For a throw, smooth the stroke's own speed the
+  same way from the moment of the grab, as `spinner` and `newtons-cradle` do. A
   hand that stops before letting go reads as zero, which is how a toy tells a
   throw from a placement.
 - **`notches` is the wheel in clicks.** `wheel` is the raw delta, and its size per

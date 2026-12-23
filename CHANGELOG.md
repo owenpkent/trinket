@@ -72,8 +72,14 @@ All notable changes to this project are documented here. The format follows
   `pointer.notches` counts whole wheel clicks. See the pointer section of
   `docs/TOY_API.md`.
 
+- **`pointer.stroke`** in the SDK: the movement a tick made with a button held,
+  for either button, from exactly where it went down to exactly where it came
+  up. Every toy draws, drags and throws with it.
+
 ### Changed
 
+- A press counts only if it began on the canvas. A button that went down on the
+  panel and was dragged in used to repeat the last click.
 - A click shorter than one simulation tick is no longer dropped. The press is
   held until the next tick, so `pointer.down` and `pointer.primary` are true
   for at least one tick per click.
@@ -120,7 +126,21 @@ All notable changes to this project are documented here. The format follows
 - Zen Garden keeps a stroke made in its first half second through a resize, and
   resizing during "Smooth it over" finishes it at once.
 - A cursor resting where a toy opens no longer pops a bubble in the corner.
-- Falling Sand and Lava Lamp no longer act on hover motion from before a click.
+- Moving the mouse just before or after a click no longer counts as part of it,
+  in any toy. A right-click in Falling Sand could erase along the hover that led
+  to it, letting go of the Spinner and moving away could throw it, and
+  Hourglasses could miss a flip.
+- The last movement before a release is no longer lost, so a quick flick in
+  Newton's Cradle throws as hard as it was made.
+- Two clicks, or a change of button, inside one tick no longer run together. The
+  second waits a tick, so a quick left stroke after a right-click no longer
+  erases, and a quick second stroke of the rake no longer joins the first.
+- Letting go of the left button with the right one still down no longer drags
+  what the left had hold of a little further, in any toy, and dragging across the
+  Spinner with the right button no longer turns it.
+- Clicking a ball in Newton's Cradle no longer throws it with the speed the hand
+  arrived at, and a hover that ends on a dial no longer undoes a drag in Sand
+  Table's tray.
 - A toy that throws while running, resizing or resetting is stopped and cleaned
   up, and the shell shows what went wrong. It used to throw again every frame
   behind a frozen picture.
