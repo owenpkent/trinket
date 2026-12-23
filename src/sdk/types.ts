@@ -68,6 +68,17 @@ export interface Pointer {
   /** Position in device pixels, matching the drawing buffer. */
   x: number;
   y: number;
+  /**
+   * Where the most recent primary press began, in device pixels like `x`, `y`.
+   * Latched when the pointerdown event arrives, not at the commit, so a hand
+   * that moves on before the tick does not move it. It holds until the next
+   * press. On the tick `pressed` is true, hit-test at (pressX, pressY) and
+   * measure drag travel from there, not from `px, py` or `x, y`, which can
+   * include hover motion from before or after the press. Keep using `x, y`
+   * for brushing.
+   */
+  pressX: number;
+  pressY: number;
   /** Position at the previous tick. */
   px: number;
   py: number;
@@ -91,6 +102,8 @@ export interface Pointer {
   /**
    * True for exactly one tick when the primary button goes down. A click
    * shorter than a tick still counts: it is held for one tick, then released.
+   * Two complete clicks inside consecutive ticks merge into one press, because
+   * the button is never seen up between them: the held state is all a tick has.
    */
   pressed: boolean;
   /** True for exactly one tick when the primary button comes up. */
