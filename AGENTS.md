@@ -39,6 +39,7 @@ fuzz/         Jazzer.js targets, seeds and dictionaries (nightly, not a PR gate)
 docs/         TOY_API.md is the reference for everything a toy can do; BRAND.md
               covers the mark, its colours and how to regenerate it
 public/       files served as they are, such as the social preview card
+assets/       the source mark, icon.svg, that every icon is generated from
 ```
 
 ## Rules that are not negotiable
@@ -56,7 +57,10 @@ public/       files served as they are, such as the social preview card
    inside `render` shows up as jitter.
 5. **Free GPU resources in `dispose`.** WebGL toys leak otherwise.
 6. **Mouse only.** No keyboard shortcut may be the only way to do something.
-7. **No em dashes** anywhere, including code comments and commit messages. Use a
+7. **Sound only in answer to the pointer,** always with a volume control that
+   goes down to zero. Use `audio()` from the SDK and see Sound in
+   `docs/TOY_API.md`.
+8. **No em dashes** anywhere, including code comments and commit messages. Use a
    comma, a colon, parentheses, or a full stop. CI fails on them.
 
 ## Adding a toy

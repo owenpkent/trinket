@@ -20,7 +20,8 @@ All notable changes to this project are documented here. The format follows
   Each pop makes a sound: a crack, a puff of air and a soft knock, made on the
   spot so no two are alike, lower for bigger bubbles. A Volume slider takes it
   down to silence. The SDK gains `audio()`, one shared Web Audio context for
-  any toy that offers sound.
+  any toy that offers sound, and `setVolume()`, which glides a toy's output
+  gain so turning the volume down also quiets sounds already ringing.
 - **Newton's Cradle**: a row of chrome balls on strings, clacking from the
   moment it opens. Pull a ball aside and let go, pull two, or brush the cursor
   through one with no button at all; a throw strikes harder than a drop. One
@@ -35,7 +36,7 @@ All notable changes to this project are documented here. The format follows
   erased, as it would be. The wheel adds and removes tines, right-drag smooths
   the sand flat, and the stones can be picked up and dragged, leaving a shallow
   trench. It opens already raked in lines and rings, and "Rake it for me" and
-  "Smooth it over" do what they say. Pale, golden or slate sand, up to five
+  "Smooth it over" do what they say. Six colours of sand, up to five
   stones.
 - **Sand Table**: a steel ball that never stops, ploughing a round tray of
   sand. Slow, unrelated drifts make the figure breathe and wander, and every
@@ -86,6 +87,11 @@ All notable changes to this project are documented here. The format follows
   cyan, and the site has a social preview card for link previews, rendered by
   `npm run social`. docs/BRAND.md sets out the mark, its colours and how to
   regenerate everything from `assets/icon.svg`.
+
+### Fixed
+
+- `python run.py desktop` no longer logs "file watcher error" lines while Cargo
+  builds: Vite now ignores `src-tauri/`.
 
 ### Security
 
@@ -138,11 +144,6 @@ All notable changes to this project are documented here. The format follows
 - The desktop webview's capability is cut from `core:default` to the single
   always-on-top permission, and pinning now uses Tauri's window API rather than
   a custom command.
-
-### Fixed
-
-- `python run.py desktop` no longer logs "file watcher error" lines while Cargo
-  builds: Vite now ignores `src-tauri/`.
 
 ## [0.1.0] - 2026-08-18
 

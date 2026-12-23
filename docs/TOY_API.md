@@ -264,7 +264,7 @@ with, until the user first touches it.
 
 You get a `CanvasRenderingContext2D` with `alpha: false`. Clear it yourself.
 
-The fast pattern for grid simulations, which both CPU toys use:
+The fast pattern for grid simulations, which Falling Sand and Ripple Pool use:
 
 1. Keep the sim on a small offscreen canvas at one cell per pixel.
 2. Write packed colours into a `Uint32Array` view of an `ImageData`.
@@ -312,8 +312,9 @@ Two notes:
 
 A toy should hold 60fps on integrated graphics at 1080p. Concretely:
 
-- CPU grid sims: keep it under about 300k cells per tick. Both CPU toys expose a
-  cell-size control and default to a comfortable value rather than the prettiest one.
+- CPU grid sims: keep it under about 300k cells per tick. Expose the cell size
+  as a control and default it to a comfortable value rather than the prettiest
+  one, as Falling Sand's grain size does.
 - Fragment-shader metaballs: the per-pixel loop is the cost. 64 elements is the
   practical ceiling for a full-screen pass. Ferrofluid caps there, Lava Lamp at 48.
 - Allocate in `setup` and `resize`, never in `update` or `render`. A `new
