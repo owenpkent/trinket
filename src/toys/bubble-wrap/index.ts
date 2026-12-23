@@ -1,4 +1,4 @@
-import { TAU, audio, clamp, damp, defineToy, mixRgb, type ToyInstance } from '@sdk';
+import { TAU, audio, setVolume, clamp, damp, defineToy, mixRgb, type ToyInstance } from '@sdk';
 
 type Rgb = readonly [number, number, number];
 
@@ -153,6 +153,8 @@ export default defineToy({
     let noise: AudioBuffer | null = null;
     let master: GainNode | null = null;
     let voiced = 0;
+    /** The volume the output gain was last set to, 0 to 1. */
+    let heard = 0;
 
     /** The context to play on, or null if this sound should be dropped. */
     const output = (): AudioContext | null => {
@@ -167,10 +169,10 @@ export default defineToy({
         const data = noise.getChannelData(0);
         for (let i = 0; i < data.length; i++) data[i] = rng.range(-1, 1);
         master = ac.createGain();
+        master.gain.value = volume * volume;
         master.connect(ac.destination);
+        heard = volume;
       }
-      // Squared, because loudness is heard on a curve.
-      master.gain.value = volume * volume;
       return ac;
     };
 
@@ -595,6 +597,9 @@ export default defineToy({
     const update = (dt: number): void => {
       tick = dt;
       voiced = 0;
+      // Every tick, not only when a pop starts: turning the slider down must
+      // also quiet the pops already ringing.
+      if (master) heard = setVolume(master, params.num('volume') / 100, heard);
       allocate();
       if (params.str('tint') !== paintedTint) paint();
 

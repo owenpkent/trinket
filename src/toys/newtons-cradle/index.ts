@@ -1,4 +1,4 @@
-import { TAU, audio, clamp, damp, defineToy, lerp, type ToyInstance } from '@sdk';
+import { TAU, audio, setVolume, clamp, damp, defineToy, lerp, type ToyInstance } from '@sdk';
 
 const BACKGROUND = '#0a0b0e';
 const ACCENT = '#9fc3e6';
@@ -188,6 +188,8 @@ export default defineToy({
      * is silent: a toy makes a sound only in answer to the hand.
      */
     let touched = false;
+    /** The volume the output gain was last set to, 0 to 1. */
+    let heard = 0;
 
     /**
      * One clack, for an impact of the given strength, `delay` seconds into the
@@ -206,10 +208,10 @@ export default defineToy({
         const data = noise.getChannelData(0);
         for (let i = 0; i < data.length; i++) data[i] = rng.range(-1, 1);
         master = ac.createGain();
+        master.gain.value = volume * volume;
         master.connect(ac.destination);
+        heard = volume;
       }
-      // Squared, because loudness is heard on a curve.
-      master.gain.value = volume * volume;
 
       const ring = RING[params.str('finish') as Finish] ?? RING.steel;
       const at = ac.currentTime + delay;
@@ -543,6 +545,9 @@ export default defineToy({
 
     const update = (dt: number): void => {
       for (let i = 0; i < count; i++) prevTh[i] = th[i];
+      // Every tick, not only when a clack starts: turning the slider down must
+      // also quiet a glass strike that is still ringing.
+      if (master) heard = setVolume(master, params.num('volume') / 100, heard);
       if (Math.round(params.num('balls')) !== count) {
         layout();
         lift(1, OPENING_LIFT);

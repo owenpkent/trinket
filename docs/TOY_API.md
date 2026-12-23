@@ -246,10 +246,14 @@ if (ac) {
 
 `audio()` returns one Web Audio context shared by every toy. It returns null
 until the page is allowed to play (a browser starts audio only after the user
-has clicked the page) and where there is no Web Audio, as under the tests.
-Drop a sound when it returns null rather than queueing it, or everything
-queued plays at once when the context wakes. Connect through a `GainNode` of
-your own and disconnect that in `dispose`; never close the shared context.
+has clicked the page; before that it creates nothing, and after it, it asks a
+stalled context to resume once at a time) and where there is no Web Audio, as
+under the tests. Drop a sound when it returns null rather than queueing it, or
+everything queued plays at once when the context wakes. Connect through a
+`GainNode` of your own and disconnect that in `dispose`; never close the shared
+context. Call `setVolume(gain, volume, last)` from `update` every tick, so
+that turning the volume down also quiets sounds already ringing; it glides
+over a few milliseconds, so the change does not click.
 `bubble-wrap` is the worked example: its pops are filtered noise and a short
 falling tone, synthesised per pop, with no audio files. `newtons-cradle` adds
 two things worth copying: one sound a tick for the hardest of many collisions,
