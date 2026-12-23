@@ -22,8 +22,9 @@ npm run fuzz -- <target> [seconds]  # route or color; nightly in CI, see CONTRIB
 ```
 
 `npm run verify` is the gate. CI additionally runs `prettier --check`, the
-launcher's tests (`python -m unittest discover -s tests`), the production build and a no-em-dash scan over the whole tree. Separate workflows
-run the secret, static-analysis and dependency scans, and CodeQL.
+launcher's tests (`python -m unittest discover -s tests`), the production build
+and a no-em-dash scan over the whole tree. Separate workflows run the secret,
+static-analysis and dependency scans, and CodeQL.
 
 ## Layout
 

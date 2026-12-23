@@ -87,10 +87,10 @@ python run.py doctor           # check prerequisites
 ```
 
 `run.py` needs Python 3.8 or newer and nothing from pip. It installs the npm
-dependencies on first use and when they change, opens Trinket in a dedicated Chromium app window with
-no tab strip or address bar, and stops the dev server when you close that window,
-so there is nothing left running behind you. Without a Chromium browser it falls
-back to a normal tab.
+dependencies on first use and when they change, opens Trinket in a dedicated
+Chromium app window with no tab strip or address bar, and stops the dev server
+when you close that window, so there is nothing left running behind you. Without
+a Chromium browser it falls back to a normal tab.
 
 The npm scripts are all still there if you prefer them:
 
