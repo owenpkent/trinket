@@ -103,6 +103,11 @@ All notable changes to this project are documented here. The format follows
   bubbles straight after Reset.
 - A cursor resting where a toy opens no longer pops a bubble in the corner.
 - Falling Sand and Lava Lamp no longer act on hover motion from before a click.
+- A toy that throws while running, resizing or resetting is stopped and cleaned
+  up, and the shell shows what went wrong. It used to throw again every frame
+  behind a frozen picture.
+- One slow frame never runs more than 50 ticks. A toy at the highest tick rate
+  could run 250.
 - A toy declaring an invalid `tickRate` is rejected instead of freezing the app.
 
 ### Security

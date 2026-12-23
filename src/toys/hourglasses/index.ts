@@ -545,7 +545,7 @@ export default defineToy({
      * steps relax them. Running the automaton from a full bulb to the wanted
      * split took over a second on a large window.
      */
-    const seedSand = (g: Glass, split: number): void => {
+    const seedSand = (g: Glass, split: number, amount = g.total): void => {
       const { w, h, cells, mask, rows } = g;
       const mid = (w - 1) / 2;
       cells.fill(0);
@@ -554,7 +554,7 @@ export default defineToy({
       g.stamp = 0;
       g.dir = 2;
       const nr = g.neckRow;
-      const keep = Math.round(split * g.total);
+      const keep = Math.round(split * amount);
 
       // Count the grains in a pile whose surface in column x is at row `surf(x)`.
       let wanted = 0;
@@ -608,7 +608,7 @@ export default defineToy({
         }
         return n;
       };
-      const need = Math.max(0, g.total - wanted - streamGuess);
+      const need = Math.max(0, amount - wanted - streamGuess);
       lo = nr + 1;
       hi = h + w;
       while (lo < hi) {
@@ -616,7 +616,18 @@ export default defineToy({
         if (bottom(m, false) <= need) hi = m;
         else lo = m + 1;
       }
-      bottom(lo, true);
+      // The cone is the largest whole one that fits. What is left over starts
+      // the next layer, so a pile laid again holds exactly the sand it held.
+      let spare = need - bottom(lo, true);
+      for (let y = h - 1; y > nr && spare > 0; y--) {
+        for (let x = 0; x < w && spare > 0; x++) {
+          const i = y * w + x;
+          if (mask[i] === 0 || cells[i] !== 0 || y < lo - 1 + Math.abs(x - mid)) continue;
+          cells[i] = 1 + Math.floor(rnd() * 8);
+          rows[y]++;
+          spare--;
+        }
+      }
 
       // The stream: grains falling down the middle column, from the neck to
       // the top of the cone, as thick as the neck lets them be.
@@ -1744,7 +1755,9 @@ export default defineToy({
     /** Put all of a glass's sand in the bulb it would rest in, the way up it now is. */
     const settleBottom = (g: Glass): void => {
       const inverted = flipped(g);
-      seedSand(g, 0);
+      let amount = 0;
+      for (let y = 0; y < g.h; y++) amount += g.rows[y];
+      seedSand(g, 0, amount);
       if (inverted) {
         const { w, h, cells, rows } = g;
         for (let y = 0; y < h >> 1; y++) {
@@ -1772,6 +1785,8 @@ export default defineToy({
 
     /** In One at a time the glass with most to pour keeps going and the rest come to rest. */
     const toRelay = (): void => {
+      // Turns still queued by "Flip them all" are dropped: the lever is newer.
+      for (let i = 0; i < count; i++) glasses[i].delay = 0;
       let keep = -1;
       let best = 0;
       for (let i = 0; i < count; i++) {
