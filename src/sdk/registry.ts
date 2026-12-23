@@ -1,3 +1,4 @@
+import { assertTickRate } from './loop';
 import type { Surface, ToyDefinition } from './types';
 
 const toys = new Map<string, ToyDefinition>();
@@ -19,6 +20,7 @@ export function registerToy<S extends Surface>(definition: ToyDefinition<S>): vo
   if (toys.has(definition.id)) {
     throw new Error(`Trinket: a toy with id "${definition.id}" is already registered.`);
   }
+  assertTickRate(definition.tickRate ?? 60);
   const ids = new Set<string>();
   for (const control of definition.controls ?? []) {
     if (ids.has(control.id)) {

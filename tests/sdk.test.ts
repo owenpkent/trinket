@@ -273,6 +273,16 @@ describe('pointer tracker', () => {
     expect([state.pressed, state.primary, state.released]).toEqual([false, false, false]);
   });
 
+  it('takes its position from a pointerenter that arrives with no move', () => {
+    // A toy mounting under a still cursor gets an enter and nothing else.
+    const { tracker, pointer } = fakeCanvas();
+    const { state } = tracker;
+    pointer('pointerenter', 340, 384, 0);
+    tracker.commit(TICK);
+    expect([state.inside, state.x, state.y]).toEqual([true, 340, 384]);
+    expect([state.px, state.py, state.speed]).toEqual([340, 384, 0]);
+  });
+
   it('does not lose a click that starts and ends inside one tick', () => {
     const { tracker, pointer } = fakeCanvas();
     const { state } = tracker;

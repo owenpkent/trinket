@@ -117,7 +117,12 @@ export function createPointerTracker(canvas: HTMLCanvasElement): PointerTracker 
     }
   };
 
-  const onEnter = (): void => {
+  const onEnter = (event: PointerEvent): void => {
+    // A stationary cursor can enter with no move event at all, for instance
+    // when a toy mounts under it, so take the position from the enter itself.
+    // Otherwise x, y stay at the origin and a toy would act on a corner.
+    toBuffer(event);
+    buttons = event.buttons;
     state.inside = true;
   };
 

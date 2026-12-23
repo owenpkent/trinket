@@ -19,7 +19,7 @@ export default defineToy({
   tags: ['2d', 'calm'], // optional, for filtering later
   accent: '#9ad5c0', // tints the card and the control panel
   surface: '2d', // or 'webgl'
-  tickRate: 60, // optional, simulation ticks per second
+  tickRate: 60, // optional, simulation ticks per second (above 0, at most 1000)
   controls: [], // optional, see below
   setup(ctx) {
     return {
@@ -43,10 +43,21 @@ toys.
 | `setup(ctx)`    | Once, on activation and after Reset           | Allocate here. The canvas is already sized.         |
 | `update(dt)`    | Zero or more times per frame, at a fixed `dt` | All simulation goes here.                           |
 | `render(alpha)` | Once per animation frame                      | Draw only. `alpha` is the 0..1 blend between ticks. |
-| `resize()`      | After the drawing buffer changed size         | `ctx.width` and `ctx.height` are already updated.   |
+| `resize()`      | After the buffer, CSS size or `dpr` changed   | `ctx.width`, `height`, `dpr` are already updated.   |
 | `dispose()`     | Before the toy is swapped out                 | Free GPU resources and timers.                      |
 
 Only `render` is required.
+
+`resize()` also fires when browser zoom or the pixel-ratio cap changes `cssWidth`,
+`cssHeight` or `dpr` while the buffer keeps its size, so a toy that lays out in
+CSS pixels can rely on being told.
+
+Reset gives a toy a fresh start: the previous instance is disposed, every action
+handler registered through `ctx.params.onAction` during that setup is dropped
+by the shell (unsubscribing in `dispose` is still tidy, but no longer required),
+`ctx.time` counts from zero again, and controls return to their defaults.
+A `tickRate` that is not a finite number above 0 and at most 1000 is rejected
+when the toy is registered.
 
 ### Why the split matters
 

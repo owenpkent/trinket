@@ -92,6 +92,14 @@ All notable changes to this project are documented here. The format follows
 
 - `python run.py desktop` no longer logs "file watcher error" lines while Cargo
   builds: Vite now ignores `src-tauri/`.
+- Browser zoom no longer pushes controls out of view: the canvas follows the
+  window even when the drawing buffer keeps its size, and toys are told.
+- Reset no longer stacks old toys' actions (a Ripple Pool action cleared one
+  more grid per Reset) and restarts the toy clock, so Bubble Wrap shows its
+  bubbles straight after Reset.
+- A cursor resting where a toy opens no longer pops a bubble in the corner.
+- Falling Sand and Lava Lamp no longer act on hover motion from before a click.
+- A toy declaring an invalid `tickRate` is rejected instead of freezing the app.
 
 ### Security
 
