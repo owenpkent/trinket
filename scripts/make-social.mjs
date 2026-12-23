@@ -4,17 +4,27 @@
 // linked; the built site points its og:image at it.
 //
 // Usage: node scripts/make-social.mjs
-import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
 const W = 1280;
 const H = 640;
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const svg = readFileSync(path.join(root, 'assets', 'icon.svg'), 'utf8');
-const shot = (name) =>
-  `file:///${path.join(root, 'docs', 'media', `${name}.png`).replace(/\\/g, '/')}`;
+// Absolute file URLs, because the page is written to a temporary directory.
+const shot = (name) => pathToFileURL(path.join(root, 'docs', 'media', `${name}.png`)).href;
 const toys = ['sand-table', 'lava-lamp', 'newtons-cradle', 'spinner'];
 
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>
@@ -38,9 +48,6 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   <div class="grid">${toys.map((t) => `<div style="background-image:url('${shot(t)}')"></div>`).join('')}</div>
 </body></html>`;
 
-const htmlPath = path.join(root, 'assets', '_social.html');
-writeFileSync(htmlPath, html);
-
 const browsers = [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
@@ -51,24 +58,53 @@ const browsers = [
 ];
 const browser = browsers.find((candidate) => existsSync(candidate));
 if (!browser) {
-  unlinkSync(htmlPath);
   console.error('No Chrome or Edge found for headless rendering.');
   process.exit(1);
 }
 
 const out = path.join(root, 'public', 'social-preview.png');
+// Everything is written to a directory of our own, so nothing that was already
+// in the repository can be overwritten or deleted, and the previous card is
+// replaced only once a new one has been rendered.
+const work = mkdtempSync(path.join(os.tmpdir(), 'trinket-social-'));
+let failed = false;
 try {
-  execFileSync(browser, [
-    '--headless',
-    '--disable-gpu',
-    '--hide-scrollbars',
-    '--force-device-scale-factor=1',
-    '--allow-file-access-from-files',
-    `--window-size=${W},${H}`,
-    `--screenshot=${out}`,
-    `file:///${htmlPath.replace(/\\/g, '/')}`,
-  ]);
+  const htmlPath = path.join(work, 'social.html');
+  const rendered = path.join(work, 'social-preview.png');
+  writeFileSync(htmlPath, html);
+  execFileSync(
+    browser,
+    [
+      '--headless',
+      '--disable-gpu',
+      '--hide-scrollbars',
+      '--force-device-scale-factor=1',
+      '--allow-file-access-from-files',
+      `--user-data-dir=${path.join(work, 'profile')}`,
+      `--window-size=${W},${H}`,
+      `--screenshot=${rendered}`,
+      pathToFileURL(htmlPath).href,
+    ],
+    { timeout: 60_000, stdio: 'ignore' },
+  );
+  if (!existsSync(rendered) || statSync(rendered).size === 0) {
+    throw new Error('the browser exited without writing a card');
+  }
+  // The temp directory may be on another drive, where a rename fails, so copy
+  // beside the card first and rename within its own directory.
+  const staged = `${out}.${process.pid}.tmp`;
+  copyFileSync(rendered, staged);
+  renameSync(staged, out);
+} catch (error) {
+  failed = true;
+  const stalled = error && error.code === 'ETIMEDOUT';
+  console.error(
+    stalled
+      ? 'The browser did not finish within 60 seconds. The previous card is unchanged.'
+      : `Rendering failed: ${error.message}. The previous card is unchanged.`,
+  );
 } finally {
-  unlinkSync(htmlPath);
+  rmSync(work, { recursive: true, force: true });
 }
+if (failed) process.exit(1);
 console.log('Wrote', path.relative(root, out));
