@@ -36,6 +36,8 @@ export function createPointerTracker(canvas: HTMLCanvasElement): PointerTracker 
   const state: Pointer = {
     x: 0,
     y: 0,
+    pressX: 0,
+    pressY: 0,
     px: 0,
     py: 0,
     dx: 0,
@@ -77,6 +79,8 @@ export function createPointerTracker(canvas: HTMLCanvasElement): PointerTracker 
       seeded = true;
       state.x = rawX;
       state.y = rawY;
+      state.pressX = rawX;
+      state.pressY = rawY;
       state.px = rawX;
       state.py = rawY;
     }
@@ -95,6 +99,12 @@ export function createPointerTracker(canvas: HTMLCanvasElement): PointerTracker 
     // alone would never see it. Latching the press makes every click last at
     // least one tick, so one click is always one `pressed`.
     pressLatch |= event.buttons;
+    // Latch where the press happened too. By the next commit a quick hand has
+    // often moved on, and a toy hit-testing at x,y would act on the wrong spot.
+    if (event.buttons & PRIMARY) {
+      state.pressX = rawX;
+      state.pressY = rawY;
+    }
     state.inside = true;
     // Keep receiving moves if the drag wanders off the canvas.
     canvas.setPointerCapture(event.pointerId);
