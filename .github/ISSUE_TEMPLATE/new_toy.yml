@@ -55,7 +55,7 @@ body:
           required: true
         - label: Instant. Playable the frame it opens.
           required: true
-        - label: Quiet. No sound, nothing blinking for attention.
+        - label: Quiet. Nothing blinking for attention, and no sound except in answer to the pointer, with a volume control down to zero.
           required: true
 
   - type: checkboxes
