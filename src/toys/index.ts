@@ -3,6 +3,7 @@ import { registerToy } from '@sdk';
 import bubbleWrap from './bubble-wrap';
 import fallingSand from './falling-sand';
 import ferrofluid from './ferrofluid';
+import hourglasses from './hourglasses';
 import lavaLamp from './lava-lamp';
 import newtonsCradle from './newtons-cradle';
 import ripplePool from './ripple-pool';
@@ -26,6 +27,7 @@ for (const toy of [
   newtonsCradle,
   zenGarden,
   sandTable,
+  hourglasses,
 ]) {
   registerToy(toy);
 }

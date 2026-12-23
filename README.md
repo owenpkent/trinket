@@ -38,7 +38,7 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
   </tr>
   <tr>
     <td width="50%"><img src="docs/media/sand-table.png" alt="Sand Table" /></td>
-    <td width="50%"></td>
+    <td width="50%"><img src="docs/media/hourglasses.png" alt="Hourglasses" /></td>
   </tr>
 </table>
 
@@ -55,6 +55,7 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
 | **Newton's Cradle** | Chrome balls on strings. Pull one or two aside and let go; the wheel taps an end ball.                   |
 | **Zen Garden**      | Raked sand over a height field. Drag to rake, wheel for width, right-drag to smooth, move the stones.    |
 | **Sand Table**      | A steel ball drifts and morphs through sand, forever. Drag to steer it, click for a new figure.          |
+| **Hourglasses**     | Brass hourglasses, sand running at different stages. Click to flip, drag to turn by hand, wheel to tip.  |
 
 Every toy is one file plus, at most, one shader. That is on purpose: the interesting
 part of this project is that adding the next toy should take an afternoon.

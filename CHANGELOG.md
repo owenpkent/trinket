@@ -43,6 +43,16 @@ All notable changes to this project are documented here. The format follows
   that sweeps once round, heaping sand ahead of it and combing the tray fresh
   behind.
   Drag a dial up or down to turn it, or click it round with the wheel.
+- **Hourglasses**: three brass-capped hourglasses of different heights on a
+  dark wooden table, each already pouring at a different stage and running
+  dry in one to two minutes unless flipped. The grains are a
+  falling-sand automaton in each glass's own frame, so the neck meters a thin
+  stream, a cone builds below and a crater drains above, and the sand tumbles
+  as a glass is turned. Click one to flip it with an eased spin and a small
+  overshoot, drag it round by hand (let go and it springs to the nearest
+  upright; held on its side the flow stops), or roll the wheel to tip it 15
+  degrees a notch. One to five glasses, a flow control, six colours of sand and
+  "Flip them all".
 - **Pointer edges, flick velocity and wheel notches** in the SDK:
   `pointer.pressed` and `pointer.released` are true for one tick each,
   `pointer.vx, vy` is a smoothed velocity in pixels per second, and
