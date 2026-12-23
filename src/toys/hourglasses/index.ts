@@ -52,6 +52,31 @@ const SPRING_C = 19;
 /** A press that moves further than this, in CSS pixels, is a drag and not a click. */
 const DRAG_PX = 8;
 
+/*
+ * The sand is lit like the Sand Table's: a lamp to the upper left and a little
+ * in front, a cool ambient, and per-pixel grain. The mass is a smoothed field
+ * of the grains, so its edges are curves and not steps, and it is shaded as
+ * the inside of a round bulb, so it is lit on the left and falls dark toward
+ * the walls.
+ */
+const LIGHT_X = -0.55;
+const LIGHT_Y = -0.62;
+const LIGHT_Z = 0.56;
+const AMBIENT = 0.36;
+const DIFFUSE = 0.84;
+/** How strongly the top of a pile catches the light, against the round of the bulb. */
+const EDGE_TILT = 0.95;
+/** Density at which the smoothed sand turns from air to sand, with a soft edge. */
+const EDGE_LO = 0.14;
+const EDGE_HI = 0.44;
+/** A grain this alone falls as a round grain of its own, not part of the mass. */
+const LONE = 0.22;
+/** Share of pixels that glint, and how bright. */
+const GLINTS = 0.01;
+const GLINT_GAIN = 0.9;
+/** Pixels over which sand darkens where it meets the glass wall. */
+const CONTACT = 3;
+
 interface Glass {
   /* Layout, in device pixels. */
   x: number;
@@ -71,6 +96,25 @@ interface Glass {
   stamp: number;
   image: ImageData;
   pixels: Uint32Array;
+  /** Each cell's share of grains among its glass neighbours, smoothed over 3x3. */
+  dens: Float32Array;
+  /** The slope of that field at each cell, for the light. */
+  slopeX: Float32Array;
+  slopeY: Float32Array;
+  /** Per-pixel grain: 0..254 is tone, 255 a glint. Fixed to the glass. */
+  tex: Uint8Array;
+  /** Half the inside width of the glass on each pixel row. */
+  halfPx: Float32Array;
+  /** The sand buffer in device pixels: a whole number of pixels per cell. */
+  pw: number;
+  ph: number;
+  /** Cells moved since the last paint, as a box, so a paint redoes only that. */
+  dx0: number;
+  dx1: number;
+  dy0: number;
+  dy1: number;
+  /** The angle the sand was last lit at; a turn relights all of it. */
+  litAngle: number;
   sand: HTMLCanvasElement;
   sandCtx: CanvasRenderingContext2D;
   back: HTMLCanvasElement;
@@ -129,6 +173,18 @@ const makeGlass = (): Glass => {
     stamp: 0,
     image: sandCtx.createImageData(1, 1),
     pixels: new Uint32Array(1),
+    dens: new Float32Array(0),
+    slopeX: new Float32Array(0),
+    slopeY: new Float32Array(0),
+    tex: new Uint8Array(0),
+    halfPx: new Float32Array(0),
+    pw: 1,
+    ph: 1,
+    dx0: 0,
+    dx1: -1,
+    dy0: 0,
+    dy1: -1,
+    litAngle: NaN,
     sand,
     sandCtx,
     back: document.createElement('canvas'),
@@ -257,24 +313,22 @@ export default defineToy({
     let startY = 0;
     let tick = 1 / 60;
     let flipSide = false;
-    // Grain colours: 8 tints, then the same 8 lifted, for grains on a surface.
-    const lut = new Uint32Array(17);
+    // Grain colours: 8 tints of the sand, each a slightly different tone with a
+    // touch of warm or cool, so the mass is not one flat colour. Index 0 is the
+    // tint for the soft edge, where no one grain is nearest.
+    const tintR = new Float32Array(9);
+    const tintG = new Float32Array(9);
+    const tintB = new Float32Array(9);
 
     const buildLut = (): void => {
       sandKey = params.str('sand');
       const base = SANDS[sandKey] ?? SANDS.golden;
-      for (let k = 0; k < 8; k++) {
-        const tone = 0.8 + 0.06 * k;
-        // A touch of warm and cool as well, so the tints are not just brightness.
-        const warm = (k % 3) - 1;
-        for (let lift = 0; lift < 2; lift++) {
-          const f = tone * (lift ? 1.16 : 1);
-          const r = clamp(base[0] * f + warm * 4, 0, 255);
-          const g = clamp(base[1] * f, 0, 255);
-          const b = clamp(base[2] * f - warm * 4, 0, 255);
-          lut[1 + k + lift * 8] =
-            (0xff000000 | (Math.round(b) << 16) | (Math.round(g) << 8) | Math.round(r)) >>> 0;
-        }
+      for (let k = 0; k <= 8; k++) {
+        const tone = k === 0 ? 1 : 0.955 + 0.013 * (k - 1);
+        const warm = k === 0 ? 0 : ((k % 3) - 1) * 3;
+        tintR[k] = base[0] * tone + warm;
+        tintG[k] = base[1] * tone;
+        tintB[k] = base[2] * tone - warm;
       }
       for (const g of glasses) g.dirty = true;
     };
@@ -330,6 +384,14 @@ export default defineToy({
             lock[i] = stamp;
             rows[y]--;
             rows[ty]++;
+            if (x < g.dx0) g.dx0 = x;
+            if (x > g.dx1) g.dx1 = x;
+            if (y < g.dy0) g.dy0 = y;
+            if (y > g.dy1) g.dy1 = y;
+            if (tx < g.dx0) g.dx0 = tx;
+            if (tx > g.dx1) g.dx1 = tx;
+            if (ty < g.dy0) g.dy0 = ty;
+            if (ty > g.dy1) g.dy1 = ty;
             continue;
           }
           const first = rnd() < 0.5 ? alt1 : alt2;
@@ -346,6 +408,14 @@ export default defineToy({
             lock[i] = stamp;
             rows[y]--;
             rows[ty]++;
+            if (x < g.dx0) g.dx0 = x;
+            if (x > g.dx1) g.dx1 = x;
+            if (y < g.dy0) g.dy0 = y;
+            if (y > g.dy1) g.dy1 = y;
+            if (tx < g.dx0) g.dx0 = tx;
+            if (tx > g.dx1) g.dx1 = tx;
+            if (ty < g.dy0) g.dy0 = ty;
+            if (ty > g.dy1) g.dy1 = ty;
             break;
           }
         }
@@ -387,18 +457,25 @@ export default defineToy({
 
     /* ---- painting the sprites ---- */
 
+    /** Turned brass across a round part: a dark limb, a narrow hot highlight left of centre. */
     const brass = (c: CanvasRenderingContext2D, x0: number, x1: number): CanvasGradient => {
       const grad = c.createLinearGradient(x0, 0, x1, 0);
-      grad.addColorStop(0, '#6b4a18');
-      grad.addColorStop(0.1, '#c79c4b');
-      grad.addColorStop(0.28, '#f3d995');
-      grad.addColorStop(0.5, '#d8ae5f');
-      grad.addColorStop(0.78, '#9a7229');
-      grad.addColorStop(1, '#5a3d12');
+      grad.addColorStop(0, '#2e1f07');
+      grad.addColorStop(0.08, '#7a5520');
+      grad.addColorStop(0.22, '#d2a85a');
+      grad.addColorStop(0.3, '#fbe9b4');
+      grad.addColorStop(0.38, '#d9b063');
+      grad.addColorStop(0.62, '#a77b30');
+      grad.addColorStop(0.86, '#5e4013');
+      grad.addColorStop(1, '#24170a');
       return grad;
     };
 
-    /** A cap seen from just above: a band with a curved lower edge, and a lit face. */
+    /**
+     * A cap seen from just above: a turned band with a curved lower edge, fine
+     * lathe marks and an incised ring round it, and a top face with a lit rim
+     * and concentric tool marks.
+     */
     const paintCap = (
       c: CanvasRenderingContext2D,
       r: number,
@@ -408,6 +485,7 @@ export default defineToy({
     ): void => {
       const t = CAP_THICK * r;
       const ry = CAP_RY * r;
+      const line = Math.max(1, ctx.dpr);
       c.beginPath();
       c.moveTo(-r, yEdge);
       c.lineTo(-r, yEdge + t);
@@ -418,40 +496,104 @@ export default defineToy({
       c.fill();
       c.save();
       c.clip();
+      // Lit from above: the upper edge catches the lamp, the lower one turns away.
       const shade = c.createLinearGradient(0, yEdge, 0, yEdge + t + ry);
-      shade.addColorStop(0, 'rgba(255, 240, 200, 0.28)');
-      shade.addColorStop(0.35, 'rgba(255, 240, 200, 0)');
-      shade.addColorStop(1, 'rgba(30, 18, 4, 0.5)');
+      shade.addColorStop(0, 'rgba(255, 238, 196, 0.32)');
+      shade.addColorStop(0.3, 'rgba(255, 238, 196, 0)');
+      shade.addColorStop(0.7, 'rgba(20, 12, 2, 0.15)');
+      shade.addColorStop(1, 'rgba(20, 12, 2, 0.6)');
       c.fillStyle = shade;
       c.fillRect(-r, yEdge, 2 * r, t + ry);
+      // Lathe marks, curving round the band as the band curves round.
+      c.lineWidth = Math.max(0.6, 0.5 * line);
+      const marks = Math.max(4, Math.round(t / (1.6 * line)));
+      for (let k = 0; k < marks; k++) {
+        const y = yEdge + (t * (k + 0.5)) / marks;
+        c.strokeStyle = k % 2 ? 'rgba(255, 236, 190, 0.1)' : 'rgba(30, 18, 4, 0.14)';
+        c.beginPath();
+        c.ellipse(0, y, r, ry, 0, 0.05, Math.PI - 0.05);
+        c.stroke();
+      }
+      // An incised ring a third of the way down: a dark cut with a lit lip below.
+      const cut = yEdge + t * 0.36;
+      c.lineWidth = line;
+      c.strokeStyle = 'rgba(24, 14, 3, 0.7)';
+      c.beginPath();
+      c.ellipse(0, cut, r, ry, 0, 0.02, Math.PI - 0.02);
+      c.stroke();
+      c.strokeStyle = 'rgba(255, 234, 186, 0.45)';
+      c.beginPath();
+      c.ellipse(0, cut + line, r, ry, 0, 0.02, Math.PI - 0.02);
+      c.stroke();
+      // The lamp's reflection: a soft hot spot on the left of the band.
+      c.save();
+      c.translate(-0.42 * r, yEdge + t * 0.55);
+      c.scale(0.2 * r, t * 0.75);
+      const spot = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+      spot.addColorStop(0, 'rgba(255, 248, 220, 0.6)');
+      spot.addColorStop(1, 'rgba(255, 248, 220, 0)');
+      c.fillStyle = spot;
+      c.beginPath();
+      c.arc(0, 0, 1, 0, TAU);
+      c.fill();
       c.restore();
-      c.strokeStyle = 'rgba(40, 24, 6, 0.65)';
-      c.lineWidth = Math.max(1, ctx.dpr);
+      c.restore();
+      c.strokeStyle = 'rgba(30, 18, 4, 0.75)';
+      c.lineWidth = line;
       c.beginPath();
       c.ellipse(0, yEdge + t, r - 0.5, ry, 0, 0, Math.PI);
       c.stroke();
       if (!hasFace) return;
-      // The top face: a lit rim and a darker plate set into it.
+      // The top face: a bright bevelled rim round a plate turned with fine rings.
       const f = c.createLinearGradient(-r, face - ry, r, face + ry);
-      f.addColorStop(0, '#fbe8b0');
-      f.addColorStop(0.45, '#d8ae5f');
-      f.addColorStop(1, '#7a561f');
+      f.addColorStop(0, '#fff0c4');
+      f.addColorStop(0.35, '#d9b063');
+      f.addColorStop(0.75, '#8a6224');
+      f.addColorStop(1, '#4a3210');
       c.fillStyle = f;
       c.beginPath();
       c.ellipse(0, face, r, ry, 0, 0, TAU);
       c.fill();
-      c.fillStyle = 'rgba(48, 30, 8, 0.4)';
+      const plate = c.createLinearGradient(-r, face - ry, r, face + ry);
+      plate.addColorStop(0, '#b88a3e');
+      plate.addColorStop(0.5, '#9a7130');
+      plate.addColorStop(1, '#6e4e1c');
+      c.fillStyle = plate;
       c.beginPath();
-      c.ellipse(0, face + ry * 0.04, r * 0.84, ry * 0.76, 0, 0, TAU);
+      c.ellipse(0, face + ry * 0.05, r * 0.86, ry * 0.78, 0, 0, TAU);
       c.fill();
-      c.strokeStyle = 'rgba(255, 238, 190, 0.5)';
-      c.lineWidth = Math.max(1, ctx.dpr * 0.8);
+      c.lineWidth = Math.max(0.6, 0.5 * line);
+      let n = 0;
+      for (let k = 0.82; k > 0.1; k -= 0.06) {
+        c.strokeStyle = n++ % 2 ? 'rgba(255, 236, 190, 0.06)' : 'rgba(40, 24, 6, 0.08)';
+        c.beginPath();
+        c.ellipse(0, face + ry * 0.05, r * k, ry * 0.78 * (k / 0.86), 0, 0, TAU);
+        c.stroke();
+      }
+      // The plate sits a step below the rim: dark on the far side, lit on the near.
+      c.lineWidth = line;
+      c.strokeStyle = 'rgba(30, 18, 4, 0.6)';
       c.beginPath();
-      c.ellipse(0, face + ry * 0.04, r * 0.84, ry * 0.76, 0, Math.PI * 0.05, Math.PI * 0.95);
+      c.ellipse(0, face + ry * 0.05, r * 0.86, ry * 0.78, 0, Math.PI, TAU);
+      c.stroke();
+      c.strokeStyle = 'rgba(255, 238, 190, 0.55)';
+      c.beginPath();
+      c.ellipse(0, face + ry * 0.05, r * 0.86, ry * 0.78, 0, 0.1, Math.PI - 0.1);
       c.stroke();
     };
 
-    /** A turned pillar: a rod with three beads, lit from the upper left. */
+    /** How wide a turned pillar is at t (0 top, 1 bottom), as a share of its widest bead. */
+    const pillarWidth = (t: number): number => {
+      let wv = 0.5;
+      // A flared foot at each end, a pair of beads near each, and a fat knop in the middle.
+      wv += 0.55 * Math.exp(-(((t - 0) / 0.025) ** 2)) + 0.55 * Math.exp(-(((t - 1) / 0.025) ** 2));
+      for (const at of [0.075, 0.925]) wv += 0.4 * Math.exp(-(((t - at) / 0.014) ** 2));
+      for (const at of [0.42, 0.58]) wv += 0.25 * Math.exp(-(((t - at) / 0.012) ** 2));
+      wv += 0.58 * Math.exp(-(((t - 0.5) / 0.045) ** 2));
+      return Math.min(1, wv);
+    };
+
+    /** A turned brass pillar: a lathe profile with beads and a knop, lit from the left. */
     const paintPillar = (
       c: CanvasRenderingContext2D,
       x: number,
@@ -459,20 +601,39 @@ export default defineToy({
       bottom: number,
       r: number,
     ): void => {
-      const pw = PILLAR_W * r;
-      const rod = pw * 0.62;
-      c.fillStyle = brass(c, x - rod / 2, x + rod / 2);
-      c.fillRect(x - rod / 2, top, rod, bottom - top);
-      for (const at of [0.08, 0.3, 0.5, 0.7, 0.92]) {
-        const y = lerp(top, bottom, at);
-        const big = at === 0.5;
-        const bw = pw * (big ? 1.5 : 1.15);
-        const bh = pw * (big ? 1.7 : 0.8);
-        c.fillStyle = brass(c, x - bw / 2, x + bw / 2);
-        c.beginPath();
-        c.roundRect(x - bw / 2, y - bh / 2, bw, bh, bh * 0.4);
-        c.fill();
+      const pw = PILLAR_W * r * 2.1;
+      const steps = Math.max(40, Math.ceil(bottom - top));
+      c.beginPath();
+      for (let k = 0; k <= steps; k++) {
+        const tt = k / steps;
+        const y = lerp(top, bottom, tt);
+        const hw = (pw * pillarWidth(tt)) / 2;
+        if (k === 0) c.moveTo(x + hw, y);
+        else c.lineTo(x + hw, y);
       }
+      for (let k = steps; k >= 0; k--) {
+        const tt = k / steps;
+        c.lineTo(x - (pw * pillarWidth(tt)) / 2, lerp(top, bottom, tt));
+      }
+      c.closePath();
+      c.fillStyle = brass(c, x - pw / 2, x + pw / 2);
+      c.fill();
+      // The highlight sits at the same share of the width wherever the
+      // pillar swells or narrows, as it would on a turned part.
+      c.save();
+      c.clip();
+      c.lineWidth = Math.max(1, pw * 0.12);
+      c.strokeStyle = 'rgba(255, 246, 214, 0.75)';
+      c.beginPath();
+      for (let k = 0; k <= steps; k++) {
+        const tt = k / steps;
+        const y = lerp(top, bottom, tt);
+        const hx = x - pw * pillarWidth(tt) * 0.2;
+        if (k === 0) c.moveTo(hx, y);
+        else c.lineTo(hx, y);
+      }
+      c.stroke();
+      c.restore();
     };
 
     const tracePath = (c: CanvasRenderingContext2D, g: Glass, half: number, neck: number): void => {
@@ -516,9 +677,13 @@ export default defineToy({
       b.globalAlpha = 1;
       tracePath(b, g, half, neck);
       const tint = b.createLinearGradient(-half, 0, half, 0);
-      tint.addColorStop(0, 'rgba(170, 215, 235, 0.13)');
-      tint.addColorStop(0.5, 'rgba(150, 200, 225, 0.05)');
-      tint.addColorStop(1, 'rgba(120, 170, 200, 0.1)');
+      // Thick glass darkens and cools what is seen through it, most where the
+      // light crosses the most glass: at the walls.
+      tint.addColorStop(0, 'rgba(150, 200, 225, 0.2)');
+      tint.addColorStop(0.18, 'rgba(20, 34, 44, 0.16)');
+      tint.addColorStop(0.5, 'rgba(20, 34, 44, 0.1)');
+      tint.addColorStop(0.82, 'rgba(20, 34, 44, 0.18)');
+      tint.addColorStop(1, 'rgba(120, 170, 200, 0.16)');
       b.fillStyle = tint;
       b.fill();
 
@@ -730,19 +895,52 @@ export default defineToy({
         g.w = cols;
         g.h = rows;
         g.neckRow = (rows - 1) / 2;
-        g.sand.width = cols;
-        g.sand.height = rows;
+        g.pw = cols * cell;
+        g.ph = rows * cell;
+        g.sand.width = g.pw;
+        g.sand.height = g.ph;
         if (resized) {
           g.cells = new Uint8Array(cols * rows);
           g.mask = new Uint8Array(cols * rows);
           g.rows = new Uint16Array(rows);
           g.lock = new Uint16Array(cols * rows);
-          g.image = g.sandCtx.createImageData(cols, rows);
+          g.image = g.sandCtx.createImageData(g.pw, g.ph);
           g.pixels = new Uint32Array(g.image.data.buffer);
+          g.dens = new Float32Array(cols * rows);
+          g.slopeX = new Float32Array(cols * rows);
+          g.slopeY = new Float32Array(cols * rows);
+          g.halfPx = new Float32Array(g.ph);
+          g.tex = new Uint8Array(g.pw * g.ph);
+          // The grain: fine speckle over soft blotches a few pixels across,
+          // and a few grains that catch the lamp.
+          const coarse = 5;
+          const bw = Math.ceil(g.pw / coarse) + 2;
+          const bh = Math.ceil(g.ph / coarse) + 2;
+          const blot = new Float32Array(bw * bh);
+          for (let k = 0; k < blot.length; k++) blot[k] = rnd() - 0.5;
+          for (let py = 0; py < g.ph; py++) {
+            const v = py / coarse;
+            const vi = Math.floor(v);
+            const vt = v - vi;
+            for (let px = 0; px < g.pw; px++) {
+              const u = px / coarse;
+              const ui = Math.floor(u);
+              const ut = u - ui;
+              const c = vi * bw + ui;
+              const soft = lerp(
+                lerp(blot[c], blot[c + 1], ut),
+                lerp(blot[c + bw], blot[c + bw + 1], ut),
+                vt,
+              );
+              const t = 127 + 120 * soft + 80 * (rnd() - 0.5);
+              g.tex[py * g.pw + px] = rnd() < GLINTS ? 255 : clamp(Math.round(t), 0, 254);
+            }
+          }
         }
         // The shape of the glass, as cells. The one centre row is the neck.
         const half = (cols * cell) / 2;
         const neck = (1.5 * cell) / half;
+        for (let py = 0; py < g.ph; py++) g.halfPx[py] = half * profile((py + 0.5) / g.ph, neck);
         let neckCells = 0;
         for (let y = 0; y < rows; y++) {
           const wide = half * profile((y + 0.5) / rows, neck);
@@ -960,43 +1158,203 @@ export default defineToy({
         // A little hysteresis, so a glass held at a boundary does not chatter.
         if (Math.abs(turn(ang - g.dir * EIGHTH)) > EIGHTH / 2 + 0.09) {
           g.dir = (((Math.round(ang / EIGHTH) % 8) + 8) % 8) | 0;
-          g.dirty = true;
         }
 
         g.acc += BASE_RATE * flow * dt;
         const steps = Math.min(MAX_STEPS, Math.floor(g.acc));
         g.acc = Math.min(g.acc - steps, 1);
         for (let k = 0; k < steps; k++) step(g, g.pass);
-        if (steps > 0) g.dirty = true;
       }
     };
 
-    /** Write the grains into the glass's pixel buffer, brighter where they meet the air. */
-    const paintSand = (g: Glass): void => {
-      const { w, h, cells, mask, pixels } = g;
-      const dx = DX[g.dir];
-      const dy = DY[g.dir];
-      for (let y = 0; y < h; y++) {
-        const ny = y - dy;
-        const rowOk = ny >= 0 && ny < h;
-        for (let x = 0; x < w; x++) {
-          const i = y * w + x;
-          const v = cells[i];
-          if (v === 0) {
-            pixels[i] = 0;
-            continue;
+    /**
+     * Paint the sand into the glass's buffer at full resolution. The grains
+     * are smoothed into a field, so the mass has curved edges; it is shaded as
+     * the inside of a round bulb lit from the upper left, its top edges tilt
+     * toward the light, and lone grains in the stream are drawn as round
+     * grains. Only the box of cells that moved is redone, unless the glass has
+     * turned, which relights all of it.
+     */
+    const paintSand = (g: Glass, angle: number): void => {
+      const { w, h, cells, mask, dens, slopeX, slopeY, tex, halfPx, pixels, pw } = g;
+      const full = g.dirty || !(Math.abs(angle - g.litAngle) < 0.003);
+      let x0: number;
+      let x1: number;
+      let y0: number;
+      let y1: number;
+      if (full) {
+        x0 = 0;
+        x1 = w - 1;
+        y0 = 0;
+        y1 = h - 1;
+      } else {
+        if (g.dx1 < g.dx0) return;
+        x0 = Math.max(0, g.dx0 - 4);
+        x1 = Math.min(w - 1, g.dx1 + 4);
+        y0 = Math.max(0, g.dy0 - 4);
+        y1 = Math.min(h - 1, g.dy1 + 4);
+      }
+      g.dx0 = w;
+      g.dx1 = -1;
+      g.dy0 = h;
+      g.dy1 = -1;
+      g.dirty = false;
+      g.litAngle = angle;
+
+      // The smoothed field: grains over glass cells in each 3x3, so the sand
+      // stays solid right up to the walls.
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          let n = 0;
+          let s = 0;
+          for (let j = -1; j <= 1; j++) {
+            const yy = y + j;
+            if (yy < 0 || yy >= h) continue;
+            for (let i = -1; i <= 1; i++) {
+              const xx = x + i;
+              if (xx < 0 || xx >= w) continue;
+              const c = yy * w + xx;
+              if (mask[c] === 0) continue;
+              n++;
+              if (cells[c] !== 0) s++;
+            }
           }
-          const nx = x - dx;
-          let open = false;
-          if (rowOk && nx >= 0 && nx < w) {
-            const j = ny * w + nx;
-            open = cells[j] === 0 && mask[j] !== 0;
-          }
-          pixels[i] = lut[open ? v + 8 : v];
+          dens[y * w + x] = n > 0 ? s / n : 0;
         }
       }
-      g.sandCtx.putImageData(g.image, 0, 0);
-      g.dirty = false;
+      // Its slope, across four cells, so the light falls on the whole face of
+      // a pile and not only on its last grain, and grains falling in a loose
+      // lattice do not light up in stripes.
+      for (let y = y0; y <= y1; y++) {
+        const up = Math.max(0, y - 2) * w;
+        const dn = Math.min(h - 1, y + 2) * w;
+        for (let x = x0; x <= x1; x++) {
+          const l = Math.max(0, x - 2);
+          const r = Math.min(w - 1, x + 2);
+          slopeX[y * w + x] = (dens[y * w + r] - dens[y * w + l]) * 0.25;
+          slopeY[y * w + x] = (dens[dn + x] - dens[up + x]) * 0.25;
+        }
+      }
+
+      // The lamp, turned into the glass's own frame.
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const ln = Math.hypot(LIGHT_X, LIGHT_Y, LIGHT_Z);
+      const lx = (LIGHT_X * cos + LIGHT_Y * sin) / ln;
+      const ly = (-LIGHT_X * sin + LIGHT_Y * cos) / ln;
+      const lz = LIGHT_Z / ln;
+
+      const k = cell;
+      const mid = pw / 2;
+      const px0 = x0 * k;
+      const px1 = (x1 + 1) * k;
+      for (let py = y0 * k; py < (y1 + 1) * k; py++) {
+        const half = halfPx[py];
+        const fy = (py + 0.5) / k - 0.5;
+        let cy0 = Math.floor(fy);
+        let ty = fy - cy0;
+        if (cy0 < 0) {
+          cy0 = 0;
+          ty = 0;
+        } else if (cy0 > h - 2) {
+          cy0 = h - 2;
+          ty = 1;
+        }
+        const ny = Math.min(h - 1, Math.max(0, Math.round(fy)));
+        const ry = fy - ny;
+        for (let px = px0; px < px1; px++) {
+          const p = py * pw + px;
+          const across = px + 0.5 - mid;
+          if (Math.abs(across) >= half) {
+            pixels[p] = 0;
+            continue;
+          }
+          const fx = (px + 0.5) / k - 0.5;
+          let cx0 = Math.floor(fx);
+          let tx = fx - cx0;
+          if (cx0 < 0) {
+            cx0 = 0;
+            tx = 0;
+          } else if (cx0 > w - 2) {
+            cx0 = w - 2;
+            tx = 1;
+          }
+          const a = cy0 * w + cx0;
+          const d00 = dens[a];
+          const d10 = dens[a + 1];
+          const d01 = dens[a + w];
+          const d11 = dens[a + w + 1];
+          const top = d00 + (d10 - d00) * tx;
+          const bot = d01 + (d11 - d01) * tx;
+          const d = top + (bot - top) * ty;
+          let cover = d <= EDGE_LO ? 0 : d >= EDGE_HI ? 1 : (d - EDGE_LO) / (EDGE_HI - EDGE_LO);
+          cover = cover * cover * (3 - 2 * cover);
+
+          const nx = Math.min(w - 1, Math.max(0, Math.round(fx)));
+          const near = ny * w + nx;
+          const v = cells[near];
+          if (v !== 0 && dens[near] < LONE) {
+            // A grain on its own: a round grain, its edge smoothed over a pixel.
+            const rx = fx - nx;
+            const dist = Math.sqrt(rx * rx + ry * ry);
+            const dot = (0.62 - dist) * k;
+            if (dot > cover) cover = dot > 1 ? 1 : dot;
+          }
+          if (cover <= 0.01) {
+            pixels[p] = 0;
+            continue;
+          }
+
+          // The normal: the round of the bulb, tipped toward the open air at
+          // the top of a pile.
+          const xn = across / half;
+          let nX = xn * 0.85;
+          let nZ = Math.sqrt(Math.max(0.02, 1 - nX * nX));
+          let nY = 0;
+          const sx0 = slopeX[a] + (slopeX[a + 1] - slopeX[a]) * tx;
+          const sx1 = slopeX[a + w] + (slopeX[a + w + 1] - slopeX[a + w]) * tx;
+          const sy0 = slopeY[a] + (slopeY[a + 1] - slopeY[a]) * tx;
+          const sy1 = slopeY[a + w] + (slopeY[a + w + 1] - slopeY[a + w]) * tx;
+          const gx = sx0 + (sx1 - sx0) * ty;
+          const gy = sy0 + (sy1 - sy0) * ty;
+          const gl = Math.sqrt(gx * gx + gy * gy);
+          if (gl > 0.02) {
+            const e = Math.min(1, gl * 3.2) * EDGE_TILT;
+            nX -= (gx / gl) * e;
+            nY -= (gy / gl) * e;
+            const nl = Math.sqrt(nX * nX + nY * nY + nZ * nZ);
+            nX /= nl;
+            nY /= nl;
+            nZ /= nl;
+          }
+          let lit = nX * lx + nY * ly + nZ * lz;
+          if (lit < 0) lit = 0;
+          let shade = AMBIENT + DIFFUSE * lit;
+          // Darker where it presses against the glass.
+          const gap = half - Math.abs(across);
+          if (gap < CONTACT) shade *= 0.72 + (0.28 * gap) / CONTACT;
+
+          const t = tex[p];
+          let glint = 0;
+          if (t === 255) {
+            if (lit > 0.55) glint = GLINT_GAIN * (lit - 0.55) * 255;
+          } else {
+            shade *= 0.9 + (t / 254) * 0.2;
+          }
+          const tint = v;
+          // Shadows run warm, as they do in real sand: blue falls away first.
+          const r = tintR[tint] * shade + glint;
+          const gg = tintG[tint] * shade * (0.9 + 0.1 * shade) + glint;
+          const b = tintB[tint] * shade * (0.75 + 0.25 * shade) + glint;
+          pixels[p] =
+            ((Math.round(cover * 255) << 24) |
+              ((b > 255 ? 255 : b) << 16) |
+              ((gg > 255 ? 255 : gg) << 8) |
+              (r > 255 ? 255 : r)) >>>
+            0;
+        }
+      }
+      g.sandCtx.putImageData(g.image, 0, 0, px0, y0 * k, px1 - px0, (y1 + 1 - y0) * k);
     };
 
     const drawGlass = (g: Glass, alpha: number): void => {
@@ -1028,7 +1386,7 @@ export default defineToy({
       c2d.drawImage(shadowSprite, g.x - hw * 0.62, shadowY - 0.08 * g.r, hw * 1.24, 0.18 * g.r);
       c2d.globalAlpha = 1;
 
-      if (g.dirty) paintSand(g);
+      paintSand(g, angle);
 
       c2d.save();
       c2d.translate(cx, cy);
@@ -1039,11 +1397,8 @@ export default defineToy({
       c2d.save();
       c2d.translate(cx, cy);
       c2d.rotate(angle);
-      // Crisp grains when the glass is upright, smoothed ones while it turns.
-      c2d.imageSmoothingEnabled = !(still || Math.abs(frame) > Math.PI / 2 - 0.002);
-      c2d.drawImage(g.sand, (-g.w * cell) / 2, -g.hi / 2, g.w * cell, g.hi);
+      c2d.drawImage(g.sand, -g.pw / 2, -g.ph / 2);
       c2d.restore();
-      c2d.imageSmoothingEnabled = true;
 
       c2d.save();
       c2d.translate(cx, cy);
