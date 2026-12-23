@@ -46,6 +46,8 @@ const BRUSH_GRIP = 0.4;
 const FLASH = 0.4;
 /** Seconds the "Smooth it over" front takes to cross the garden. */
 const SWEEP = 0.8;
+/** How far behind the front the sand is still softening. */
+const SWEEP_BAND = 60;
 /** A resize this soon after opening is the layout settling, not the user. */
 const OPENING = 0.5;
 
@@ -82,6 +84,9 @@ const OUTLINE = 64;
 interface Stone {
   x: number;
   y: number;
+  /** Where it was last put. A window too small for that holds it at the edge. */
+  homeX: number;
+  homeY: number;
   /** Mean and largest radius of the outline, in device pixels. */
   mean: number;
   reach: number;
@@ -146,6 +151,19 @@ export default defineToy({
     /** One CSS pixel, in cells. */
     let css = 1;
     let h = new Float32Array(0);
+    /**
+     * The whole garden, as far as the window has ever reached. Its cell size is
+     * fixed when the garden is made, whatever the window's becomes, so that no
+     * resize can wear it away. Each row is only as long as the widest view that
+     * had it, so nothing ever has to be cut off to save memory. `h` is the part
+     * in view, and `loaded` is `h` as it was taken from here: only cells that
+     * differ from it are written back.
+     */
+    let kept: Float32Array[] = [];
+    let keptCell = 1;
+    let loaded = new Float32Array(0);
+    /** The person has done something here, so no resize may start it afresh. */
+    let touched = false;
     let grain = new Float32Array(0);
     /** Each grain's own tilt, and the few that catch the light. */
     let bumpX = new Int8Array(0);
@@ -495,6 +513,7 @@ export default defineToy({
     /** The classic pattern: lines across, flattened clearings and rings round the stones. */
     const rakePattern = (): void => {
       h.fill(0);
+      forgetKept();
       const gap = SPACING * ctx.dpr;
       const lines = Math.ceil(ctx.height / gap);
       for (let k = 0; k < lines; k++) {
@@ -596,6 +615,8 @@ export default defineToy({
         stones.push({
           x,
           y,
+          homeX: x,
+          homeY: y,
           mean: base,
           reach,
           radii,
@@ -693,16 +714,82 @@ export default defineToy({
       }
     };
 
+    /* ----- the whole garden ----- */
+
+    /** Flatten the whole garden but the view, all of which is written back next time. */
+    const forgetKept = (): void => {
+      kept = [];
+      keptCell = cell;
+      loaded.fill(NaN);
+    };
+
+    /** Write what has changed in view back into the whole garden. */
+    const storeView = (): void => {
+      const ratio = keptCell / cell;
+      // Not a whole cell more for a rounding error in the product.
+      const wide = Math.ceil(gw / ratio - 1e-6);
+      const high = Math.ceil(gh / ratio - 1e-6);
+      for (let j = 0; j < high; j++) {
+        let row = kept[j] ?? new Float32Array(0);
+        if (row.length < wide) {
+          const longer = new Float32Array(wide);
+          longer.set(row);
+          row = longer;
+          kept[j] = row;
+        }
+        const at = Math.min(gh - 1, Math.floor((j + 0.5) * ratio)) * gw;
+        for (let i = 0; i < wide; i++) {
+          const k = at + Math.min(gw - 1, Math.floor((i + 0.5) * ratio));
+          if (h[k] !== loaded[k]) row[i] = h[k];
+        }
+      }
+    };
+
+    /** Bring the part of the whole garden that is in view into `h`. New sand is flat. */
+    const loadView = (): void => {
+      const ratio = cell / keptCell;
+      for (let y = 0; y < gh; y++) {
+        const v = Math.max(0, (y + 0.5) * ratio - 0.5);
+        const j = Math.floor(v);
+        if (j >= kept.length) break;
+        const row = kept[j];
+        const below = j + 1 < kept.length ? kept[j + 1] : row;
+        for (let x = 0; x < gw; x++) {
+          const u = Math.max(0, (x + 0.5) * ratio - 0.5);
+          const i = Math.floor(u);
+          if (i >= row.length) break;
+          const right = i + 1 < row.length ? i + 1 : i;
+          const top = lerp(row[i], row[right], u - i);
+          // Past the end of a shorter row there is nothing below to blend with.
+          h[y * gw + x] =
+            right < below.length ? lerp(top, lerp(below[i], below[right], u - i), v - j) : top;
+        }
+      }
+      loaded.set(h);
+    };
+
+    /** Flatten the view from a band behind this column to its right edge. */
+    const clearFrom = (column: number): void => {
+      const from = Math.max(0, Math.floor(column - SWEEP_BAND * css));
+      for (let j = 0; j < gh; j++) h.fill(0, j * gw + from, (j + 1) * gw);
+    };
+
     /* ----- allocation ----- */
 
     const allocate = (): void => {
       const key = `${ctx.width}x${ctx.height}`;
       if (key === built) return;
       // The first layout pass often measures the container before it has
-      // settled, so a resize that soon is still the opening: seed afresh.
-      // After that a resize keeps the garden the person has made.
-      const keep = built !== '' && ctx.time > OPENING;
-      const oldH = h;
+      // settled, so a resize that soon is still the opening: seed afresh. After
+      // that, or once a hand has been in it, a resize keeps the garden.
+      const keep = built !== '' && (touched || ctx.time > OPENING);
+      if (keep) {
+        // A resize finishes "Smooth it over" at once. What the front had still
+        // to reach was cleared when it set off, and must not be kept.
+        if (front >= 0) clearFrom(sweepFrom);
+        front = -1;
+        storeView();
+      }
       const oldGrain = grain;
       const oldBumpX = bumpX;
       const oldBumpY = bumpY;
@@ -720,6 +807,7 @@ export default defineToy({
       gw = Math.max(1, Math.ceil(ctx.width / cell));
       gh = Math.max(1, Math.ceil(ctx.height / cell));
       h = new Float32Array(gw * gh);
+      loaded = new Float32Array(gw * gh);
       grain = new Float32Array(gw * gh);
       bumpX = new Int8Array(gw * gh);
       bumpY = new Int8Array(gw * gh);
@@ -762,9 +850,9 @@ export default defineToy({
       pixels = new Uint32Array(image.data.buffer);
       stroking = false;
       if (keep) {
-        // Carry the sand across: each new cell takes the old cell under its
-        // centre, which is an exact copy when the cell size is unchanged, and
-        // anything the old field did not cover starts flat.
+        loadView();
+        // The grains carry over too, so the sand does not shimmer: each new cell
+        // takes those of the old cell under its centre.
         const ratio = cell / oldCell;
         for (let j = 0; j < gh; j++) {
           const oj = Math.floor((j + 0.5) * ratio);
@@ -774,21 +862,18 @@ export default defineToy({
             if (oi >= oldW) continue;
             const k = j * gw + i;
             const ok = oj * oldW + oi;
-            h[k] = oldH[ok];
             grain[k] = oldGrain[ok];
             bumpX[k] = oldBumpX[ok];
             bumpY[k] = oldBumpY[ok];
             glint[k] = oldGlint[ok];
           }
         }
-        // Stones stay where they were, pulled in if the window shrank past them.
+        // Stones stay where they were, pulled in while the window is too small for that.
         for (const stone of stones) {
-          stone.x = clamp(stone.x, 0, ctx.width);
-          stone.y = clamp(stone.y, 0, ctx.height);
+          stone.x = clamp(stone.homeX, 0, ctx.width);
+          stone.y = clamp(stone.homeY, 0, ctx.height);
         }
         held = -1;
-        front = front >= 0 ? front / ratio : -1;
-        sweepFrom /= ratio;
         markAll();
         return;
       }
@@ -804,9 +889,12 @@ export default defineToy({
     const stopSmooth = params.onAction('smooth', () => {
       front = 0;
       sweepFrom = 0;
+      touched = true;
+      forgetKept();
     });
     const stopPattern = params.onAction('pattern', () => {
       front = -1;
+      touched = true;
       rakePattern();
     });
 
@@ -821,6 +909,7 @@ export default defineToy({
 
     const update = (dt: number): void => {
       allocate();
+      if (pointer.down) touched = true;
       const wantStones = clamp(Math.round(params.num('stones')), 0, MAX_STONES);
       if (wantStones !== stoneCount) {
         stoneCount = wantStones;
@@ -838,7 +927,7 @@ export default defineToy({
       /* "Smooth it over": a front crossing the garden, softening as it goes. */
       if (front >= 0) {
         const next = front + (gw / SWEEP) * dt;
-        const band = 60 * css;
+        const band = SWEEP_BAND * css;
         const from = Math.max(0, Math.floor(sweepFrom - band));
         const to = Math.min(gw - 1, Math.ceil(next));
         for (let j = 0; j < gh; j++) {
@@ -851,9 +940,7 @@ export default defineToy({
         sweepFrom = Math.max(0, next - band);
         front = next >= gw + band ? -1 : next;
         if (front < 0) {
-          for (let j = 0; j < gh; j++) {
-            for (let i = Math.max(0, Math.floor(gw - band)); i < gw; i++) h[j * gw + i] = 0;
-          }
+          clearFrom(gw);
           markDirty(Math.max(0, Math.floor(gw - band)), 0, gw - 1, gh - 1);
         }
       }
@@ -953,6 +1040,8 @@ export default defineToy({
         const by = ny / cell;
         stone.x = nx;
         stone.y = ny;
+        stone.homeX = nx;
+        stone.homeY = ny;
         // One wide, shallow stamp walked along the path: a smooth trench.
         const r0 = (stone.mean * 0.55) / cell;
         const r1 = (stone.mean * 1.35) / cell;
