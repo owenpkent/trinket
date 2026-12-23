@@ -156,6 +156,56 @@ class Install(unittest.TestCase):
         self.assertEqual(run.lock_id(self.repo), before)
 
 
+class Settings(unittest.TestCase):
+    """What the toys remember goes from one throwaway browser profile to the next."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        patch = mock.patch.object(run, "REPO", self.root)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def profile(self, name, saved=None):
+        path = self.root / name
+        path.mkdir()
+        if saved is not None:
+            (path / "Default" / "Local Storage" / "leveldb").mkdir(parents=True)
+            (path / "Default" / "Local Storage" / "leveldb" / "1.log").write_text(saved)
+            (path / "Default" / "Cookies").write_text("private")
+        return path
+
+    def read(self, profile):
+        return (profile / "Default" / "Local Storage" / "leveldb" / "1.log").read_text()
+
+    def test_settings_and_nothing_else_reach_the_next_window(self):
+        for saved in ("one", "two"):
+            run.keep_settings(str(self.profile(f"from {saved}", saved)))
+            after = self.profile(f"after {saved}")
+            run.restore_settings(str(after))
+            self.assertEqual(self.read(after), saved)
+            self.assertFalse((after / "Default" / "Cookies").exists())
+
+    def test_a_window_that_saved_nothing_does_not_lose_what_was_kept(self):
+        run.keep_settings(str(self.profile("first", "one")))
+        run.keep_settings(str(self.profile("empty")))
+        after = self.profile("after")
+        run.restore_settings(str(after))
+        self.assertEqual(self.read(after), "one")
+
+    def test_a_copy_that_fails_leaves_the_last_settings_and_does_not_stop_anything(self):
+        run.keep_settings(str(self.profile("first", "one")))
+        with mock.patch.object(run.shutil, "copytree", side_effect=OSError("full")):
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                run.keep_settings(str(self.profile("second", "two")))
+                run.restore_settings(str(self.profile("third")))
+        self.assertIn("Could not keep your settings", out.getvalue())
+        after = self.profile("after")
+        run.restore_settings(str(after))
+        self.assertEqual(self.read(after), "one")
+
+
 class Versions(unittest.TestCase):
     def test_the_range_in_package_json(self):
         wanted = "^22.22.2 || ^24.15.0 || >=26"

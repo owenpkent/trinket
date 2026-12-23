@@ -36,6 +36,7 @@ export function runToy(
   toy: ToyDefinition,
   settings: Record<string, number | string | boolean> = {},
   size = { width: 1100, height: 720 },
+  remembered?: ReadonlyMap<string, number | string | boolean>,
 ): ToyRun {
   let box = { ...size };
   let now = 1000;
@@ -147,6 +148,8 @@ export function runToy(
       getBoundingClientRect: () => ({ left: 0, top: 0, ...box }),
     } as unknown as HTMLElement,
     toy,
+    undefined,
+    remembered,
   );
   for (const [id, value] of Object.entries(settings)) host.params.view.set(id, value);
 

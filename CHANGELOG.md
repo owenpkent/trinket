@@ -75,6 +75,13 @@ All notable changes to this project are documented here. The format follows
 - **`pointer.stroke`** in the SDK: the movement a tick made with a button held,
   for either button, from exactly where it went down to exactly where it came
   up. Every toy draws, drags and throws with it.
+- Trinket opens where you left it: the last toy, or the shelf if you closed it
+  there. Each toy's controls come back as you set them, and Reset puts them back
+  to their defaults and forgets yours. A toy that breaks is not reopened at the
+  next launch, and its settings are forgotten in case one of them did it. The
+  dials on Sand Table's and Hourglasses' own canvas are not remembered yet.
+- `run.py` still deletes its temporary browser profile, and keeps only what the
+  toys remember, in `.trinket/`.
 
 ### Changed
 
