@@ -22,8 +22,9 @@ npm run fuzz -- <target> [seconds]  # route or color; nightly in CI, see CONTRIB
 ```
 
 `npm run verify` is the gate. CI additionally runs `prettier --check`, the
-production build and a no-em-dash scan over the whole tree. Separate workflows
-run the secret, static-analysis and dependency scans, and CodeQL.
+launcher's tests (`python -m unittest discover -s tests`), the production build
+and a no-em-dash scan over the whole tree. Separate workflows run the secret,
+static-analysis and dependency scans, and CodeQL.
 
 ## Layout
 
@@ -32,7 +33,8 @@ src/sdk/      the contract toys are written against, and nothing else
 src/shell/    the shelf, the toy host, the generated control panel
 src/toys/     one directory per toy, plus index.ts which registers them
 src-tauri/    the desktop window
-tests/        pure logic only, runs under Node with no DOM
+tests/        runs under Node with no DOM: logic, and toys on a fake canvas.
+              test_run.py covers the launcher
 scripts/      icon and social preview generation (see docs/BRAND.md)
 .github/      CI, the security scans and the scripts behind them
 fuzz/         Jazzer.js targets, seeds and dictionaries (nightly, not a PR gate)

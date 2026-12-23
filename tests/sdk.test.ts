@@ -321,6 +321,71 @@ describe('pointer tracker', () => {
     expect([state.x, state.y]).toEqual([620, 384]);
   });
 
+  const stroke = (s: { fromX: number; toX: number }) => [s.fromX, s.toX];
+
+  it('leaves hover out of the stroke, before and after the button, for either button', () => {
+    for (const button of [1, 2]) {
+      const { tracker, pointer } = fakeCanvas();
+      const { state } = tracker;
+      pointer('pointermove', 100, 50, 0);
+      tracker.commit(TICK);
+      pointer('pointermove', 130, 50, 0);
+      pointer('pointerdown', 130, 50, button);
+      tracker.commit(TICK);
+      expect(stroke(state)).toEqual([130, 130]);
+      pointer('pointermove', 150, 50, button);
+      tracker.commit(TICK);
+      expect(stroke(state)).toEqual([130, 150]);
+      pointer('pointerup', 150, 50, 0);
+      pointer('pointermove', 300, 50, 0);
+      tracker.commit(TICK);
+      expect([state.down, ...stroke(state)]).toEqual([false, 300, 300]);
+
+      // A whole click inside one tick, with the hand moving on after it.
+      pointer('pointerdown', 310, 50, button);
+      pointer('pointerup', 312, 50, 0);
+      pointer('pointermove', 400, 50, 0);
+      tracker.commit(TICK);
+      expect([state.down, state.x, ...stroke(state)]).toEqual([true, 400, 310, 312]);
+    }
+  });
+
+  it('starts at the new press when a button comes up and goes down again in one tick', () => {
+    const { tracker, pointer } = fakeCanvas();
+    pointer('pointerdown', 10, 50, 1);
+    tracker.commit(TICK);
+    pointer('pointerup', 10, 50, 0);
+    pointer('pointermove', 90, 50, 0);
+    pointer('pointerdown', 90, 50, 1);
+    pointer('pointermove', 95, 50, 1);
+    tracker.commit(TICK);
+    expect(stroke(tracker.state)).toEqual([90, 95]);
+  });
+
+  it('ignores a button that went down outside the canvas', () => {
+    const { tracker, pointer } = fakeCanvas();
+    const { state } = tracker;
+    pointer('pointerdown', 10, 10, 1);
+    pointer('pointerup', 10, 10, 0);
+    tracker.commit(TICK);
+    tracker.commit(TICK);
+    // Pressed on the panel, then dragged in: no press, least of all at 10, 10.
+    pointer('pointerenter', 200, 200, 1);
+    pointer('pointermove', 210, 200, 1);
+    tracker.commit(TICK);
+    expect([state.pressed, state.down]).toEqual([false, false]);
+  });
+
+  it('places a left press that joins a right-drag, which arrives as a move', () => {
+    const { tracker, pointer } = fakeCanvas();
+    const { state } = tracker;
+    pointer('pointerdown', 10, 10, 2);
+    tracker.commit(TICK);
+    pointer('pointermove', 60, 10, 3);
+    tracker.commit(TICK);
+    expect([state.pressed, state.secondary, state.pressX]).toEqual([true, true, 60]);
+  });
+
   it('leaves the edges alone for the secondary button', () => {
     const { tracker, pointer } = fakeCanvas();
     pointer('pointerdown', 10, 10, 2);

@@ -1857,10 +1857,9 @@ export default defineToy({
         dial.norm = timeIndex() / (TIMES.length - 1);
       }
       if (dial.held) {
-        // Drag up to turn it up and down to turn it down. Only motion after
-        // the press counts: on the press tick, dy still holds the hover that
-        // brought the hand to the dial.
-        const dy = grabbed ? pointer.y - pointer.pressY : pointer.dy;
+        // Drag up to turn it up and down to turn it down. Only motion with the
+        // button held counts, not the hover that brought the hand to the dial.
+        const dy = pointer.toY - pointer.fromY;
         dial.norm = clamp(dial.norm - dy / (DIAL_DRAG * ctx.dpr), 0, 1);
       }
       if (pointer.notches !== 0 && over) {
@@ -1920,7 +1919,10 @@ export default defineToy({
           g.dragging = false;
           held = -1;
         } else {
-          if (!g.dragging && Math.hypot(pointer.x - startX, pointer.y - startY) > DRAG_PX * dpr) {
+          if (
+            !g.dragging &&
+            Math.hypot(pointer.toX - startX, pointer.toY - startY) > DRAG_PX * dpr
+          ) {
             g.dragging = true;
             g.tweenOn = false;
             g.refSet = false;
@@ -1940,8 +1942,8 @@ export default defineToy({
             }
           }
           if (g.dragging) {
-            const dx = pointer.x - g.x;
-            const dy = pointer.y - g.cy;
+            const dx = pointer.toX - g.x;
+            const dy = pointer.toY - g.cy;
             // Close to the centre the angle is noise, so it is left alone.
             if (Math.hypot(dx, dy) > 0.2 * g.hs) {
               const ang = Math.atan2(dy, dx);

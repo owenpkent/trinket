@@ -15,6 +15,8 @@ const SANDS: Record<string, readonly [number, number, number]> = {
 /** Aim for cells this big, and never more than MAX_CELLS of them. */
 const CELL_CSS = 1;
 const MAX_CELLS = 800_000;
+/** The most cells kept for a garden larger than the window. */
+const MAX_KEPT_CELLS = 2_400_000;
 /** Distance between rake tines. */
 const SPACING = 14;
 /** A tine's groove is this wide (radius), and its piled ridge ends here. */
@@ -82,6 +84,9 @@ const OUTLINE = 64;
 interface Stone {
   x: number;
   y: number;
+  /** Where it was last put. A window too small for that holds it at the edge. */
+  homeX: number;
+  homeY: number;
   /** Mean and largest radius of the outline, in device pixels. */
   mean: number;
   reach: number;
@@ -146,6 +151,13 @@ export default defineToy({
     /** One CSS pixel, in cells. */
     let css = 1;
     let h = new Float32Array(0);
+    /**
+     * The sand as far as the window has ever reached, in cells of the current
+     * size. What a smaller window cuts off waits here and comes back with it.
+     */
+    let kept = new Float32Array(0);
+    let keptW = 0;
+    let keptH = 0;
     let grain = new Float32Array(0);
     /** Each grain's own tilt, and the few that catch the light. */
     let bumpX = new Int8Array(0);
@@ -188,7 +200,6 @@ export default defineToy({
     /** The next cut is the first of a stroke, and starts with a round end. */
     let cap = false;
     let strokeTines = 0;
-    let smoothing = false;
     let held = -1;
     let heldDx = 0;
     let heldDy = 0;
@@ -496,6 +507,7 @@ export default defineToy({
     /** The classic pattern: lines across, flattened clearings and rings round the stones. */
     const rakePattern = (): void => {
       h.fill(0);
+      kept.fill(0);
       const gap = SPACING * ctx.dpr;
       const lines = Math.ceil(ctx.height / gap);
       for (let k = 0; k < lines; k++) {
@@ -597,6 +609,8 @@ export default defineToy({
         stones.push({
           x,
           y,
+          homeX: x,
+          homeY: y,
           mean: base,
           reach,
           radii,
@@ -762,12 +776,37 @@ export default defineToy({
       image = sandCtx.createImageData(gw, gh);
       pixels = new Uint32Array(image.data.buffer);
       stroking = false;
-      smoothing = false;
       if (keep) {
         // Carry the sand across: each new cell takes the old cell under its
         // centre, which is an exact copy when the cell size is unchanged, and
         // anything the old field did not cover starts flat.
         const ratio = cell / oldCell;
+        for (let j = 0; j < oldRows; j++) {
+          kept.set(oldH.subarray(j * oldW, (j + 1) * oldW), j * keptW);
+        }
+        let nextW = Math.max(gw, Math.ceil(keptW / ratio));
+        let nextH = Math.max(gh, Math.ceil(keptH / ratio));
+        if (nextW * nextH > MAX_KEPT_CELLS) {
+          nextW = gw;
+          nextH = gh;
+        }
+        const next = new Float32Array(nextW * nextH);
+        for (let j = 0; j < nextH; j++) {
+          const oj = Math.floor((j + 0.5) * ratio);
+          if (oj >= keptH) break;
+          for (let i = 0; i < nextW; i++) {
+            const oi = Math.floor((i + 0.5) * ratio);
+            if (oi >= keptW) break;
+            next[j * nextW + i] = kept[oj * keptW + oi];
+          }
+        }
+        kept = next;
+        keptW = nextW;
+        keptH = nextH;
+        for (let j = 0; j < gh; j++) {
+          h.set(kept.subarray(j * keptW, j * keptW + gw), j * gw);
+        }
+        // The grains themselves carry over too, so the sand does not shimmer.
         for (let j = 0; j < gh; j++) {
           const oj = Math.floor((j + 0.5) * ratio);
           if (oj >= oldRows) continue;
@@ -776,17 +815,16 @@ export default defineToy({
             if (oi >= oldW) continue;
             const k = j * gw + i;
             const ok = oj * oldW + oi;
-            h[k] = oldH[ok];
             grain[k] = oldGrain[ok];
             bumpX[k] = oldBumpX[ok];
             bumpY[k] = oldBumpY[ok];
             glint[k] = oldGlint[ok];
           }
         }
-        // Stones stay where they were, pulled in if the window shrank past them.
+        // Stones stay where they were, pulled in while the window is too small for that.
         for (const stone of stones) {
-          stone.x = clamp(stone.x, 0, ctx.width);
-          stone.y = clamp(stone.y, 0, ctx.height);
+          stone.x = clamp(stone.homeX, 0, ctx.width);
+          stone.y = clamp(stone.homeY, 0, ctx.height);
         }
         held = -1;
         front = front >= 0 ? front / ratio : -1;
@@ -794,6 +832,9 @@ export default defineToy({
         markAll();
         return;
       }
+      kept = new Float32Array(gw * gh);
+      keptW = gw;
+      keptH = gh;
       stoneCount = clamp(Math.round(params.num('stones')), 0, MAX_STONES);
       placeStones(stoneCount);
       rakePattern();
@@ -806,6 +847,8 @@ export default defineToy({
     const stopSmooth = params.onAction('smooth', () => {
       front = 0;
       sweepFrom = 0;
+      // All of the garden, not only the part this window shows.
+      kept.fill(0);
     });
     const stopPattern = params.onAction('pattern', () => {
       front = -1;
@@ -860,8 +903,10 @@ export default defineToy({
         }
       }
 
-      const px = pointer.x;
-      const py = pointer.y;
+      // With a button held, only the held part of the way counts: a hand that
+      // has let go and moved on by this tick must not drag the rake after it.
+      const px = pointer.down ? pointer.toX : pointer.x;
+      const py = pointer.down ? pointer.toY : pointer.y;
       let moved = Math.hypot(px - lastX, py - lastY);
 
       /* The wheel adds and removes tines. Rolled away from you widens it. */
@@ -956,6 +1001,8 @@ export default defineToy({
         const by = ny / cell;
         stone.x = nx;
         stone.y = ny;
+        stone.homeX = nx;
+        stone.homeY = ny;
         // One wide, shallow stamp walked along the path: a smooth trench.
         const r0 = (stone.mean * 0.55) / cell;
         const r1 = (stone.mean * 1.35) / cell;
@@ -993,8 +1040,8 @@ export default defineToy({
 
       /* Right-drag: the back of the rake. */
       if (pointer.secondary) {
-        const ax = (smoothing ? lastX : px) / cell;
-        const ay = (smoothing ? lastY : py) / cell;
+        const ax = pointer.fromX / cell;
+        const ay = pointer.fromY / cell;
         const bx = px / cell;
         const by = py / cell;
         const radius = BRUSH * css;
@@ -1003,9 +1050,6 @@ export default defineToy({
           const t = s / steps;
           flatten(lerp(ax, bx, t), lerp(ay, by, t), radius);
         }
-        smoothing = true;
-      } else {
-        smoothing = false;
       }
 
       lastX = px;

@@ -72,8 +72,16 @@ All notable changes to this project are documented here. The format follows
   `pointer.notches` counts whole wheel clicks. See the pointer section of
   `docs/TOY_API.md`.
 
+- **`pointer.fromX, fromY` to `pointer.toX, toY`** in the SDK: the part of a tick's
+  movement made with a button held, for either button. Toys draw and drag along
+  it.
+
 ### Changed
 
+- A press counts only if it began on the canvas. A button that went down on the
+  panel and was dragged in used to repeat the last click.
+- `python run.py doctor` returns a failing exit code when Node.js or npm is
+  missing or Node.js is too old, and says which.
 - A click shorter than one simulation tick is no longer dropped. The press is
   held until the next tick, so `pointer.down` and `pointer.primary` are true
   for at least one tick per click.
@@ -94,6 +102,20 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Moving the mouse just before or after a click no longer counts as part of it.
+  A right-click in Falling Sand could erase along the hover that led to it, a
+  quick click could paint a line, and Hourglasses could miss a flip.
+- Falling Sand and Zen Garden keep the part of a drawing that a smaller window
+  cuts off, and show it again when there is room. Changing Falling Sand's grain
+  and back no longer crops the picture either, and Zen Garden's stones return to
+  where they were put.
+- A toy that throws while running, resizing or resetting is stopped and cleaned
+  up, and the shell shows what went wrong. It used to throw again every frame
+  behind a frozen picture.
+- An interrupted `npm install` is noticed and repeated at the next launch, where
+  `run.py` used to take the half-filled `node_modules` as installed.
+- One slow frame never runs more than 50 ticks. A toy at the highest tick rate
+  could run 250.
 - `python run.py desktop` no longer logs "file watcher error" lines while Cargo
   builds: Vite now ignores `src-tauri/`.
 - Browser zoom no longer pushes controls out of view: the canvas follows the

@@ -79,6 +79,18 @@ export interface Pointer {
    */
   pressX: number;
   pressY: number;
+  /**
+   * The part of this tick's movement made with a button held, in device
+   * pixels. Draw, drag and measure strokes along this, not `px, py` to `x, y`:
+   * on the tick a button goes down it starts at the press, and when a quick
+   * click is over before the tick runs it ends where the button came up, so
+   * hover motion either side of a stroke is never part of it. It works for
+   * every button. With no button held both ends are at `x, y`.
+   */
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
   /** Position at the previous tick. */
   px: number;
   py: number;

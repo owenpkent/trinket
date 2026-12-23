@@ -10,6 +10,12 @@ const WOOD = 5;
 const FIRE = 6;
 const SMOKE = 7;
 
+/**
+ * The most cells kept for a picture larger than the window. A window as large
+ * as the host allows, at the finest grain, is 650,000.
+ */
+const MAX_KEPT_CELLS = 2_000_000;
+
 const MATERIAL_BY_NAME: Record<string, number> = {
   sand: SAND,
   water: WATER,
@@ -101,6 +107,43 @@ export default defineToy({
     let tint = new Uint8Array(0);
     let flow = new Int8Array(0);
 
+    // What the window does not currently show. Cells that fall outside it when
+    // it shrinks, or when the grain grows, wait here unchanged and come back
+    // with the space. They are not simulated, so the edge of the window stays a
+    // wall and the cost stays that of what is on screen. Rows count from the
+    // bottom, as the picture is anchored there: that is where material settles.
+    let keptW = 0;
+    let keptH = 0;
+    let keptCells = new Uint8Array(0);
+    let keptLife = new Uint8Array(0);
+
+    /** Put the visible cells back in the kept picture, and make it at least w by h. */
+    const keep = (w: number, h: number): void => {
+      let nextW = Math.max(keptW, w);
+      let nextH = Math.max(keptH, h);
+      if (nextW * nextH > MAX_KEPT_CELLS) {
+        nextW = w;
+        nextH = h;
+      }
+      const nextCells = new Uint8Array(nextW * nextH);
+      const nextLife = new Uint8Array(nextW * nextH);
+      const lay = (from: Uint8Array, to: Uint8Array, fromW: number, fromH: number): void => {
+        const across = Math.min(fromW, nextW);
+        for (let up = 1; up <= Math.min(fromH, nextH); up++) {
+          const at = (fromH - up) * fromW;
+          to.set(from.subarray(at, at + across), (nextH - up) * nextW);
+        }
+      };
+      lay(keptCells, nextCells, keptW, keptH);
+      lay(keptLife, nextLife, keptW, keptH);
+      lay(cells, nextCells, gridW, gridH);
+      lay(life, nextLife, gridW, gridH);
+      keptW = nextW;
+      keptH = nextH;
+      keptCells = nextCells;
+      keptLife = nextLife;
+    };
+
     const buffer = document.createElement('canvas');
     const bufferCtx = buffer.getContext('2d', { alpha: false });
     if (!bufferCtx) throw new Error('Trinket: could not create the sand back buffer.');
@@ -115,7 +158,9 @@ export default defineToy({
       const height = Math.max(8, Math.floor(ctx.height / size));
       if (size === cellSize && width === gridW && height === gridH) return;
 
-      const previous = { cells, life, tint, flow, w: gridW, h: gridH };
+      // Resizing the window must not wipe a picture someone has been building
+      // for ten minutes, not even the part it no longer has room to show.
+      keep(width, height);
       cellSize = size;
       gridW = width;
       gridH = height;
@@ -126,20 +171,10 @@ export default defineToy({
       flow = new Int8Array(count);
       for (let i = 0; i < count; i++) tint[i] = rng.int(0, 256);
 
-      // Carry the old contents over so resizing the window does not wipe a
-      // picture someone has been building for ten minutes.
-      if (previous.w > 0 && previous.h > 0) {
-        const copyW = Math.min(previous.w, width);
-        const copyH = Math.min(previous.h, height);
-        for (let y = 0; y < copyH; y++) {
-          // Anchor to the bottom edge: that is where the material has settled.
-          const fromRow = (previous.h - copyH + y) * previous.w;
-          const toRow = (height - copyH + y) * width;
-          for (let x = 0; x < copyW; x++) {
-            cells[toRow + x] = previous.cells[fromRow + x];
-            life[toRow + x] = previous.life[fromRow + x];
-          }
-        }
+      for (let y = 0; y < height; y++) {
+        const at = (keptH - height + y) * keptW;
+        cells.set(keptCells.subarray(at, at + width), y * width);
+        life.set(keptLife.subarray(at, at + width), y * width);
       }
 
       buffer.width = width;
@@ -153,6 +188,8 @@ export default defineToy({
     params.onAction('clear', () => {
       cells.fill(EMPTY);
       life.fill(0);
+      keptCells.fill(EMPTY);
+      keptLife.fill(0);
     });
 
     const put = (index: number, material: number): void => {
@@ -227,14 +264,12 @@ export default defineToy({
 
     /** Bresenham-free interpolation so a fast drag paints a line, not dots. */
     const paintStroke = (material: number, radius: number): void => {
-      // On the press tick, start where the click landed. px, py would drag the
-      // stroke back along any hover motion that came before the button went down.
-      const fromX = pointer.pressed ? pointer.pressX : pointer.px;
-      const fromY = pointer.pressed ? pointer.pressY : pointer.py;
-      const x0 = fromX / cellSize;
-      const y0 = fromY / cellSize;
-      const x1 = pointer.x / cellSize;
-      const y1 = pointer.y / cellSize;
+      // Only the way travelled with a button held: hover motion before or after
+      // a click in the same tick must not paint or erase.
+      const x0 = pointer.fromX / cellSize;
+      const y0 = pointer.fromY / cellSize;
+      const x1 = pointer.toX / cellSize;
+      const y1 = pointer.toY / cellSize;
       const steps = Math.max(
         1,
         Math.ceil(Math.hypot(x1 - x0, y1 - y0) / Math.max(1, radius * 0.5)),

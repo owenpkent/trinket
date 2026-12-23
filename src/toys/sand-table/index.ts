@@ -406,9 +406,6 @@ export default defineToy({
     let pressX = 0;
     let pressY = 0;
     /** The brush's cell position last tick, while the right button has stayed down. */
-    let smoothing = false;
-    let lastBx = 0;
-    let lastBy = 0;
     /** How far the ball went last tick, to decide how finely to split this one. */
     let lastStep = 0;
     let prevQx = 0;
@@ -1365,9 +1362,9 @@ export default defineToy({
           // screen usually do. Sideways does nothing, so the hand can wander.
           // The whole scale is DIAL_DRAG pixels of travel, fine enough to set
           // carefully.
-          // Only motion after the press counts: on the press tick, dy still
-          // holds the hover that brought the hand to the dial.
-          const dy = dial === grabbed ? pointer.y - pointer.pressY : pointer.dy;
+          // Only motion with the button held counts, not the hover that brought
+          // the hand to the dial or took it away.
+          const dy = pointer.toY - pointer.fromY;
           const travel = -dy / (DIAL_DRAG * ctx.dpr);
           dial.norm = clamp(dial.norm + travel, 0, 1);
           dialMoved(dial);
@@ -1976,7 +1973,7 @@ export default defineToy({
         pressY = pointer.pressY;
       }
       if (pending && pointer.primary) {
-        const moved = Math.hypot(pointer.x - pressX, pointer.y - pressY);
+        const moved = Math.hypot(pointer.toX - pressX, pointer.toY - pressY);
         if (moved > CLICK_MOVE * ctx.dpr || clock - pressAt > CLICK_TIME) {
           pending = false;
           dragging = true;
@@ -2001,21 +1998,17 @@ export default defineToy({
 
       /* Right-drag smooths the sand under a broad brush. */
       if (pointer.secondary) {
-        const bx = (pointer.x - cx + gridHalf) / cell;
-        const by = (pointer.y - cy + gridHalf) / cell;
-        // Walk from the last tick's point only while the button stays down;
-        // on first contact, start here, not along the hover that led to it.
-        const ax = smoothing ? lastBx : bx;
-        const ay = smoothing ? lastBy : by;
+        // Along the way travelled with the button down, not the hover around it.
+        const ax = (pointer.fromX - cx + gridHalf) / cell;
+        const ay = (pointer.fromY - cy + gridHalf) / cell;
+        const bx = (pointer.toX - cx + gridHalf) / cell;
+        const by = (pointer.toY - cy + gridHalf) / cell;
         const radius = BRUSH * css;
         const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / (radius * 0.35)));
         for (let s = 1; s <= steps; s++) {
           flatten(lerp(ax, bx, s / steps), lerp(ay, by, s / steps), radius);
         }
-        lastBx = bx;
-        lastBy = by;
       }
-      smoothing = pointer.secondary;
 
       /*
        * The wiper: an arm that lowers, sweeps once round and lifts away. Its

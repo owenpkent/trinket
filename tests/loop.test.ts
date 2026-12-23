@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createLoop } from '../src/sdk/loop';
+import { createLoop, MAX_CATCH_UP_TICKS, MAX_TICK_RATE } from '../src/sdk/loop';
 import { registerToy, clearToys } from '../src/sdk/registry';
 import { defineToy } from '../src/sdk/types';
 
@@ -32,6 +32,54 @@ describe('loop', () => {
     frame!(600_000);
     expect(updates).toBeLessThanOrEqual(16);
     expect(updates).toBeGreaterThan(0);
+  });
+
+  /** A loop whose frames the test runs by hand. */
+  const manual = (update: () => void, render: (alpha: number) => void, rate: number) => {
+    let frame: (now: number) => void = () => {};
+    vi.stubGlobal('requestAnimationFrame', (cb: (now: number) => void) => {
+      frame = cb;
+      return 1;
+    });
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    vi.stubGlobal('performance', { now: () => 0 });
+    const loop = createLoop({ update, render }, rate);
+    loop.start();
+    return { loop, frame: (now: number) => frame(now) };
+  };
+
+  it('caps the ticks of one frame at the fastest rate too, and drops the rest', () => {
+    let updates = 0;
+    const alphas: number[] = [];
+    const { frame } = manual(
+      () => updates++,
+      (alpha) => alphas.push(alpha),
+      MAX_TICK_RATE,
+    );
+    frame(1000);
+    expect(updates).toBeGreaterThan(0);
+    expect(updates).toBeLessThanOrEqual(MAX_CATCH_UP_TICKS);
+    // The stall is not made up for later: the next frame runs only its own time.
+    updates = 0;
+    frame(1016);
+    expect(updates).toBeGreaterThanOrEqual(15);
+    expect(updates).toBeLessThanOrEqual(17);
+    for (const alpha of alphas) expect(alpha).toBeLessThan(1);
+  });
+
+  it('runs nothing more in a frame once a tick has stopped it', () => {
+    let updates = 0;
+    let renders = 0;
+    const { loop, frame } = manual(
+      () => {
+        updates++;
+        loop.stop();
+      },
+      () => renders++,
+      60,
+    );
+    frame(200);
+    expect([updates, renders]).toEqual([1, 0]);
   });
 
   it('rejects a toy that declares a bad tick rate when it registers', () => {

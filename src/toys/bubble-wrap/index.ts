@@ -613,18 +613,13 @@ export default defineToy({
       if (pointer.inside && pointer.down) {
         // Walk the stroke, so a fast sweep presses every bubble on the way
         // rather than only the ones a tick happened to land on.
-        // On the tick the button goes down there is no stroke yet: the path
-        // behind the cursor was travelled with the button up, and must not pop.
-        // The stroke starts where the button went down, which a quick click can
-        // leave behind the cursor by the time the tick runs. That tick tests only
-        // the press point: the button may already be up again.
-        const fromX = pointer.pressed ? pointer.pressX : pointer.px;
-        const fromY = pointer.pressed ? pointer.pressY : pointer.py;
-        const toX = pointer.pressed ? pointer.pressX : pointer.x;
-        const toY = pointer.pressed ? pointer.pressY : pointer.y;
-        const span = wasDown ? Math.hypot(toX - fromX, toY - fromY) : 0;
+        // Only the way travelled with a button down: hover either side of a
+        // quick click must not pop. On the first tick that includes the press
+        // point itself, which every later tick has already tested.
+        const { fromX, fromY, toX, toY } = pointer;
+        const span = Math.hypot(toX - fromX, toY - fromY);
         const samples = Math.max(1, Math.ceil(span / (radius * 0.6)));
-        for (let s = 1; s <= samples; s++) {
+        for (let s = wasDown ? 1 : 0; s <= samples; s++) {
           const t = s / samples;
           const index = bubbleAt(fromX + (toX - fromX) * t, fromY + (toY - fromY) * t);
           if (index < 0) continue;

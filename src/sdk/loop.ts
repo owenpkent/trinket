@@ -19,6 +19,13 @@ export interface Loop {
 export const MAX_TICK_RATE = 1000;
 
 /**
+ * Most ticks one frame may run to catch up. A fast toy hits this before the
+ * quarter second below: at 1000 ticks a second that alone would be 250 ticks.
+ * It still leaves such a toy at full speed down to 20 frames a second.
+ */
+export const MAX_CATCH_UP_TICKS = 50;
+
+/**
  * A zero, negative or infinite rate gives a step that never drains the
  * accumulator, which would hang the tab on the first frame.
  */
@@ -35,14 +42,16 @@ export function assertTickRate(tickRate: number): void {
  *
  * Sand and fluid sims go unstable if dt wobbles, so simulation runs at a fixed
  * rate and rendering happens as often as the display allows. Long stalls (a
- * backgrounded tab, a dragged window) are clamped to a quarter of a second
- * rather than replayed, which bounds the catch-up work of one frame and avoids
- * a spiral of death.
+ * backgrounded tab, a dragged window) are clamped to a quarter of a second, or
+ * to MAX_CATCH_UP_TICKS if that is less, and the rest is dropped rather than
+ * replayed. That bounds the catch-up work of one frame and avoids a spiral of
+ * death. A hook may stop the loop: nothing more runs in that frame.
  */
 export function createLoop(hooks: LoopHooks, tickRate = 60): Loop {
   assertTickRate(tickRate);
   const step = 1 / tickRate;
   const maxFrame = Math.max(step * 5, 0.25);
+  const maxCatchUp = Math.min(maxFrame, step * MAX_CATCH_UP_TICKS);
 
   let handle = 0;
   let running = false;
@@ -62,12 +71,15 @@ export function createLoop(hooks: LoopHooks, tickRate = 60): Loop {
     fps =
       fps === 0 ? 1 / Math.max(elapsed, 1e-4) : fps * 0.92 + (1 / Math.max(elapsed, 1e-4)) * 0.08;
 
-    accumulator += elapsed;
-    while (accumulator >= step) {
+    accumulator += Math.min(elapsed, maxCatchUp);
+    for (let ticks = 0; accumulator >= step && ticks < MAX_CATCH_UP_TICKS; ticks++) {
       hooks.beforeTick?.(step);
       hooks.update(step);
+      if (!running) return;
       accumulator -= step;
     }
+    // Only rounding can leave a whole tick here; render's alpha must stay below 1.
+    if (accumulator >= step) accumulator %= step;
 
     hooks.render(accumulator / step);
   };

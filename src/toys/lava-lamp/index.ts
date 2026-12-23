@@ -152,8 +152,8 @@ export default defineToy({
         const reach = short * 0.28;
         const stirring = pointer.primary;
         for (const blob of blobs) {
-          const dx = blob.x - pointer.x;
-          const dy = blob.y - pointer.y;
+          const dx = blob.x - pointer.toX;
+          const dy = blob.y - pointer.toY;
           const dist = Math.hypot(dx, dy);
           if (dist > reach) continue;
           const falloff = 1 - dist / reach;
@@ -162,11 +162,9 @@ export default defineToy({
             const push = (falloff * short * 2.4) / Math.max(dist, short * 0.05);
             blob.vx += dx * push * dt;
             blob.vy += dy * push * dt;
-            // The press tick's dx, dy is hover motion from before the click.
-            if (!pointer.pressed) {
-              blob.vx += pointer.dx * falloff * 6 * dt * 60;
-              blob.vy += pointer.dy * falloff * 6 * dt * 60;
-            }
+            // Only motion with the button held, not the hover around a click.
+            blob.vx += (pointer.toX - pointer.fromX) * falloff * 6 * dt * 60;
+            blob.vy += (pointer.toY - pointer.fromY) * falloff * 6 * dt * 60;
             blob.temp = clamp(blob.temp + falloff * dt * 0.5, 0, 1);
           } else {
             // Right-drag: a cold finger on the glass. The wax there sinks.
