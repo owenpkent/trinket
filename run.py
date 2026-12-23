@@ -88,12 +88,39 @@ def lock_id(repo: Path = REPO) -> str:
     return digest.hexdigest()
 
 
+def damaged_package(repo: Path) -> "str | None":
+    """The first package this project asks for by name that is not all there.
+
+    Looks at its folder, its version against the lockfile, and its commands.
+    """
+    modules = repo / "node_modules"
+    wanted = read_json(repo / "package.json")
+    locked = read_json(repo / "package-lock.json").get("packages", {})
+    for name in [*wanted.get("dependencies", {}), *wanted.get("devDependencies", {})]:
+        found = read_json(modules / name / "package.json")
+        if not found:
+            return name
+        version = locked.get(f"node_modules/{name}", {}).get("version")
+        if version and found.get("version") != version:
+            return name
+        commands = found.get("bin", {})
+        if isinstance(commands, str):
+            commands = [name.split("/")[-1]]
+        if any(not (modules / ".bin" / command).exists() for command in commands):
+            return name
+    return None
+
+
 def missing_deps(repo: Path = REPO) -> "str | None":
     """Why the packages must be installed (again), or None if they need not be.
 
     What npm leaves in node_modules cannot answer this: an interrupted update
     looks much like a finished install. So this launcher writes a stamp of its
     own, naming what was asked for, and only once npm has succeeded.
+
+    The stamp speaks only for installs this launcher ran, one at a time. Someone
+    may have run npm directly since, so the packages asked for by name are looked
+    at as well. What those bring in with them is not.
     """
     if not (repo / "node_modules").is_dir():
         return "not installed"
@@ -103,6 +130,9 @@ def missing_deps(repo: Path = REPO) -> "str | None":
         return "no finished install is on record"
     if stamp != lock_id(repo):
         return "the project now needs different packages"
+    damaged = damaged_package(repo)
+    if damaged:
+        return f"{damaged} is missing or incomplete"
     return None
 
 
@@ -121,8 +151,20 @@ def ensure_deps() -> None:
     # Gone before npm touches anything, so an install cut short leaves none.
     if stamp.exists():
         stamp.unlink()
-    if run([npm, "install", "--no-audit", "--no-fund"]) != 0:
+    asked = read_json(REPO / "package.json")
+    # Vite and the rest are development packages. npm leaves those out, and
+    # reports success, when NODE_ENV is set to production.
+    if run([npm, "install", "--include=dev", "--no-audit", "--no-fund"]) != 0:
         sys.exit("npm install failed. The next launch will try again.")
+    damaged = damaged_package(REPO)
+    if damaged:
+        sys.exit(
+            f"npm finished, but {damaged} is missing or incomplete."
+            " The next launch will try again."
+        )
+    if read_json(REPO / "package.json") != asked:
+        print("package.json changed during the install, so the next launch installs again.")
+        return
     # Taken now and not before: npm may have brought the lockfile up to date.
     stamp.write_text(lock_id() + "\n", encoding="utf-8")
 
@@ -157,7 +199,7 @@ def tool_problem(name: str) -> "str | None":
     except (OSError, subprocess.SubprocessError):
         return f"{title} does not run ({path})"
     version = result.stdout.strip()
-    if result.returncode != 0 or not version:
+    if result.returncode != 0 or not re.match(r"v?\d+\.\d+\.\d+", version):
         return f"{title} does not run ({path})"
     # package.json gives a range for Node.js and none for npm.
     wanted = read_json(REPO / "package.json").get("engines", {}).get(name, "")

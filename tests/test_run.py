@@ -28,8 +28,20 @@ class Install(unittest.TestCase):
         self.modules = self.repo / "node_modules"
 
     def lock(self, packages):
-        (self.repo / "package.json").write_text("{}")
+        names = {name.replace("node_modules/", ""): "*" for name in packages}
+        (self.repo / "package.json").write_text(json.dumps({"devDependencies": names}))
         (self.repo / "package-lock.json").write_text(json.dumps({"packages": packages}))
+
+    def unpack(self):
+        """Put every package the lockfile names in place, each with a command."""
+        locked = json.loads((self.repo / "package-lock.json").read_text())["packages"]
+        (self.modules / ".bin").mkdir(parents=True, exist_ok=True)
+        for path, entry in locked.items():
+            name = path.replace("node_modules/", "")
+            (self.repo / path).mkdir(exist_ok=True)
+            found = {"version": entry.get("version"), "bin": {name: "cli.js"}}
+            (self.repo / path / "package.json").write_text(json.dumps(found))
+            (self.modules / ".bin" / name).write_text("")
 
     def launch(self, npm=None):
         """One launch. Returns how often it ran npm."""
@@ -38,7 +50,10 @@ class Install(unittest.TestCase):
         def fake(command):
             calls.append(command)
             self.modules.mkdir(exist_ok=True)
-            return npm() if npm else 0
+            code = npm() if npm else 0
+            if code == 0:
+                self.unpack()
+            return code
 
         with mock.patch.object(run, "REPO", self.repo), mock.patch.object(
             run, "tool_problem", return_value=None
@@ -85,6 +100,31 @@ class Install(unittest.TestCase):
 
         self.assertEqual([self.launch(rewrites), self.launch()], [1, 0])
 
+    def test_damage_done_by_running_npm_directly_is_repaired(self):
+        self.lock({"node_modules/lib": {"version": "1.0.0"}})
+        self.launch()
+        package = self.modules / "lib" / "package.json"
+        for damage in (
+            package.unlink,
+            (self.modules / ".bin" / "lib").unlink,
+            lambda: package.write_text('{"version": "2.0.0"}'),
+        ):
+            damage()
+            self.assertEqual([self.launch(), self.launch()], [1, 0])
+
+    def test_an_install_that_leaves_a_package_out_is_not_recorded(self):
+        with mock.patch.object(self, "unpack"), self.assertRaises(SystemExit) as stopped:
+            self.launch()
+        self.assertIn("lib is missing", str(stopped.exception))
+        self.assertEqual([self.launch(), self.launch()], [1, 0])
+
+    def test_a_project_that_changes_during_an_install_is_installed_again(self):
+        def switches_branch():
+            self.lock({"node_modules/lib": {}, "node_modules/cli": {}})
+            return 0
+
+        self.assertEqual([self.launch(switches_branch), self.launch(), self.launch()], [1, 1, 0])
+
     def test_line_endings_do_not_matter(self):
         lock = self.repo / "package-lock.json"
         lock.write_bytes(b"{\n}\n")
@@ -127,6 +167,7 @@ class Doctor(unittest.TestCase):
             ({}, "Node.js was not found"),
             ({"node": node}, "npm was not found"),
             ({"node": node, "npm": (1, "")}, "npm does not run"),
+            ({"node": node, "npm": (0, "broken\n")}, "npm does not run"),
             ({"node": (0, "v20.0.0\n"), "npm": npm}, "v20.0.0 is not supported"),
         ):
             with self.subTest(words=words):

@@ -100,7 +100,10 @@ All notable changes to this project are documented here. The format follows
 - An interrupted install or update is noticed and repeated at the next launch.
   `run.py` used to take any `node_modules` folder as installed; it now records
   each install that finishes, and what it was for. It also installs again when
-  the lockfile changes, and once if you ran `npm install` yourself.
+  the lockfile changes, once if you ran `npm install` yourself, and when a
+  package the project names is missing, incomplete or the wrong version.
+- `python run.py` installs the development tools it needs even where `NODE_ENV`
+  is set to `production`.
 - `python run.py desktop` no longer logs "file watcher error" lines while Cargo
   builds: Vite now ignores `src-tauri/`.
 - Browser zoom no longer pushes controls out of view: the canvas follows the
