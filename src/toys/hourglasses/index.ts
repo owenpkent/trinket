@@ -17,14 +17,11 @@ const MAX_GLASSES = 5;
 const SCALES = [0.78, 1, 0.58, 0.88, 0.68];
 /** How much of its sand each glass still holds in the top bulb when the toy opens. */
 const SPLITS = [0.55, 0.3, 0.85, 0.7, 0.2];
-/**
- * A glass of scale 0.78 is aimed at this many seconds for a full pour at Flow
- * 1, and the others scale with height to the power 1.5. Measured on the
- * automaton: about 47 s at scale 0.58, 74 s at 0.78 and 110 s at 1.0, the
- * tallest, which is the middle glass of the default three.
- */
-const MEDIUM_SECONDS = 75;
-const MEDIUM_SCALE = 0.78;
+/** The choices on the Time dial, in seconds: a full upper bulb empties in this long. */
+const TIMES: readonly number[] = [30, 60, 120, 180, 300, 600, 900, 1200, 1800, 3600];
+const DEFAULT_TIME = 1;
+/** Seconds an emptied glass waits, with its last grain landed, before it turns itself. */
+const PAUSE = 1.5;
 /**
  * The height, in device pixels, of the tallest glass in the 1100 by 720 window
  * the grain grids are sized for. A glass's rows and columns come from its own
@@ -36,9 +33,9 @@ const GRID_TALL = 475;
 /** Steps the opening pass may run to relax the hand-built piles. */
 const SETTLE_STEPS = 30;
 
-/** Cellular-automaton steps per second at Flow 1. The neck, not this, sets the pace. */
+/** Cellular-automaton steps per second. The neck's credit, not this, sets the pace. */
 const BASE_RATE = 150;
-/** Most steps one tick may run, so a high Flow cannot starve the frame. */
+/** Most steps one tick may run, so a slow frame cannot snowball. */
 const MAX_STEPS = 40;
 /** Fraction of one bulb's cells that the sand fills, so a bulb is never brim full. */
 const FILL = 0.62;
@@ -60,6 +57,9 @@ const BULGE = 0.9;
 /** Seconds a flip takes, and how far the settle overshoots (easeOutBack's c1). */
 const FLIP_SECONDS = 0.7;
 const OVERSHOOT = 0.75;
+/** A glass that turns itself is slower and heavier, and settles with a small overshoot. */
+const SLOW_FLIP = 1.6;
+const SLOW_OVERSHOOT = 0.03;
 const NUDGE = (15 * Math.PI) / 180;
 const NUDGE_HOLD = 1.3;
 const SPRING_K = 144;
@@ -91,6 +91,28 @@ const GLINTS = 0.01;
 const GLINT_GAIN = 0.9;
 /** Pixels over which sand darkens where it meets the glass wall. */
 const CONTACT = 3;
+/** Seconds over which the drawn sand density follows the grains, so edges glide. */
+const RELAX = 0.1;
+
+/*
+ * The falling stream is drawn from a small pool of display grains, fed by the
+ * grains that cross the neck, and not from the automaton's own falling cells.
+ */
+const POOL = 160;
+const POOL_STRIDE = 7;
+const MAX_BOUNCE = 24;
+/** Wide columns about the middle that the automaton's stream cells are hidden in. */
+const STREAM_COLS = 2;
+const TWINKLES = 5;
+const TWINKLE_STRIDE = 4;
+
+/** The Time dial and the Run switch. The dial turns through 270 degrees. */
+const DIAL_START = 0.75 * Math.PI;
+const DIAL_SWEEP = 1.5 * Math.PI;
+/** CSS pixels of upward drag that turn the dial from one end to the other. */
+const DIAL_DRAG = 180;
+/** Seconds the Run lever takes to throw. */
+const THROW = 0.3;
 
 interface Glass {
   /* Layout, in device pixels. */
@@ -140,9 +162,41 @@ interface Glass {
   /* Simulation. */
   dir: number;
   acc: number;
-  pass: number;
+  /** Grains the neck may still pass, earned at the pace the Time dial sets. */
+  credit: number;
+  /** Grains that crossed the neck since the last tick, for the display stream. */
+  crossed: number;
   total: number;
   dirty: boolean;
+  /** The smoothed density the light sees, and the raw density it follows. */
+  raw: Float32Array;
+  /** True when a tick has run since the last paint, so the density may relax. */
+  fresh: boolean;
+  /* The stream: 0 when the glass is turning, else the way down in its own frame. */
+  streamS: number;
+  /** Display grains: distance from the neck, speed, x, glint place, kind, size, vx. */
+  ps: Float32Array;
+  np: number;
+  nb: number;
+  /** Distance from the neck to where the stream lands, in pixels, smoothed. */
+  landD: number;
+  glow: number;
+  /** Rows of the automaton's own stream that are not drawn, inclusive. */
+  zy0: number;
+  zy1: number;
+  tw: Float32Array;
+  /** 1 once the glass is upright and still, for effects that live in its frame. */
+  calm: number;
+  /* The glass's own state: 0 resting, 1 pouring, 2 empty and waiting to turn. */
+  phase: number;
+  seen: boolean;
+  timer: number;
+  slow: boolean;
+  /** How strongly the running glass is picked out, in One at a time. */
+  spot: number;
+  /** The glass without its caps, and with them, as paths in its own frame. */
+  bulb: Path2D;
+  body: Path2D;
   /* Motion. */
   theta: number;
   omega: number;
@@ -211,9 +265,29 @@ const makeGlass = (): Glass => {
     front: document.createElement('canvas'),
     dir: 2,
     acc: 0,
-    pass: 0,
+    credit: 0,
+    crossed: 0,
     total: 0,
     dirty: true,
+    raw: new Float32Array(0),
+    fresh: false,
+    streamS: 0,
+    ps: new Float32Array(POOL * POOL_STRIDE),
+    np: 0,
+    nb: 0,
+    landD: -1,
+    glow: 0,
+    zy0: 0,
+    zy1: -1,
+    tw: new Float32Array(TWINKLES * TWINKLE_STRIDE),
+    calm: 0,
+    phase: 1,
+    seen: true,
+    timer: 0,
+    slow: false,
+    spot: 0,
+    bulb: new Path2D(),
+    body: new Path2D(),
     theta: 0,
     omega: 0,
     goal: 0,
@@ -257,11 +331,22 @@ const flipEase = (t: number): number => {
   return 1 + (OVERSHOOT + 1) * s * s * s + OVERSHOOT * s * s;
 };
 
+/** The glass turning itself over: a long, even swing that overshoots a little and settles. */
+const slowEase = (t: number): number => {
+  const turnEnd = 0.8;
+  if (t < turnEnd) {
+    const x = t / turnEnd;
+    return (1 + SLOW_OVERSHOOT) * x * x * x * (x * (6 * x - 15) + 10);
+  }
+  const x = (t - turnEnd) / (1 - turnEnd);
+  return 1 + SLOW_OVERSHOOT * (1 - x * x * (3 - 2 * x));
+};
+
 export default defineToy({
   id: 'hourglasses',
   name: 'Hourglasses',
   blurb:
-    'Hourglasses of different heights, each already pouring at a different stage. Click one to flip it, drag it round by hand, or roll the wheel to tip it.',
+    'Brass hourglasses that turn themselves over when they run out, so the sand never stops. Set the time on the brass dial, and flip the lever to run them together or one at a time. Click one to flip it, drag it round by hand, or roll the wheel to tip it.',
   author: 'OK Studio',
   tags: ['2d', 'calm', 'sand'],
   accent: ACCENT,
@@ -278,15 +363,11 @@ export default defineToy({
       default: 3,
     },
     {
-      id: 'flow',
-      type: 'range',
-      label: 'Flow',
-      min: 0.25,
-      max: 4,
-      step: 0.05,
-      default: 1,
-      unit: 'x',
-      help: 'How fast the sand runs. At 1x a full pour takes about 50 seconds for the shortest of the three default glasses and 110 for the tallest, and taller glasses take longer.',
+      id: 'auto',
+      type: 'toggle',
+      label: 'Flip when empty',
+      default: true,
+      help: 'A glass that has run out waits a moment and turns itself over. With it off, a glass stays as it is until you turn it.',
     },
     {
       id: 'sand',
@@ -314,6 +395,8 @@ export default defineToy({
     const tableCtx = context(tableSprite);
     const shadowSprite = document.createElement('canvas');
     const shadowCtx = context(shadowSprite);
+    const lightSprite = document.createElement('canvas');
+    const warmSprite = document.createElement('canvas');
 
     // A xorshift of our own: the automaton draws millions of numbers a second,
     // and a method call per grain is the one place that would show.
@@ -327,6 +410,7 @@ export default defineToy({
 
     let count = 0;
     let sandKey = '';
+    let grainFill = '#dbb068';
     let held = -1;
     let startX = 0;
     let startY = 0;
@@ -350,12 +434,15 @@ export default defineToy({
         tintB[k] = base[2] * tone - warm;
       }
       for (const g of glasses) g.dirty = true;
+      // The display grains: a touch lighter than the lit heap, as a grain in the lamp is.
+      const lit = (v: number): number => Math.min(255, Math.round(v * 1.04 + 4));
+      grainFill = `rgb(${lit(base[0])}, ${lit(base[1])}, ${lit(base[2])})`;
     };
 
     /* ---- the grain automaton ---- */
 
     /** One step: every grain tries to move one cell along gravity, then sideways-down. */
-    const step = (g: Glass, throttle: number): void => {
+    const step = (g: Glass): void => {
       const { w, h, cells, mask, rows, lock } = g;
       const dx = DX[g.dir];
       const dy = DY[g.dir];
@@ -383,9 +470,11 @@ export default defineToy({
           const i = row + x;
           const v = cells[i];
           if (v === 0) continue;
-          // The neck lets only a fraction of grains through each step: that is
-          // what turns a fast automaton into a slow, steady trickle.
-          if (mask[i] === 2 && rnd() > throttle) continue;
+          // The neck passes one grain for each whole credit the Time dial has
+          // earned: that is what turns a fast automaton into a slow, steady
+          // trickle, and it keeps the pour on time whatever the glass's size.
+          const neck = mask[i] === 2;
+          if (neck && (g.credit < 1 || rnd() > 0.5 * g.credit)) continue;
           let tx = x + dx;
           let ty = y + dy;
           let j = ty * w + tx;
@@ -403,6 +492,10 @@ export default defineToy({
             lock[i] = stamp;
             rows[y]--;
             rows[ty]++;
+            if (neck && ty !== y) {
+              g.credit--;
+              g.crossed++;
+            }
             if (x < g.dx0) g.dx0 = x;
             if (x > g.dx1) g.dx1 = x;
             if (y < g.dy0) g.dy0 = y;
@@ -427,6 +520,10 @@ export default defineToy({
             lock[i] = stamp;
             rows[y]--;
             rows[ty]++;
+            if (neck && ty !== y) {
+              g.credit--;
+              g.crossed++;
+            }
             if (x < g.dx0) g.dx0 = x;
             if (x > g.dx1) g.dx1 = x;
             if (y < g.dy0) g.dy0 = y;
@@ -493,7 +590,8 @@ export default defineToy({
       wanted += top(lo, level, true);
 
       // The cone below takes the rest, less a guess at what is in the stream.
-      const flux = g.pass / (1 + g.pass);
+      // Grains a step the neck passes at the default pace, as a share of a cell.
+      const flux = Math.min(0.6, g.total / TIMES[DEFAULT_TIME] / BASE_RATE);
       const streamGuess = wanted > 0 ? Math.round(flux * (h - nr) * 0.5) : 0;
       const bottom = (sb: number, place: boolean): number => {
         let n = 0;
@@ -531,7 +629,10 @@ export default defineToy({
           }
         }
       }
-      for (let k = 0; k < SETTLE_STEPS; k++) step(g, g.pass);
+      g.credit = flux * SETTLE_STEPS;
+      for (let k = 0; k < SETTLE_STEPS; k++) step(g);
+      g.credit = 0;
+      g.crossed = 0;
       g.dx0 = w;
       g.dx1 = -1;
       g.dy0 = h;
@@ -835,6 +936,56 @@ export default defineToy({
       for (const side of [-1, 1]) {
         paintPillar(f, side * PILLAR_X * r, -g.hi / 2 - t + ry * 0.45, g.hi / 2 + ry * 0.45, r);
       }
+
+      // The outline of the glass alone, and of the whole piece with its caps and
+      // pillars, for the lamp's highlight to be clipped to and for dimming.
+      const bulb = new Path2D();
+      const body = new Path2D();
+      const pts = 80;
+      for (let k = 0; k <= pts; k++) {
+        const tt = k / pts;
+        const x = half * profile(tt, neck);
+        const y = (tt - 0.5) * g.hi;
+        if (k === 0) bulb.moveTo(x, y);
+        else bulb.lineTo(x, y);
+      }
+      for (let k = pts; k >= 0; k--) {
+        const tt = k / pts;
+        bulb.lineTo(-half * profile(tt, neck), (tt - 0.5) * g.hi);
+      }
+      bulb.closePath();
+      body.addPath(bulb);
+      body.rect(-r, -g.hi / 2 - t - ry, 2 * r, t + 2 * ry);
+      body.rect(-r, g.hi / 2 - ry, 2 * r, t + 2 * ry);
+      for (const side of [-1, 1]) {
+        body.rect(
+          side * PILLAR_X * r - PILLAR_W * r,
+          -g.hi / 2 - t,
+          2 * PILLAR_W * r,
+          g.hi + t + ry,
+        );
+      }
+      g.bulb = bulb;
+      g.body = body;
+    };
+
+    /** Two soft round lights: a pale one for glints and glow, and a warm one for the table. */
+    const paintLights = (): void => {
+      const unit = 64;
+      for (const [sprite, rgb] of [
+        [lightSprite, '255, 240, 208'],
+        [warmSprite, '255, 190, 112'],
+      ] as const) {
+        sprite.width = unit;
+        sprite.height = unit;
+        const c = context(sprite);
+        const grad = c.createRadialGradient(unit / 2, unit / 2, 0, unit / 2, unit / 2, unit / 2);
+        grad.addColorStop(0, `rgba(${rgb}, 1)`);
+        grad.addColorStop(0.35, `rgba(${rgb}, 0.35)`);
+        grad.addColorStop(1, `rgba(${rgb}, 0)`);
+        c.fillStyle = grad;
+        c.fillRect(0, 0, unit, unit);
+      }
     };
 
     const paintShadow = (): void => {
@@ -963,16 +1114,15 @@ export default defineToy({
       g.dens = new Float32Array(cols * rows);
       g.slopeX = new Float32Array(cols * rows);
       g.slopeY = new Float32Array(cols * rows);
-      // The shape of the glass, as cells: the neck is 1.5 cells wide, in the
-      // one centre row, which is also what sets the pace.
+      g.raw = new Float32Array(cols * rows);
+      // The shape of the glass, as cells: the neck is three cells wide, in the
+      // one centre row, and its credit sets the pace.
       const neck = 3 / cols;
-      let neckCells = 0;
       for (let y = 0; y < rows; y++) {
         const wide = profile((y + 0.5) / rows, neck);
         for (let cx = 0; cx < cols; cx++) {
           const inside = Math.abs((cx + 0.5 - cols / 2) / (cols / 2)) < wide;
           g.mask[y * cols + cx] = inside ? (y === g.neckRow ? 2 : 1) : 0;
-          if (inside && y === g.neckRow) neckCells++;
         }
       }
       let capacity = 0;
@@ -980,13 +1130,6 @@ export default defineToy({
         for (let cx = 0; cx < cols; cx++) if (g.mask[y * cols + cx] !== 0) capacity++;
       }
       g.total = Math.round(FILL * capacity);
-      // Pace: the neck passes `p` of its grains each step, so the glass runs
-      // through in about the time wanted. Small glasses run quicker, tall ones slower.
-      const seconds = MEDIUM_SECONDS * Math.pow(SCALES[i] / MEDIUM_SCALE, 1.5);
-      // A neck cell refills the step after it empties, so each one passes
-      // p / (1 + p) grains a step, not p.
-      const rate = Math.min(0.45, g.total / (Math.max(1, neckCells) * BASE_RATE * seconds));
-      g.pass = clamp(rate / (1 - rate), 0.02, 1);
     };
 
     /**
@@ -1044,15 +1187,20 @@ export default defineToy({
       count = n;
       const W = ctx.width;
       const H = ctx.height;
+      placeControls();
 
       let sum = 0;
       for (let i = 0; i < n; i++) sum += SCALES[i];
       // Tallest glass: as tall as 66 percent of the window, or as wide as fits.
       const gap = 0.14;
-      const tallest = Math.min(0.66 * H, (0.9 * W) / (0.5 * sum + gap * (n - 1)));
+      const tallest = Math.min(
+        0.66 * H,
+        (0.9 * W) / (0.5 * sum + gap * (n - 1)),
+        2 * (stripTop - 2 * ctx.dpr - 0.1 * H),
+      );
       const total = tallest * (0.5 * sum + gap * (n - 1));
       let x = (W - total) / 2;
-      const baseY = 0.52 * H + tallest / 2;
+      const baseY = Math.min(0.52 * H + tallest / 2, stripTop - 2 * ctx.dpr);
 
       for (let i = 0; i < n; i++) {
         const g = glasses[i];
@@ -1082,10 +1230,23 @@ export default defineToy({
         }
         g.cy = g.baseY - g.hs / 2;
         g.dirty = true;
+        // Pixel sizes may have changed, so the display stream starts again.
+        g.streamS = 0;
+        g.np = 0;
+        g.nb = 0;
         paintGlass(g);
       }
-      if (reseed) held = -1;
+      if (reseed) {
+        held = -1;
+        for (let i = 0; i < n; i++) {
+          glasses[i].phase = 1;
+          glasses[i].seen = true;
+          glasses[i].timer = 0;
+        }
+        if (relayOn()) toRelay();
+      }
       paintShadow();
+      paintLights();
       paintTable();
     };
 
@@ -1111,15 +1272,548 @@ export default defineToy({
       return best;
     };
 
-    const flip = (g: Glass): void => {
+    /* ---- the brass dial and lever ---- */
+
+    /** A fixed scatter of numbers, so the tool marks are the same after every resize. */
+    const scatter = (n: number): number => {
+      const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+      return v - Math.floor(v);
+    };
+
+    const dialBase = document.createElement('canvas');
+    const dialBody = document.createElement('canvas');
+    const dialLight = document.createElement('canvas');
+    const dialScale = document.createElement('canvas');
+    const leverBezel = document.createElement('canvas');
+    const knobSprite = document.createElement('canvas');
+    const dial = {
+      x: 0,
+      y: 0,
+      r: 1,
+      norm: DEFAULT_TIME / (TIMES.length - 1),
+      shown: DEFAULT_TIME / (TIMES.length - 1),
+      held: false,
+      hover: 0,
+      press: 0,
+      flash: 0,
+    };
+    const lever = {
+      x: 0,
+      y: 0,
+      right: 0,
+      /** The lever's setting, and how far through its throw it has got. */
+      relay: false,
+      shown: 0,
+      hover: 0,
+      textX: 0,
+    };
+    let controlFont = '';
+    let stripTop = 0;
+
+    const timeIndex = (): number => Math.round(dial.norm * (TIMES.length - 1));
+    const timeLabel = (seconds: number): string =>
+      seconds < 60 ? `${seconds} S` : `${seconds / 60} MIN`;
+    const dialAngle = (norm: number): number => DIAL_START + DIAL_SWEEP * norm;
+    const relayOn = (): boolean => lever.relay && count > 1;
+
+    /** The dial's seat, its knurled brass body, the lamp on it, its scale, and the lever's parts. */
+    const paintControls = (): void => {
+      const u = ctx.dpr;
+      const r = dial.r;
+      const size = Math.ceil(r * 3.6);
+      const mid = size / 2;
+      const cap = r * 0.74;
+      const reach = r * Math.SQRT1_2;
+      for (const canvas of [dialBase, dialBody, dialLight, dialScale, leverBezel]) {
+        canvas.width = size;
+        canvas.height = size;
+      }
+      const base = context(dialBase);
+      const shadow = base.createRadialGradient(
+        mid + r * 0.18,
+        mid + r * 0.22,
+        r * 0.7,
+        mid + r * 0.18,
+        mid + r * 0.22,
+        r * 1.6,
+      );
+      shadow.addColorStop(0, 'rgba(0,0,0,0.66)');
+      shadow.addColorStop(1, 'rgba(0,0,0,0)');
+      base.fillStyle = shadow;
+      base.fillRect(0, 0, size, size);
+      const seat = base.createRadialGradient(mid, mid, r * 0.9, mid, mid, r * 1.15);
+      seat.addColorStop(0, '#040507');
+      seat.addColorStop(1, '#141922');
+      base.fillStyle = seat;
+      base.beginPath();
+      base.arc(mid, mid, r * 1.15, 0, TAU);
+      base.fill();
+      const lip = base.createLinearGradient(mid - reach, mid - reach, mid + reach, mid + reach);
+      lip.addColorStop(0, 'rgba(0,0,0,0.7)');
+      lip.addColorStop(1, 'rgba(255,255,255,0.2)');
+      base.strokeStyle = lip;
+      base.lineWidth = 1.5 * u;
+      base.stroke();
+
+      const body = context(dialBody);
+      const skirt = body.createRadialGradient(mid, mid, cap, mid, mid, r);
+      skirt.addColorStop(0, '#b58838');
+      skirt.addColorStop(0.65, '#8f6828');
+      skirt.addColorStop(1, '#4c3412');
+      body.fillStyle = skirt;
+      body.beginPath();
+      body.arc(mid, mid, r, 0, TAU);
+      body.fill();
+      // Knurling: each tooth has a bright flank and a dark one.
+      const teeth = 60;
+      const pitch = TAU / teeth;
+      body.lineWidth = Math.max(1, r * pitch * 0.42);
+      body.lineCap = 'butt';
+      for (let i = 0; i < teeth; i++) {
+        for (let side = 0; side < 2; side++) {
+          const a = (i + side * 0.5) * pitch;
+          body.strokeStyle = side ? 'rgba(34,20,4,0.62)' : 'rgba(255,230,165,0.5)';
+          body.beginPath();
+          body.moveTo(mid + Math.cos(a) * cap * 1.07, mid + Math.sin(a) * cap * 1.07);
+          body.lineTo(mid + Math.cos(a) * r * 0.985, mid + Math.sin(a) * r * 0.985);
+          body.stroke();
+        }
+      }
+      body.strokeStyle = 'rgba(28,16,3,0.8)';
+      body.lineWidth = 2 * u;
+      body.beginPath();
+      body.arc(mid, mid, cap * 1.045, 0, TAU);
+      body.stroke();
+      // The cap, faced on a lathe: flat brass with fine concentric tool marks.
+      const face = body.createRadialGradient(mid, mid, 0, mid, mid, cap);
+      face.addColorStop(0, '#d3aa58');
+      face.addColorStop(0.8, '#c79c4b');
+      face.addColorStop(1, '#b0863a');
+      body.fillStyle = face;
+      body.beginPath();
+      body.arc(mid, mid, cap, 0, TAU);
+      body.fill();
+      body.lineWidth = Math.max(0.6, 0.7 * u);
+      let n = 0;
+      for (let ring = cap * 0.1; ring < cap * 0.97; ring += 1.5 * u) {
+        const tone = scatter(n++ + 0.5);
+        body.strokeStyle =
+          tone > 0.5
+            ? `rgba(255,238,190,${0.05 + 0.12 * (tone - 0.5)})`
+            : `rgba(60,36,6,${0.05 + 0.16 * (0.5 - tone)})`;
+        body.beginPath();
+        body.arc(mid, mid, ring, 0, TAU);
+        body.stroke();
+      }
+      // The pointer: a slot milled into the cap and filled with pale enamel.
+      body.lineCap = 'round';
+      body.strokeStyle = '#1d1306';
+      body.lineWidth = r * 0.14;
+      body.beginPath();
+      body.moveTo(mid, mid - cap * 0.4);
+      body.lineTo(mid, mid - cap * 0.86);
+      body.stroke();
+      body.strokeStyle = '#fbf2da';
+      body.lineWidth = r * 0.065;
+      body.beginPath();
+      body.moveTo(mid, mid - cap * 0.4);
+      body.lineTo(mid, mid - cap * 0.86);
+      body.stroke();
+
+      const light = context(dialLight);
+      const across = (near: string, far: string): CanvasGradient => {
+        const grad = light.createLinearGradient(mid - reach, mid - reach, mid + reach, mid + reach);
+        grad.addColorStop(0, near);
+        grad.addColorStop(0.5, 'rgba(0,0,0,0)');
+        grad.addColorStop(1, far);
+        return grad;
+      };
+      // Turned metal throws the light back in a bow tie: two bright fans
+      // along the light and two dark ones across it. The light does not turn
+      // with the dial, so it is a layer of its own.
+      light.beginPath();
+      light.arc(mid, mid, cap, 0, TAU);
+      if (typeof light.createConicGradient === 'function') {
+        const fan = light.createConicGradient(-Math.PI * 0.75, mid, mid);
+        const bright = 'rgba(255,247,224,';
+        const dark = 'rgba(52,30,0,';
+        fan.addColorStop(0, `${bright}0.62)`);
+        fan.addColorStop(0.06, `${bright}0.2)`);
+        fan.addColorStop(0.16, `${dark}0.16)`);
+        fan.addColorStop(0.3, `${dark}0.26)`);
+        fan.addColorStop(0.43, `${bright}0.12)`);
+        fan.addColorStop(0.5, `${bright}0.4)`);
+        fan.addColorStop(0.57, `${bright}0.12)`);
+        fan.addColorStop(0.7, `${dark}0.26)`);
+        fan.addColorStop(0.84, `${dark}0.16)`);
+        fan.addColorStop(0.94, `${bright}0.2)`);
+        fan.addColorStop(1, `${bright}0.62)`);
+        light.fillStyle = fan;
+      } else {
+        light.fillStyle = across('rgba(255,247,224,0.5)', 'rgba(52,30,0,0.3)');
+      }
+      light.fill();
+      light.strokeStyle = across('rgba(255,250,232,0.85)', 'rgba(0,0,0,0.5)');
+      light.lineWidth = 1.4 * u;
+      light.beginPath();
+      light.arc(mid, mid, cap - 0.7 * u, 0, TAU);
+      light.stroke();
+      light.strokeStyle = across('rgba(255,240,200,0.3)', 'rgba(0,0,0,0.55)');
+      light.lineWidth = r - cap * 1.07;
+      light.beginPath();
+      light.arc(mid, mid, (r + cap * 1.07) / 2, 0, TAU);
+      light.stroke();
+      light.strokeStyle = across('rgba(255,246,218,0.75)', 'rgba(0,0,0,0.65)');
+      light.lineWidth = 1.2 * u;
+      light.beginPath();
+      light.arc(mid, mid, r - 0.6 * u, 0, TAU);
+      light.stroke();
+
+      // The scale: a tick per time, the ends and the middle marked longer.
+      const sc = context(dialScale);
+      sc.lineCap = 'round';
+      const last = TIMES.length - 1;
+      for (let i = 0; i <= last; i++) {
+        const a = dialAngle(i / last);
+        const major = i === 0 || i === last || i === DEFAULT_TIME;
+        const r1 = r * (major ? 1.47 : 1.37);
+        sc.strokeStyle = major ? 'rgba(224,180,106,0.85)' : 'rgba(190,198,212,0.32)';
+        sc.lineWidth = (major ? 2 : 1.2) * u;
+        sc.beginPath();
+        sc.moveTo(mid + Math.cos(a) * r * 1.27, mid + Math.sin(a) * r * 1.27);
+        sc.lineTo(mid + Math.cos(a) * r1, mid + Math.sin(a) * r1);
+        sc.stroke();
+      }
+
+      // The lever's bezel: a turned brass ring round a dark well.
+      const bz = context(leverBezel);
+      const outer = r * 0.97;
+      const inner = r * 0.76;
+      const turned = bz.createLinearGradient(mid - reach, mid - reach, mid + reach, mid + reach);
+      turned.addColorStop(0, '#f0d28c');
+      turned.addColorStop(0.45, '#b98a3c');
+      turned.addColorStop(1, '#4e3411');
+      bz.fillStyle = turned;
+      bz.beginPath();
+      bz.arc(mid, mid, outer, 0, TAU);
+      bz.arc(mid, mid, inner, 0, TAU, true);
+      bz.fill();
+      bz.lineWidth = Math.max(0.6, 0.7 * u);
+      n = 0;
+      for (let ring = inner + 1.2 * u; ring < outer - 0.8 * u; ring += 1.4 * u) {
+        const tone = scatter(n++ + 0.25);
+        bz.strokeStyle =
+          tone > 0.5
+            ? `rgba(255,238,190,${0.06 + 0.14 * (tone - 0.5)})`
+            : `rgba(60,36,6,${0.06 + 0.18 * (0.5 - tone)})`;
+        bz.beginPath();
+        bz.arc(mid, mid, ring, 0, TAU);
+        bz.stroke();
+      }
+      bz.strokeStyle = 'rgba(28,16,3,0.85)';
+      bz.lineWidth = 1.2 * u;
+      bz.beginPath();
+      bz.arc(mid, mid, outer, 0, TAU);
+      bz.stroke();
+      const well = bz.createRadialGradient(mid, mid, r * 0.2, mid, mid, inner);
+      well.addColorStop(0, '#140d04');
+      well.addColorStop(1, '#050302');
+      bz.fillStyle = well;
+      bz.beginPath();
+      bz.arc(mid, mid, inner, 0, TAU);
+      bz.fill();
+
+      // The lever's ball: a brass dome with the lamp on its upper left.
+      const kr = Math.ceil(r * 0.42);
+      knobSprite.width = 2 * kr;
+      knobSprite.height = 2 * kr;
+      const k = context(knobSprite);
+      const dome = k.createRadialGradient(kr - kr * 0.32, kr - kr * 0.38, 0, kr, kr, kr * 0.92);
+      dome.addColorStop(0, '#fbe6ae');
+      dome.addColorStop(0.35, '#d0a650');
+      dome.addColorStop(0.8, '#9c722c');
+      dome.addColorStop(1, '#5a3d12');
+      k.fillStyle = dome;
+      k.beginPath();
+      k.arc(kr, kr, kr * 0.92, 0, TAU);
+      k.fill();
+      k.strokeStyle = 'rgba(28,16,3,0.8)';
+      k.lineWidth = Math.max(1, u);
+      k.stroke();
+    };
+
+    /**
+     * Where the controls go: the dial at the lower right of the table, the
+     * lever to its left with its two engravings beside it. They sit in a strip
+     * under the row of glasses, which stays clear of them at every size.
+     */
+    const placeControls = (): void => {
+      const u = ctx.dpr;
+      const r = clamp(Math.min(ctx.width, ctx.height) * 0.034, 11 * u, 26 * u);
+      dial.r = r;
+      dial.x = ctx.width - 10 * u - 1.55 * r;
+      dial.y = ctx.height - 2.0 * r - 4 * u;
+      stripTop = dial.y - 1.5 * r;
+      controlFont = `600 ${Math.max(9 * u, Math.round(r * 0.4))}px system-ui, sans-serif`;
+      c2d.font = controlFont;
+      c2d.letterSpacing = `${1.2 * u}px`;
+      const labelWidth = Math.max(
+        c2d.measureText('TOGETHER').width,
+        c2d.measureText('ONE AT A TIME').width,
+      );
+      // Clear of the dial's ticks and of the wider of its readouts.
+      const readout = c2d.measureText('TIME  30 MIN').width / 2;
+      lever.right = dial.x - Math.max(1.75 * r, readout) - 8 * u;
+      lever.textX = lever.right - labelWidth;
+      lever.x = lever.textX - 1.45 * r;
+      lever.y = dial.y;
+      paintControls();
+    };
+
+    const overDial = (x: number, y: number): boolean =>
+      Math.hypot(x - dial.x, y - dial.y) < dial.r * 1.25;
+    const overLever = (x: number, y: number): boolean =>
+      x >= lever.x - 1.3 * dial.r && x <= lever.right && Math.abs(y - lever.y) < 1.5 * dial.r;
+    const overControls = (x: number, y: number): boolean => overDial(x, y) || overLever(x, y);
+
+    /* ---- the stream, the hand and the glass's own turning ---- */
+
+    const flipped = (g: Glass): boolean => Math.abs(g.goal) % 2 === 1;
+
+    /** Grains still in the bulb the sand is falling from. */
+    const topCount = (g: Glass, inverted: boolean): number => {
+      const nr = g.neckRow;
+      let n = 0;
+      if (inverted) for (let y = nr; y < g.h; y++) n += g.rows[y];
+      else for (let y = 0; y <= nr; y++) n += g.rows[y];
+      return n;
+    };
+
+    /** The speed grains leave the neck at, and how hard they speed up, in pixels. */
+    const fallSpeed = (g: Glass): number => BASE_RATE * g.cellY;
+
+    /**
+     * Find where the stream lands and which of the automaton's own cells the
+     * display stream stands in for. The heap's apex is the first place three
+     * rows in a row are full across the middle three columns; a stream a cell
+     * or two wide is never that dense. Rows between the neck and the apex are
+     * not drawn from the grid, so a grain is never drawn twice.
+     */
+    const refreshStream = (g: Glass, dt: number): void => {
+      const s = g.streamS;
+      const { w, h, cells, neckRow: nr } = g;
+      const mid = (w - 1) / 2;
+      const full = (y: number): boolean => {
+        if (y < 0 || y >= h) return true;
+        const row = y * w + mid;
+        return cells[row - 1] !== 0 && cells[row] !== 0 && cells[row + 1] !== 0;
+      };
+      let apex = s > 0 ? h - 1 : 0;
+      for (let y = nr + s; y >= 0 && y < h; y += s) {
+        if (full(y) && full(y + s) && full(y + 2 * s)) {
+          apex = y;
+          break;
+        }
+      }
+      const aim = (Math.abs(apex - nr) - 0.2) * g.cellY;
+      g.landD = g.landD < 0 ? aim : damp(g.landD, aim, 10, dt);
+      const lo = s > 0 ? nr + 1 : apex + 1;
+      const hi = s > 0 ? apex - 1 : nr - 1;
+      g.zy0 = lo;
+      g.zy1 = hi;
+    };
+
+    /** Start a display grain `age` seconds after it crossed the neck. */
+    const addGrain = (g: Glass, d: number, v: number, x: number, glint: boolean): void => {
+      if (g.np >= POOL) return;
+      const o = g.np++ * POOL_STRIDE;
+      const ps = g.ps;
+      ps[o] = d;
+      ps[o + 1] = v;
+      ps[o + 2] = x;
+      ps[o + 3] = glint ? (0.12 + 0.76 * rnd()) * Math.max(g.landD, 1) : -1;
+      ps[o + 4] = 0;
+      ps[o + 5] = 0.85 + 0.3 * rnd();
+      ps[o + 6] = 0;
+    };
+
+    /** Fill the display stream from the automaton's own falling cells, where one starts or resumes. */
+    const seedStream = (g: Glass): void => {
+      g.np = 0;
+      g.nb = 0;
+      const { w, cells, neckRow: nr } = g;
+      const mid = (w - 1) / 2;
+      const v0 = 0.45 * fallSpeed(g);
+      const a = (2.05 * fallSpeed(g) ** 2) / g.hi;
+      for (let y = g.zy0; y <= g.zy1; y++) {
+        for (let x = mid - STREAM_COLS; x <= mid + STREAM_COLS; x++) {
+          if (cells[y * w + x] === 0) continue;
+          const d = Math.abs(y - nr) * g.cellY;
+          addGrain(g, d, Math.sqrt(v0 * v0 + 2 * a * d), (x - mid) * g.cellX, rnd() < 0.12);
+        }
+      }
+    };
+
+    const stepStream = (g: Glass, dt: number): void => {
+      const ps = g.ps;
+      const v0 = 0.45 * fallSpeed(g);
+      const a = (2.05 * fallSpeed(g) ** 2) / g.hi;
+      const slope = g.cellY / g.cellX;
+      const unit = g.cellY / 2.2;
+      const stop = g.landD - 0.3 * g.cellY;
+      // New grains: one for each that crossed the neck, spread over the tick.
+      for (let k = 0; k < g.crossed; k++) {
+        const age = rnd() * dt;
+        addGrain(
+          g,
+          v0 * age + 0.5 * a * age * age,
+          v0 + a * age,
+          (rnd() - 0.5) * 1.4 * g.cellX,
+          rnd() < 0.12,
+        );
+      }
+      g.crossed = 0;
+      for (let k = g.np - 1; k >= 0; k--) {
+        const o = k * POOL_STRIDE;
+        const bounce = ps[o + 4] === 1;
+        ps[o + 1] += a * dt;
+        ps[o] += ps[o + 1] * dt;
+        let gone = false;
+        if (bounce) {
+          ps[o + 2] += ps[o + 6] * dt;
+          gone = ps[o] >= g.landD + Math.abs(ps[o + 2]) * slope;
+          if (gone) g.nb--;
+        } else if (ps[o] >= stop) {
+          gone = true;
+          g.glow = Math.min(0.8, g.glow + 0.12);
+          // A grain or two in a few come off the heap and settle a little way off.
+          if (g.nb < MAX_BOUNCE && g.np < POOL - 1 && rnd() < 0.4) {
+            const x = ps[o + 2];
+            const b = g.np++ * POOL_STRIDE;
+            ps[b] = stop;
+            ps[b + 1] = -(35 + 55 * rnd()) * unit;
+            ps[b + 2] = x;
+            ps[b + 3] = -1;
+            ps[b + 4] = 1;
+            ps[b + 5] = 0.8 + 0.2 * rnd();
+            ps[b + 6] = (rnd() < 0.5 ? -1 : 1) * (10 + 30 * rnd()) * unit;
+            g.nb++;
+          }
+        }
+        if (gone) {
+          const last = --g.np * POOL_STRIDE;
+          if (last !== o) for (let j = 0; j < POOL_STRIDE; j++) ps[o + j] = ps[last + j];
+        }
+      }
+      g.glow *= Math.exp(-dt / 0.22);
+    };
+
+    /** The first row down from the top of a bulb's sand in a column, or -1. */
+    const surfaceRow = (g: Glass, col: number, lower: boolean): number => {
+      const s = g.streamS;
+      const { w, h, raw, neckRow: nr } = g;
+      let y = lower ? nr + s : s > 0 ? 0 : h - 1;
+      const end = lower ? (s > 0 ? h : -1) : nr;
+      for (; y !== end; y += s) {
+        if (raw[y * w + col] >= 0.55) return y;
+      }
+      return -1;
+    };
+
+    const stepTwinkles = (g: Glass, dt: number): void => {
+      const tw = g.tw;
+      let free = -1;
+      for (let k = 0; k < TWINKLES; k++) {
+        const o = k * TWINKLE_STRIDE;
+        if (tw[o + 3] > 0) {
+          tw[o + 2] += dt;
+          if (tw[o + 2] >= tw[o + 3]) tw[o + 3] = 0;
+        }
+        if (tw[o + 3] <= 0) free = k;
+      }
+      // About one new glint every couple of seconds on each glass, no more.
+      if (free >= 0 && g.calm > 0.9 && rnd() < dt * 0.5) {
+        const o = free * TWINKLE_STRIDE;
+        tw[o] = 2 + Math.floor(rnd() * (g.w - 4));
+        tw[o + 1] = rnd() < 0.5 ? 0 : 1;
+        tw[o + 2] = 0;
+        tw[o + 3] = 2.6 + 2 * rnd();
+      }
+    };
+
+    /** Put all of a glass's sand in the bulb it would rest in, the way up it now is. */
+    const settleBottom = (g: Glass): void => {
+      const inverted = flipped(g);
+      seedSand(g, 0);
+      if (inverted) {
+        const { w, h, cells, rows } = g;
+        for (let y = 0; y < h >> 1; y++) {
+          const a = y * w;
+          const b = (h - 1 - y) * w;
+          for (let x = 0; x < w; x++) {
+            const t = cells[a + x];
+            cells[a + x] = cells[b + x];
+            cells[b + x] = t;
+          }
+          const n = rows[y];
+          rows[y] = rows[h - 1 - y];
+          rows[h - 1 - y] = n;
+        }
+        g.dir = 6;
+      }
+      g.np = 0;
+      g.nb = 0;
+      g.streamS = 0;
+      g.phase = 0;
+      g.seen = false;
+      g.timer = 0;
+      g.dirty = true;
+    };
+
+    /** In One at a time the glass with most to pour keeps going and the rest come to rest. */
+    const toRelay = (): void => {
+      let keep = -1;
+      let best = 0;
+      for (let i = 0; i < count; i++) {
+        const g = glasses[i];
+        const v = topCount(g, flipped(g)) + g.np;
+        if (v > best) {
+          best = v;
+          keep = i;
+        }
+      }
+      for (let i = 0; i < count; i++) if (i !== keep) settleBottom(glasses[i]);
+    };
+
+    /** Back to All together: the glasses that were resting turn themselves over, one after another. */
+    const toTogether = (): void => {
+      for (let i = 0; i < count; i++) {
+        const g = glasses[i];
+        if (g.phase === 0 && !g.seen) g.timer = -i * 0.4;
+      }
+    };
+
+    const setRelay = (on: boolean): void => {
+      if (on === lever.relay) return;
+      lever.relay = on;
+      if (relayOn()) toRelay();
+      else toTogether();
+    };
+
+    const flip = (g: Glass, slow = false): void => {
       g.goal += 1;
       g.tweenFrom = g.theta;
       g.tweenT = 0;
       g.tweenOn = true;
+      g.slow = slow;
       g.nudge = 0;
       g.nudgeT = 0;
+      g.phase = 1;
+      g.seen = false;
+      g.timer = 0;
       // A flip started mid-turn has less far to go, so it takes less time.
-      g.tweenDur = FLIP_SECONDS * clamp(Math.abs(g.goal * Math.PI - g.theta) / Math.PI, 0.5, 1.2);
+      const left = clamp(Math.abs(g.goal * Math.PI - g.theta) / Math.PI, 0.5, 1.2);
+      g.tweenDur = (slow ? SLOW_FLIP : FLIP_SECONDS) * left;
     };
 
     const stopFlip = params.onAction('flip', () => {
@@ -1128,22 +1822,85 @@ export default defineToy({
       }
     });
 
+    /** The next glass to the right, wrapping round, that is resting, or -1. */
+    const nextResting = (from: number): number => {
+      for (let k = 1; k < count; k++) {
+        const j = (from + k) % count;
+        if (glasses[j].phase === 0 && glasses[j].delay <= 0) return j;
+      }
+      return -1;
+    };
+
+    /** Whether any glass but this one is still pouring, or waiting to hand on its turn. */
+    const othersRunning = (self: number): boolean => {
+      for (let i = 0; i < count; i++) if (i !== self && glasses[i].phase > 0) return true;
+      return false;
+    };
+
     layout();
     buildLut();
+
+    let autoWas = true;
+    let idleFor = 0;
+
+    /** Hands and the wheel on the dial and the lever. Returns true if the pointer is on either. */
+    const handleControls = (dt: number): boolean => {
+      const over = pointer.inside && overDial(pointer.x, pointer.y);
+      // A press lands where the button went down, not where the hand is by now.
+      const grabbed = pointer.pressed && overDial(pointer.pressX, pointer.pressY);
+      if (grabbed) dial.held = true;
+      const thrown = pointer.pressed && overLever(pointer.pressX, pointer.pressY);
+      if (thrown) setRelay(!lever.relay);
+      const onLever = pointer.inside && overLever(pointer.x, pointer.y);
+      if (!pointer.primary && dial.held) {
+        dial.held = false;
+        dial.norm = timeIndex() / (TIMES.length - 1);
+      }
+      if (dial.held) {
+        // Drag up to turn it up and down to turn it down. Only motion after
+        // the press counts: on the press tick, dy still holds the hover that
+        // brought the hand to the dial.
+        const dy = grabbed ? pointer.y - pointer.pressY : pointer.dy;
+        dial.norm = clamp(dial.norm - dy / (DIAL_DRAG * ctx.dpr), 0, 1);
+      }
+      if (pointer.notches !== 0 && over) {
+        // The wheel clicks the dial round one detent at a time.
+        const at = timeIndex() - pointer.notches;
+        dial.norm = clamp(at, 0, TIMES.length - 1) / (TIMES.length - 1);
+        dial.flash = 1;
+      }
+      dial.hover = damp(dial.hover, over ? 1 : 0, 18, dt);
+      dial.press = damp(dial.press, dial.held ? 1 : 0, 26, dt);
+      dial.flash = damp(dial.flash, 0, 8, dt);
+      const target = dial.held ? dial.norm : timeIndex() / (TIMES.length - 1);
+      dial.shown = damp(dial.shown, target, 30, dt);
+      lever.hover = damp(lever.hover, onLever ? 1 : 0, 18, dt);
+      const goal = lever.relay ? 1 : 0;
+      lever.shown += clamp(goal - lever.shown, -dt / THROW, dt / THROW);
+      return over || onLever || grabbed || thrown || dial.held;
+    };
 
     const update = (dt: number): void => {
       tick = dt;
       if (Math.round(params.num('glasses')) !== count) layout();
       if (params.str('sand') !== sandKey) buildLut();
-      const flow = params.num('flow');
       const dpr = ctx.dpr;
+      const auto = params.bool('auto');
+      if (auto && !autoWas) for (let i = 0; i < count; i++) glasses[i].timer = -i * 0.3;
+      autoWas = auto;
+      const seconds = TIMES[timeIndex()];
 
-      const hit = pointer.inside || held >= 0 ? pick(pointer.x, pointer.y) : -1;
+      const onControls = handleControls(dt);
+      const relay = relayOn();
+      const hit = !onControls && (pointer.inside || held >= 0) ? pick(pointer.x, pointer.y) : -1;
 
       /* Press, drag and release. A press that never travels is a click: a flip. */
       // Where the press began, not where the pointer is when the tick runs: a
       // hand that moved on before the tick would otherwise lose its first travel.
-      const pressHit = held < 0 && pointer.pressed ? pick(pointer.pressX, pointer.pressY) : -1;
+      const pressHit =
+        held < 0 && pointer.pressed && !overControls(pointer.pressX, pointer.pressY)
+          ? pick(pointer.pressX, pointer.pressY)
+          : -1;
       if (pressHit >= 0) {
         held = pressHit;
         startX = pointer.pressX;
@@ -1215,6 +1972,8 @@ export default defineToy({
         }
       }
 
+      let anyRunning = false;
+      let allStill = true;
       for (let i = 0; i < count; i++) {
         const g = glasses[i];
 
@@ -1232,7 +1991,7 @@ export default defineToy({
           g.tweenT += dt;
           const u = Math.min(1, g.tweenT / g.tweenDur);
           const goal = g.goal * Math.PI;
-          const next = g.tweenFrom + (goal - g.tweenFrom) * flipEase(u);
+          const next = g.tweenFrom + (goal - g.tweenFrom) * (g.slow ? slowEase(u) : flipEase(u));
           g.omega = (next - g.theta) / dt;
           g.theta = next;
           if (u >= 1) {
@@ -1266,10 +2025,94 @@ export default defineToy({
           g.dir = (((Math.round(ang / EIGHTH) % 8) + 8) % 8) | 0;
         }
 
-        g.acc += BASE_RATE * flow * dt;
+        /* Upright and still: the stream is drawn as a thread of display grains. */
+        const inverted = flipped(g);
+        const still =
+          !g.tweenOn &&
+          !(held === i && g.dragging) &&
+          g.delay <= 0 &&
+          g.dir === (inverted ? 6 : 2) &&
+          Math.abs(g.theta - g.goal * Math.PI) < 0.04 &&
+          Math.abs(g.omega) < 0.2;
+        const s = still ? (inverted ? -1 : 1) : 0;
+        if (s !== g.streamS) {
+          g.streamS = s;
+          g.np = 0;
+          g.nb = 0;
+          g.landD = -1;
+          g.dirty = true;
+          g.zy0 = 0;
+          g.zy1 = -1;
+          if (s !== 0) {
+            refreshStream(g, dt);
+            seedStream(g);
+          }
+        }
+        g.calm = damp(g.calm, s !== 0 ? 1 : 0, 4, dt);
+        allStill = allStill && s !== 0;
+
+        // The pace: this glass earns the grains of a full pour over the time set.
+        // A second of the set time goes on the turn and the last grains landing.
+        const perStep = g.total / (seconds - 1) / BASE_RATE;
+        g.acc += BASE_RATE * dt;
         const steps = Math.min(MAX_STEPS, Math.floor(g.acc));
         g.acc = Math.min(g.acc - steps, 1);
-        for (let k = 0; k < steps; k++) step(g, g.pass);
+        for (let k = 0; k < steps; k++) {
+          g.credit = Math.min(g.credit + perStep, 2);
+          step(g);
+        }
+        g.fresh = true;
+
+        if (s !== 0) {
+          refreshStream(g, dt);
+          stepStream(g, dt);
+          stepTwinkles(g, dt);
+        } else {
+          g.crossed = 0;
+          g.tw.fill(0);
+        }
+
+        /* Running dry: a glass with nothing left above and nothing in the air waits, then turns. */
+        if (s !== 0) {
+          const top = topCount(g, inverted);
+          if (top > 0) {
+            g.seen = true;
+            g.phase = 1;
+            g.timer = 0;
+          } else if (g.np === 0) {
+            g.phase = g.seen ? 2 : 0;
+            if (!auto) g.timer = 0;
+            else if (!relay || g.seen) {
+              g.timer += dt;
+              if (g.timer >= PAUSE) {
+                g.seen = false;
+                g.timer = 0;
+                if (!relay) {
+                  flip(g, true);
+                } else {
+                  g.phase = 0;
+                  // A click can set a second glass going. The first to finish
+                  // then just rests, so the run comes back to one at a time.
+                  const j = othersRunning(i) ? -1 : nextResting(i);
+                  if (j >= 0) flip(glasses[j], true);
+                }
+              }
+            }
+          }
+        }
+        if (g.phase > 0) anyRunning = true;
+
+        // The running glass is picked out in One at a time, easing over about a
+        // second. It shows only as far as the lever is thrown, and a glass on
+        // its own counts as running too, or it would stay dimmed.
+        g.spot = damp(g.spot, g.phase > 0 ? 1 : 0, 3, dt);
+      }
+
+      // If every glass is at rest in One at a time, the first starts the run again.
+      idleFor = relay && auto && !anyRunning && allStill ? idleFor + dt : 0;
+      if (idleFor >= PAUSE) {
+        idleFor = 0;
+        flip(glasses[0], true);
       }
     };
 
@@ -1282,8 +2125,15 @@ export default defineToy({
      * turned, which relights all of it.
      */
     const paintSand = (g: Glass, angle: number): void => {
-      const { w, h, cells, mask, dens, slopeX, slopeY, tex, halfPx, pixels, pw } = g;
-      const full = g.dirty || !(Math.abs(angle - g.litAngle) < 0.003);
+      const { w, h, cells, mask, raw, dens, slopeX, slopeY, tex, halfPx, pixels, pw } = g;
+      const snap = g.dirty;
+      const full = snap || !(Math.abs(angle - g.litAngle) < 0.003);
+      // The box the grains moved in, kept to carry on with if the density has
+      // not yet caught up with them.
+      const kx0 = g.dx0;
+      const kx1 = g.dx1;
+      const ky0 = g.dy0;
+      const ky1 = g.dy1;
       let x0: number;
       let x1: number;
       let y0: number;
@@ -1307,8 +2157,12 @@ export default defineToy({
       g.dirty = false;
       g.litAngle = angle;
 
-      // The smoothed field: grains over glass cells in each 3x3, so the sand
-      // stays solid right up to the walls.
+      // The raw field: grains over glass cells in each 3x3, so the sand stays
+      // solid right up to the walls. The stream's own cells are left out where
+      // the display grains stand in for them.
+      const midc = (w - 1) / 2;
+      const zy0 = g.zy0;
+      const zy1 = g.zy1;
       for (let y = y0; y <= y1; y++) {
         for (let x = x0; x <= x1; x++) {
           let n = 0;
@@ -1316,16 +2170,45 @@ export default defineToy({
           for (let j = -1; j <= 1; j++) {
             const yy = y + j;
             if (yy < 0 || yy >= h) continue;
+            const hidden = yy >= zy0 && yy <= zy1;
             for (let i = -1; i <= 1; i++) {
               const xx = x + i;
               if (xx < 0 || xx >= w) continue;
               const c = yy * w + xx;
               if (mask[c] === 0) continue;
               n++;
-              if (cells[c] !== 0) s++;
+              if (cells[c] !== 0 && !(hidden && Math.abs(xx - midc) <= STREAM_COLS)) s++;
             }
           }
-          dens[y * w + x] = n > 0 ? s / n : 0;
+          raw[y * w + x] = n > 0 ? s / n : 0;
+        }
+      }
+      // What the light sees follows it with a short lag, so a surface that
+      // drains one cell at a time is drawn gliding.
+      const follow = snap ? 1 : g.fresh ? 1 - Math.exp(-tick / RELAX) : 0;
+      g.fresh = false;
+      let behind = 0;
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          const c = y * w + x;
+          const d = dens[c] + (raw[c] - dens[c]) * follow;
+          dens[c] = d;
+          const off = raw[c] - d;
+          if (off > behind) behind = off;
+          else if (-off > behind) behind = -off;
+        }
+      }
+      if (behind > 0.004) {
+        if (full) {
+          g.dx0 = 0;
+          g.dx1 = w - 1;
+          g.dy0 = 0;
+          g.dy1 = h - 1;
+        } else {
+          g.dx0 = kx0;
+          g.dx1 = kx1;
+          g.dy0 = ky0;
+          g.dy1 = ky1;
         }
       }
       // Its slope, across four cells, so the light falls on the whole face of
@@ -1403,7 +2286,8 @@ export default defineToy({
           const nx = Math.min(w - 1, Math.max(0, Math.round(fx)));
           const near = ny * w + nx;
           const v = cells[near];
-          if (v !== 0 && dens[near] < LONE) {
+          const streamCell = ny >= zy0 && ny <= zy1 && Math.abs(nx - midc) <= STREAM_COLS;
+          if (v !== 0 && raw[near] < LONE && !streamCell) {
             // A grain on its own: a round grain, its edge smoothed over a pixel.
             const rx = fx - nx;
             const dist = Math.sqrt(rx * rx + ry * ry);
@@ -1467,6 +2351,86 @@ export default defineToy({
       g.sandCtx.putImageData(g.image, 0, 0, px0, py0, px1 - px0, py1 - py0);
     };
 
+    /** The display stream, its landing glow and the glints on the sand, in the glass's own frame. */
+    const drawStream = (g: Glass, alpha: number): void => {
+      const s = g.streamS;
+      if (s === 0) return;
+      const ps = g.ps;
+      const sz = 0.55 * (g.cellX + g.cellY);
+      const unit = Math.max(1, ctx.dpr);
+      const reach = 0.05 * g.hi;
+      c2d.globalAlpha = 0.96;
+      c2d.fillStyle = grainFill;
+      for (let k = 0; k < g.np; k++) {
+        const o = k * POOL_STRIDE;
+        const bounce = ps[o + 4] === 1;
+        const d = ps[o] + ps[o + 1] * alpha * tick;
+        const size = sz * ps[o + 5];
+        // A falling grain is a touch longer than it is wide: it is moving.
+        const len = bounce ? size : size + Math.max(0, ps[o + 1]) * 0.0045;
+        c2d.fillRect(ps[o + 2] - size / 2, s * d - len / 2, size, len);
+      }
+      // A few grains catch the lamp as they pass through its light.
+      c2d.fillStyle = '#fff6dc';
+      for (let k = 0; k < g.np; k++) {
+        const o = k * POOL_STRIDE;
+        const at = ps[o + 3];
+        if (at < 0) continue;
+        const d = ps[o] + ps[o + 1] * alpha * tick;
+        const near = (d - at) / reach;
+        const lit = Math.exp(-near * near);
+        if (lit < 0.1) continue;
+        const size = sz * (1.1 + 0.9 * lit);
+        const x = ps[o + 2];
+        const y = s * d;
+        c2d.globalAlpha = 0.85 * lit;
+        c2d.fillRect(x - size / 2, y - size / 2, size, size);
+        c2d.globalAlpha = 0.3 * lit;
+        c2d.fillRect(x - size * 0.9, y - unit * 0.3, size * 1.8, unit * 0.6);
+        c2d.fillRect(x - unit * 0.3, y - size * 0.9, unit * 0.6, size * 1.8);
+      }
+      c2d.globalAlpha = 1;
+      // Where it lands, the heap brightens a little.
+      if (g.glow > 0.01) {
+        const rg = g.r * 0.34;
+        c2d.globalCompositeOperation = 'lighter';
+        c2d.globalAlpha = Math.min(0.5, g.glow * 0.5);
+        c2d.drawImage(lightSprite, -rg, s * g.landD - rg, 2 * rg, 2 * rg);
+        c2d.globalCompositeOperation = 'source-over';
+        c2d.globalAlpha = 1;
+      }
+    };
+
+    /** Slow glints on the surfaces of the sand, like light catching quartz. */
+    const drawTwinkles = (g: Glass): void => {
+      if (g.calm < 0.02) return;
+      const s = g.streamS;
+      if (s === 0) return;
+      const tw = g.tw;
+      const unit = Math.max(1, ctx.dpr);
+      const rg = 3.2 * unit;
+      for (let k = 0; k < TWINKLES; k++) {
+        const o = k * TWINKLE_STRIDE;
+        if (tw[o + 3] <= 0) continue;
+        const col = tw[o];
+        const row = surfaceRow(g, col, tw[o + 1] === 1);
+        if (row < 0) continue;
+        const life = Math.sin((Math.PI * tw[o + 2]) / tw[o + 3]);
+        const a = 0.55 * life * life * g.calm;
+        const x = (col + 0.5 - g.w / 2) * g.cellX;
+        const y = (row + 0.5 - g.h / 2) * g.cellY - s * 0.5 * g.cellY;
+        c2d.globalCompositeOperation = 'lighter';
+        c2d.globalAlpha = a;
+        c2d.drawImage(lightSprite, x - rg, y - rg, 2 * rg, 2 * rg);
+        c2d.globalCompositeOperation = 'source-over';
+        c2d.globalAlpha = a * 0.7;
+        c2d.fillStyle = '#fff6dc';
+        c2d.fillRect(x - rg, y - unit * 0.3, 2 * rg, unit * 0.6);
+        c2d.fillRect(x - unit * 0.3, y - rg, unit * 0.6, 2 * rg);
+      }
+      c2d.globalAlpha = 1;
+    };
+
     const drawGlass = (g: Glass, alpha: number): void => {
       const angle = g.theta + (g.tweenOn || g.dragging ? 0 : g.omega * alpha * tick);
       // The glass looks the same upside down, so the frame is drawn at the
@@ -1508,18 +2472,140 @@ export default defineToy({
       c2d.translate(cx, cy);
       c2d.rotate(angle);
       c2d.drawImage(g.sand, -g.pw / 2, -g.ph / 2);
+      drawStream(g, alpha);
+      drawTwinkles(g);
       c2d.restore();
 
       c2d.save();
       c2d.translate(cx, cy);
       c2d.rotate(frame);
       c2d.drawImage(g.front, -g.front.width / 2, -g.front.height / 2);
+      // The lamp's highlight stays where the lamp is, so that as the glass
+      // turns, the light slides across the curved glass.
+      c2d.clip(g.bulb);
+      c2d.rotate(-frame);
+      c2d.globalCompositeOperation = 'lighter';
+      c2d.translate(-0.4 * g.r, -0.12 * g.hs);
+      c2d.rotate(0.14);
+      c2d.globalAlpha = 0.2;
+      c2d.drawImage(lightSprite, -0.16 * g.r, -0.46 * g.hs, 0.32 * g.r, 0.92 * g.hs);
+      c2d.globalAlpha = 0.34;
+      c2d.drawImage(lightSprite, -0.04 * g.r, -0.4 * g.hs, 0.08 * g.r, 0.8 * g.hs);
       c2d.restore();
+
+      // In One at a time the glasses that are not running are a little dimmer.
+      const dim = 0.17 * lever.shown * (1 - g.spot);
+      if (dim > 0.004) {
+        c2d.save();
+        c2d.translate(cx, cy);
+        c2d.rotate(frame);
+        c2d.globalAlpha = dim;
+        c2d.fillStyle = '#0a0604';
+        c2d.fill(g.body);
+        c2d.restore();
+      }
+    };
+
+    /** The dial and the lever, drawn on the table at the lower right. */
+    const drawControls = (): void => {
+      const u = ctx.dpr;
+      const r = dial.r;
+      const mid = dialBase.width / 2;
+      c2d.globalAlpha = 1;
+      c2d.font = controlFont;
+      c2d.letterSpacing = `${1.2 * u}px`;
+      c2d.textBaseline = 'middle';
+
+      /* The Time dial. */
+      c2d.drawImage(dialBase, dial.x - mid, dial.y - mid);
+      c2d.drawImage(dialScale, dial.x - mid, dial.y - mid);
+      // The run of the scale that is turned on, in lit brass.
+      const a = dialAngle(dial.shown);
+      const lit = Math.max(dial.hover, dial.press, dial.flash);
+      c2d.strokeStyle = `rgba(240,200,120,${0.55 + 0.35 * lit})`;
+      c2d.lineWidth = 2 * u;
+      c2d.lineCap = 'round';
+      c2d.beginPath();
+      c2d.arc(dial.x, dial.y, r * 1.2, DIAL_START, Math.max(DIAL_START + 0.001, a));
+      c2d.stroke();
+      const scale = 1 - 0.05 * dial.press;
+      c2d.save();
+      c2d.translate(dial.x, dial.y);
+      c2d.scale(scale, scale);
+      c2d.rotate(a + Math.PI / 2);
+      c2d.drawImage(dialBody, -mid, -mid);
+      c2d.rotate(-(a + Math.PI / 2));
+      c2d.drawImage(dialLight, -mid, -mid);
+      c2d.restore();
+      c2d.textAlign = 'center';
+      c2d.fillStyle = 'rgba(224, 180, 106, 0.66)';
+      const text = `TIME  ${timeLabel(TIMES[timeIndex()])}`;
+      const half = c2d.measureText(text).width / 2;
+      const x = Math.max(half + 4 * u, Math.min(ctx.width - half - 4 * u, dial.x));
+      c2d.fillText(text, x, dial.y + r * 1.62);
+
+      /* The Run lever: a bat on a brass bezel, thrown up for Together and down for One at a time. */
+      const e = lever.shown * lever.shown * (3 - 2 * lever.shown);
+      c2d.drawImage(dialBase, lever.x - mid, lever.y - mid);
+      c2d.drawImage(leverBezel, lever.x - mid, lever.y - mid);
+      const phi = Math.PI * e;
+      const reach = 0.78 * r;
+      const tipX = lever.x + 0.16 * r * Math.sin(phi);
+      const tipY = lever.y - Math.cos(phi) * reach;
+      c2d.lineCap = 'round';
+      c2d.strokeStyle = 'rgba(8, 5, 1, 0.75)';
+      c2d.lineWidth = r * 0.26;
+      c2d.beginPath();
+      c2d.moveTo(lever.x + 0.04 * r, lever.y + 0.05 * r);
+      c2d.lineTo(tipX + 0.05 * r, tipY + 0.07 * r);
+      c2d.stroke();
+      c2d.strokeStyle = '#a97c30';
+      c2d.lineWidth = r * 0.2;
+      c2d.beginPath();
+      c2d.moveTo(lever.x, lever.y);
+      c2d.lineTo(tipX, tipY);
+      c2d.stroke();
+      c2d.strokeStyle = 'rgba(255, 238, 190, 0.7)';
+      c2d.lineWidth = r * 0.05;
+      c2d.beginPath();
+      c2d.moveTo(lever.x - 0.05 * r, lever.y);
+      c2d.lineTo(tipX - 0.05 * r, tipY);
+      c2d.stroke();
+      const kr = knobSprite.width / 2;
+      const grow = 1 + 0.3 * Math.sin(phi);
+      c2d.drawImage(knobSprite, tipX - kr * grow, tipY - kr * grow, 2 * kr * grow, 2 * kr * grow);
+      c2d.fillStyle = 'rgba(255, 236, 190, 0.2)';
+      if (lever.hover > 0.01) {
+        c2d.globalAlpha = 0.25 * lever.hover;
+        c2d.beginPath();
+        c2d.arc(lever.x, lever.y, r * 0.97, 0, TAU);
+        c2d.fill();
+        c2d.globalAlpha = 1;
+      }
+      // The two engravings: the one the lever points at is lit.
+      c2d.textAlign = 'left';
+      c2d.fillStyle = `rgba(224, 180, 106, ${0.88 - 0.5 * e})`;
+      c2d.fillText('TOGETHER', lever.textX, lever.y - 0.72 * r);
+      c2d.fillStyle = `rgba(224, 180, 106, ${0.38 + 0.5 * e})`;
+      c2d.fillText('ONE AT A TIME', lever.textX, lever.y + 0.72 * r);
     };
 
     const render = (alpha: number): void => {
       c2d.globalAlpha = 1;
       c2d.drawImage(tableSprite, 0, 0);
+      // In One at a time the running glass stands in a warm pool of light on the table.
+      c2d.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < count; i++) {
+        const g = glasses[i];
+        const lamp = 0.5 * g.spot * lever.shown;
+        if (lamp < 0.01) continue;
+        c2d.globalAlpha = lamp;
+        c2d.drawImage(warmSprite, g.x - 2.5 * g.r, g.baseY - 0.7 * g.r, 5 * g.r, 1.3 * g.r);
+        c2d.globalAlpha = lamp * 0.4;
+        c2d.drawImage(warmSprite, g.x - 1.5 * g.r, g.baseY - g.hs * 0.9, 3 * g.r, g.hs * 1.0);
+      }
+      c2d.globalCompositeOperation = 'source-over';
+      c2d.globalAlpha = 1;
       // Glasses at rest first, so one being turned passes in front of its neighbours.
       for (let pass = 0; pass < 2; pass++) {
         for (let i = 0; i < count; i++) {
@@ -1528,6 +2614,7 @@ export default defineToy({
           if (moving === (pass === 1)) drawGlass(g, alpha);
         }
       }
+      drawControls();
     };
 
     const instance: ToyInstance = {
