@@ -46,6 +46,8 @@ const BRUSH_GRIP = 0.4;
 const FLASH = 0.4;
 /** Seconds the "Smooth it over" front takes to cross the garden. */
 const SWEEP = 0.8;
+/** A resize this soon after opening is the layout settling, not the user. */
+const OPENING = 0.5;
 
 /**
  * Shading. The light is a unit vector from the upper left and fairly low, so
@@ -697,6 +699,18 @@ export default defineToy({
     const allocate = (): void => {
       const key = `${ctx.width}x${ctx.height}`;
       if (key === built) return;
+      // The first layout pass often measures the container before it has
+      // settled, so a resize that soon is still the opening: seed afresh.
+      // After that a resize keeps the garden the person has made.
+      const keep = built !== '' && ctx.time > OPENING;
+      const oldH = h;
+      const oldGrain = grain;
+      const oldBumpX = bumpX;
+      const oldBumpY = bumpY;
+      const oldGlint = glint;
+      const oldW = gw;
+      const oldRows = gh;
+      const oldCell = cell;
       built = key;
       let size = Math.max(1, CELL_CSS * ctx.dpr);
       if ((ctx.width * ctx.height) / (size * size) > MAX_CELLS) {
@@ -747,12 +761,43 @@ export default defineToy({
       sandCanvas.height = gh;
       image = sandCtx.createImageData(gw, gh);
       pixels = new Uint32Array(image.data.buffer);
+      stroking = false;
+      smoothing = false;
+      if (keep) {
+        // Carry the sand across: each new cell takes the old cell under its
+        // centre, which is an exact copy when the cell size is unchanged, and
+        // anything the old field did not cover starts flat.
+        const ratio = cell / oldCell;
+        for (let j = 0; j < gh; j++) {
+          const oj = Math.floor((j + 0.5) * ratio);
+          if (oj >= oldRows) continue;
+          for (let i = 0; i < gw; i++) {
+            const oi = Math.floor((i + 0.5) * ratio);
+            if (oi >= oldW) continue;
+            const k = j * gw + i;
+            const ok = oj * oldW + oi;
+            h[k] = oldH[ok];
+            grain[k] = oldGrain[ok];
+            bumpX[k] = oldBumpX[ok];
+            bumpY[k] = oldBumpY[ok];
+            glint[k] = oldGlint[ok];
+          }
+        }
+        // Stones stay where they were, pulled in if the window shrank past them.
+        for (const stone of stones) {
+          stone.x = clamp(stone.x, 0, ctx.width);
+          stone.y = clamp(stone.y, 0, ctx.height);
+        }
+        held = -1;
+        front = front >= 0 ? front / ratio : -1;
+        sweepFrom /= ratio;
+        markAll();
+        return;
+      }
       stoneCount = clamp(Math.round(params.num('stones')), 0, MAX_STONES);
       placeStones(stoneCount);
       rakePattern();
       front = -1;
-      stroking = false;
-      smoothing = false;
     };
 
     allocate();
@@ -834,11 +879,12 @@ export default defineToy({
 
       /* Grabbing a stone. */
       if (pointer.pressed) {
-        const grabbed = stoneUnder(px, py);
+        // Act where the button went down: by this tick the hand may have moved on.
+        const grabbed = stoneUnder(pointer.pressX, pointer.pressY);
         if (grabbed >= 0) {
           held = grabbed;
-          heldDx = stones[grabbed].x - px;
-          heldDy = stones[grabbed].y - py;
+          heldDx = stones[grabbed].x - pointer.pressX;
+          heldDy = stones[grabbed].y - pointer.pressY;
           // Lift it to the top of the pile, so it draws over the others.
           const [stone] = stones.splice(grabbed, 1);
           stones.push(stone);
@@ -847,10 +893,11 @@ export default defineToy({
           stroking = true;
           fresh = true;
           histCount = 0;
-          // The stroke starts here, not where the cursor was a tick ago.
-          lastX = px;
-          lastY = py;
-          moved = 0;
+          // The stroke starts where the button went down, not where the cursor
+          // was before it, and the travel since then counts toward the drag.
+          lastX = pointer.pressX;
+          lastY = pointer.pressY;
+          moved = Math.hypot(px - lastX, py - lastY);
         }
       }
       if (!pointer.primary) {
