@@ -262,8 +262,13 @@ export default defineToy({
       syncArms();
       syncDetents();
 
-      const rx = pointer.x - cx;
-      const ry = pointer.y - cy;
+      // A hand that has hold of something is where its stroke ends, and moves as
+      // its stroke does, up to and including the tick it lets go. A free hand is
+      // the cursor.
+      const { stroke } = pointer;
+      const holding = pointer.pressed || grab !== NONE;
+      const rx = (holding ? stroke.toX : pointer.x) - cx;
+      const ry = (holding ? stroke.toY : pointer.y) - cy;
       const distance = Math.hypot(rx, ry);
       // Turning is movement across the lever arm, divided by its length. Close
       // to the centre the arm goes to zero and a pixel of jitter would become a
@@ -285,10 +290,8 @@ export default defineToy({
         handVx = 0;
         handVy = 0;
       }
-      // Movement this tick. On the press tick it starts at the press point, so
-      // hover motion before the click is not dragged into the grab.
-      const moveX = pointer.pressed ? pointer.x - pointer.pressX : pointer.dx;
-      const moveY = pointer.pressed ? pointer.y - pointer.pressY : pointer.dy;
+      const moveX = holding ? stroke.toX - stroke.fromX : pointer.dx;
+      const moveY = holding ? stroke.toY - stroke.fromY : pointer.dy;
       handVx = damp(handVx, moveX / dt, HAND_RATE, dt);
       handVy = damp(handVy, moveY / dt, HAND_RATE, dt);
 

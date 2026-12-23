@@ -135,15 +135,26 @@ export default defineToy({
 
       if (pointer.inside) touched = true;
       const idle = !touched;
+      // A button's pull belongs where the button was held, not where the cursor
+      // has gone since. Hovering, the magnet is the cursor.
+      const { stroke } = pointer;
       // Two sines at unrelated frequencies, so the path never repeats tightly.
-      magnetX = idle ? ctx.width * (0.5 + 0.3 * Math.sin(ctx.time * 0.55)) : pointer.x;
-      magnetY = idle ? ctx.height * (0.5 + 0.26 * Math.sin(ctx.time * 0.87)) : pointer.y;
+      magnetX = idle
+        ? ctx.width * (0.5 + 0.3 * Math.sin(ctx.time * 0.55))
+        : stroke.active
+          ? stroke.toX
+          : pointer.x;
+      magnetY = idle
+        ? ctx.height * (0.5 + 0.26 * Math.sin(ctx.time * 0.87))
+        : stroke.active
+          ? stroke.toY
+          : pointer.y;
 
-      const magnetActive = (idle || pointer.inside) && magnetStrength > 0;
+      const magnetActive = (idle || pointer.inside || stroke.active) && magnetStrength > 0;
       magnetLive = magnetActive;
       const reach = short * 0.55;
-      const repelling = pointer.secondary;
-      const grabbing = pointer.primary;
+      const repelling = stroke.secondary;
+      const grabbing = stroke.primary;
 
       for (const particle of particles) {
         particle.vy += gravity * dt;

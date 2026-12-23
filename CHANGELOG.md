@@ -72,8 +72,14 @@ All notable changes to this project are documented here. The format follows
   `pointer.notches` counts whole wheel clicks. See the pointer section of
   `docs/TOY_API.md`.
 
+- **`pointer.stroke`** in the SDK: the movement a tick made with a button held,
+  for either button, from exactly where it went down to exactly where it came
+  up. Every toy draws, drags and throws with it.
+
 ### Changed
 
+- A press counts only if it began on the canvas. A button that went down on the
+  panel and was dragged in used to repeat the last click.
 - A click shorter than one simulation tick is no longer dropped. The press is
   held until the next tick, so `pointer.down` and `pointer.primary` are true
   for at least one tick per click.
@@ -102,7 +108,12 @@ All notable changes to this project are documented here. The format follows
   more grid per Reset) and restarts the toy clock, so Bubble Wrap shows its
   bubbles straight after Reset.
 - A cursor resting where a toy opens no longer pops a bubble in the corner.
-- Falling Sand and Lava Lamp no longer act on hover motion from before a click.
+- Moving the mouse just before or after a click no longer counts as part of it,
+  in any toy. A right-click in Falling Sand could erase along the hover that led
+  to it, letting go of the Spinner and moving away could throw it, and
+  Hourglasses could miss a flip.
+- The last movement before a release is no longer lost, so a quick flick in
+  Newton's Cradle throws as hard as it was made.
 - A toy declaring an invalid `tickRate` is rejected instead of freezing the app.
 
 ### Security

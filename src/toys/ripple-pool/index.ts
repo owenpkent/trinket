@@ -203,17 +203,19 @@ export default defineToy({
       const damping = params.num('damping');
       const force = params.num('force');
 
-      if (pointer.inside) {
+      const { stroke } = pointer;
+      if (stroke.active) {
+        // A held button is a finger in the water: a steady, heavy dent.
+        const reach = Math.max(4, 0.022 * gridW);
+        disturb(stroke.toX / scale, stroke.toY / scale, reach, 21 * force);
+      } else if (pointer.inside) {
         const x = pointer.x / scale;
         const y = pointer.y / scale;
         const px = pointer.px / scale;
         const py = pointer.py / scale;
         const travelled = Math.hypot(x - px, y - py);
 
-        if (pointer.down) {
-          // A held button is a finger in the water: a steady, heavy dent.
-          disturb(x, y, Math.max(4, 0.022 * gridW), 21 * force);
-        } else if (travelled > 0.25) {
+        if (travelled > 0.25) {
           // Drawing a wake along the path keeps fast movement from stippling.
           const steps = Math.min(24, Math.max(1, Math.ceil(travelled)));
           const strength = clamp(travelled * 0.6, 0.5, 9) * force;

@@ -38,6 +38,15 @@ export function createPointerTracker(canvas: HTMLCanvasElement): PointerTracker 
     y: 0,
     pressX: 0,
     pressY: 0,
+    stroke: {
+      active: false,
+      primary: false,
+      secondary: false,
+      fromX: 0,
+      fromY: 0,
+      toX: 0,
+      toY: 0,
+    },
     px: 0,
     py: 0,
     dx: 0,
@@ -66,6 +75,48 @@ export function createPointerTracker(canvas: HTMLCanvasElement): PointerTracker 
   let pressLatch = 0;
   let held = 0;
   let seeded = false;
+  // True while a press that began on the canvas is still down. A button that
+  // went down elsewhere and is dragged in is not a press on the toy.
+  let engaged = false;
+  // Where a stroke began and ended since the last commit, if it did.
+  let began = false;
+  let beganX = 0;
+  let beganY = 0;
+  let lifted = false;
+  let liftedX = 0;
+  let liftedY = 0;
+
+  /**
+   * Take the held buttons from an event, after its position. Only the first
+   * button down and the last one up get events of their own; any other change
+   * arrives as a move, so every event comes through here.
+   */
+  const setButtons = (next: number): void => {
+    const down = next & ~buttons;
+    if (down !== 0) {
+      // A click can go down and come back up between two ticks, and sampling
+      // alone would never see it. Latching the press makes every click last at
+      // least one tick, so one click is always one `pressed`.
+      pressLatch |= down;
+      // Latch where the press happened too. By the next commit a quick hand has
+      // often moved on, and a toy hit-testing at x,y would act on the wrong spot.
+      if (down & PRIMARY) {
+        state.pressX = rawX;
+        state.pressY = rawY;
+      }
+      if (buttons === 0) {
+        began = true;
+        beganX = rawX;
+        beganY = rawY;
+      }
+    } else if (next === 0 && buttons !== 0) {
+      lifted = true;
+      liftedX = rawX;
+      liftedY = rawY;
+    }
+    buttons = next;
+    if (next === 0) engaged = false;
+  };
 
   const toBuffer = (event: PointerEvent): void => {
     const rect = canvas.getBoundingClientRect();
@@ -89,32 +140,34 @@ export function createPointerTracker(canvas: HTMLCanvasElement): PointerTracker 
   const onMove = (event: PointerEvent): void => {
     toBuffer(event);
     state.inside = true;
-    buttons = event.buttons;
+    setButtons(engaged ? event.buttons : 0);
   };
 
   const onDown = (event: PointerEvent): void => {
     toBuffer(event);
-    buttons = event.buttons;
-    // A click can go down and come back up between two ticks, and sampling
-    // alone would never see it. Latching the press makes every click last at
-    // least one tick, so one click is always one `pressed`.
-    pressLatch |= event.buttons;
-    // Latch where the press happened too. By the next commit a quick hand has
-    // often moved on, and a toy hit-testing at x,y would act on the wrong spot.
-    if (event.buttons & PRIMARY) {
-      state.pressX = rawX;
-      state.pressY = rawY;
-    }
+    engaged = true;
+    setButtons(event.buttons);
     state.inside = true;
     // Keep receiving moves if the drag wanders off the canvas.
     canvas.setPointerCapture(event.pointerId);
   };
 
-  const onUp = (event: PointerEvent): void => {
-    buttons = event.buttons;
+  const release = (event: PointerEvent): void => {
     if (canvas.hasPointerCapture(event.pointerId)) {
       canvas.releasePointerCapture(event.pointerId);
     }
+  };
+
+  const onUp = (event: PointerEvent): void => {
+    toBuffer(event);
+    setButtons(engaged ? event.buttons : 0);
+    release(event);
+  };
+
+  // A cancelled press carries no useful position, so it ends where it last was.
+  const onCancel = (event: PointerEvent): void => {
+    setButtons(0);
+    release(event);
   };
 
   const onEnter = (event: PointerEvent): void => {
@@ -122,7 +175,7 @@ export function createPointerTracker(canvas: HTMLCanvasElement): PointerTracker 
     // when a toy mounts under it, so take the position from the enter itself.
     // Otherwise x, y stay at the origin and a toy would act on a corner.
     toBuffer(event);
-    buttons = event.buttons;
+    setButtons(engaged ? event.buttons : 0);
     state.inside = true;
   };
 
@@ -163,7 +216,7 @@ export function createPointerTracker(canvas: HTMLCanvasElement): PointerTracker 
   canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerdown', onDown);
   canvas.addEventListener('pointerup', onUp);
-  canvas.addEventListener('pointercancel', onUp);
+  canvas.addEventListener('pointercancel', onCancel);
   canvas.addEventListener('pointerenter', onEnter);
   canvas.addEventListener('pointerleave', onLeave);
   canvas.addEventListener('wheel', onWheel, { passive: false });
@@ -197,6 +250,33 @@ export function createPointerTracker(canvas: HTMLCanvasElement): PointerTracker 
       state.pressed = (held & ~before & PRIMARY) !== 0;
       state.released = (before & ~held & PRIMARY) !== 0;
 
+      // The stroke picks up where the last one ended and stops where the button
+      // came up. That is this tick even if `held` is already clear, or a flick
+      // would lose its last and fastest part.
+      const stroke = state.stroke;
+      const ended = buttons === 0 && lifted;
+      const by = held | (ended ? before : 0);
+      stroke.active = by !== 0;
+      stroke.primary = (by & PRIMARY) !== 0;
+      stroke.secondary = (by & 2) !== 0;
+      if (stroke.active) {
+        stroke.fromX = began ? beganX : stroke.toX;
+        stroke.fromY = began ? beganY : stroke.toY;
+        stroke.toX = ended ? liftedX : rawX;
+        stroke.toY = ended ? liftedY : rawY;
+      } else {
+        // The tick after a click that began and ended inside the last one: a toy
+        // letting go now must see no movement, so the stroke rests at its end.
+        if (before === 0) {
+          stroke.toX = rawX;
+          stroke.toY = rawY;
+        }
+        stroke.fromX = stroke.toX;
+        stroke.fromY = stroke.toY;
+      }
+      began = false;
+      lifted = false;
+
       state.wheel = wheelAccum;
       wheelAccum = 0;
       state.notches = notchAccum;
@@ -206,7 +286,7 @@ export function createPointerTracker(canvas: HTMLCanvasElement): PointerTracker 
       canvas.removeEventListener('pointermove', onMove);
       canvas.removeEventListener('pointerdown', onDown);
       canvas.removeEventListener('pointerup', onUp);
-      canvas.removeEventListener('pointercancel', onUp);
+      canvas.removeEventListener('pointercancel', onCancel);
       canvas.removeEventListener('pointerenter', onEnter);
       canvas.removeEventListener('pointerleave', onLeave);
       canvas.removeEventListener('wheel', onWheel);

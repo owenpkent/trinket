@@ -32,7 +32,8 @@ src/sdk/      the contract toys are written against, and nothing else
 src/shell/    the shelf, the toy host, the generated control panel
 src/toys/     one directory per toy, plus index.ts which registers them
 src-tauri/    the desktop window
-tests/        pure logic only, runs under Node with no DOM
+tests/        runs under Node with no DOM. toy-harness.ts runs a real toy in the
+              real host with the browser faked
 scripts/      icon and social preview generation (see docs/BRAND.md)
 .github/      CI, the security scans and the scripts behind them
 fuzz/         Jazzer.js targets, seeds and dictionaries (nightly, not a PR gate)
