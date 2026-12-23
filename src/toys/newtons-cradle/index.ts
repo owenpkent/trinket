@@ -1,4 +1,4 @@
-import { TAU, clamp, damp, defineToy, lerp, type ToyInstance } from '@sdk';
+import { TAU, audio, clamp, damp, defineToy, lerp, type ToyInstance } from '@sdk';
 
 const BACKGROUND = '#0a0b0e';
 const ACCENT = '#9fc3e6';
@@ -37,7 +37,26 @@ const GLINT_TIME = 0.12;
 /** Weakest impact, as a fraction of the string length per second, that glints. */
 const GLINT_MIN = 0.12;
 
+/**
+ * Weakest impact, in the same units as GLINT_MIN, that makes a sound. It sits
+ * above resting contact, so a ball held against its neighbour stays quiet.
+ */
+const CLACK_MIN = 0.1;
+/** Impact that clacks at full volume: a ball dropped from about 40 degrees. */
+const CLACK_FULL = 2.2;
+
 type Finish = 'steel' | 'brass' | 'glass';
+
+/**
+ * How each finish rings when struck: a tick of noise at `click` Hz, then a few
+ * inharmonic partials, as a solid ball has, ringing for about `decay` seconds.
+ * Steel is bright and short, brass warmer and lower, glass a long high tink.
+ */
+const RING: Record<Finish, { click: number; partials: readonly number[]; decay: number }> = {
+  steel: { click: 4200, partials: [3150, 5420, 8230], decay: 0.05 },
+  brass: { click: 2800, partials: [2240, 3790, 5610], decay: 0.075 },
+  glass: { click: 6000, partials: [4180, 6890, 10240], decay: 0.17 },
+};
 
 /** Gradient stops across a sphere, from the lit point out to the dark rim. */
 const METAL: Record<Exclude<Finish, 'glass'>, { body: [number, string][]; floor: string }> = {
@@ -95,11 +114,22 @@ export default defineToy({
         { value: 'glass', label: 'Glass' },
       ],
     },
+    {
+      id: 'volume',
+      type: 'range',
+      label: 'Volume',
+      min: 0,
+      max: 100,
+      step: 5,
+      default: 60,
+      unit: '%',
+      help: 'The clack. Slide it to zero for silence.',
+    },
     { id: 'lift', type: 'action', label: 'Lift two' },
   ],
 
   setup(ctx) {
-    const { c2d, pointer, params } = ctx;
+    const { c2d, pointer, params, rng } = ctx;
 
     const ballSprite = document.createElement('canvas');
     const shadowSprite = document.createElement('canvas');
@@ -141,6 +171,73 @@ export default defineToy({
     let heldFrom = 0;
     let heldTarget = 0;
     let tick = 1 / 60;
+
+    /* Sound. Built on the first clack, since the page may not be allowed to play before. */
+    let noise: AudioBuffer | null = null;
+    let master: GainNode | null = null;
+    /** The hardest impact this tick, and the substep it landed on. */
+    let hit = 0;
+    let hitStep = 0;
+    let substep = 0;
+    /**
+     * Whether the user has set the balls going. The swing the toy opens with
+     * is silent: a toy makes a sound only in answer to the hand.
+     */
+    let touched = false;
+
+    /**
+     * One clack, for an impact of the given strength, `delay` seconds into the
+     * tick. A tick of filtered noise is the strike; a few sine partials, each
+     * dying faster than the one below it, are the ring of the ball. Web Audio
+     * nodes are single use, so these are made per clack; the browser frees
+     * them when they end.
+     */
+    const clack = (strength: number, delay: number): void => {
+      const volume = params.num('volume') / 100;
+      if (volume <= 0) return;
+      const ac = audio();
+      if (!ac) return;
+      if (!noise || !master) {
+        noise = ac.createBuffer(1, Math.round(ac.sampleRate * 0.25), ac.sampleRate);
+        const data = noise.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = rng.range(-1, 1);
+        master = ac.createGain();
+        master.connect(ac.destination);
+      }
+      // Squared, because loudness is heard on a curve.
+      master.gain.value = volume * volume;
+
+      const ring = RING[params.str('finish') as Finish] ?? RING.steel;
+      const at = ac.currentTime + delay;
+      // A swing that is running down fades faster than it slows, as a real one does.
+      const level = Math.min(1, strength / CLACK_FULL) ** 1.4;
+
+      const source = ac.createBufferSource();
+      source.buffer = noise;
+      const filter = ac.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = ring.click;
+      filter.Q.value = 1.2;
+      const strike = ac.createGain();
+      strike.gain.setValueAtTime(0, at);
+      strike.gain.linearRampToValueAtTime(0.7 * level, at + 0.0005);
+      strike.gain.exponentialRampToValueAtTime(0.0001, at + 0.008);
+      source.connect(filter).connect(strike).connect(master);
+      source.start(at, rng.range(0, 0.2), 0.02);
+
+      for (let k = 0; k < ring.partials.length; k++) {
+        const tone = ac.createOscillator();
+        tone.frequency.value = ring.partials[k] * rng.range(0.99, 1.01);
+        const envelope = ac.createGain();
+        const decay = ring.decay / (1 + 0.7 * k);
+        envelope.gain.setValueAtTime(0, at);
+        envelope.gain.linearRampToValueAtTime((0.32 * level) / (1 + k), at + 0.001);
+        envelope.gain.exponentialRampToValueAtTime(0.0001, at + decay);
+        tone.connect(envelope).connect(master);
+        tone.start(at);
+        tone.stop(at + decay + 0.01);
+      }
+    };
 
     /** Paint every sprite once, so a frame is nothing but blits. */
     const paint = (): void => {
@@ -321,7 +418,10 @@ export default defineToy({
     layout();
     lift(1, OPENING_LIFT);
 
-    const stopLift = params.onAction('lift', () => lift(2, LIFT_TWO));
+    const stopLift = params.onAction('lift', () => {
+      touched = true;
+      lift(2, LIFT_TWO);
+    });
 
     /** Where ball `i` sits, relative to its pivot, at angle `angle`. */
     const sx = (angle: number): number => length * Math.sin(angle);
@@ -371,6 +471,10 @@ export default defineToy({
           // only flicker. The hit and the ball it launches get the full glint.
           const end = i === 0 || j === count - 1 ? 1 : 0.3;
           if (strength > GLINT_MIN) glints[i] = Math.max(glints[i], Math.min(1, strength) * end);
+          if (strength > hit) {
+            hit = strength;
+            hitStep = substep;
+          }
         }
         if (!closing) break;
       }
@@ -446,7 +550,10 @@ export default defineToy({
       }
       if (held < 0 && pointer.pressed) {
         held = pick();
-        if (held >= 0) heldTarget = th[held];
+        if (held >= 0) {
+          heldTarget = th[held];
+          touched = true;
+        }
       }
       if (held >= 0) {
         heldFrom = th[held];
@@ -463,6 +570,7 @@ export default defineToy({
         const left = pointer.notches < 0;
         const end = left ? 0 : count - 1;
         if (held !== end) w[end] = (left ? -1 : 1) * TAP_SPEED;
+        touched = true;
       }
 
       /* Brushing: a cursor moving through a ball carries it a little way. */
@@ -478,12 +586,15 @@ export default defineToy({
           // must not brake a ball, or a swing would die against the hand.
           if (target * w[i] >= 0 && Math.abs(target) > Math.abs(w[i])) {
             w[i] = damp(w[i], clamp(target, -MAX_FLICK, MAX_FLICK), 14, dt);
+            touched = true;
           }
           break;
         }
       }
 
+      hit = 0;
       for (let s = 0; s < SUBSTEPS; s++) {
+        substep = s;
         for (let i = 0; i < count; i++) {
           if (i === held) {
             const next = lerp(heldFrom, heldTarget, (s + 1) / SUBSTEPS);
@@ -504,6 +615,9 @@ export default defineToy({
         collide();
         separate();
       }
+      // One clack a tick, for the hardest hit, timed to its substep. The
+      // shock through the row is one sound, not one per pair it crosses.
+      if (touched && hit > CLACK_MIN) clack(hit, hitStep * step);
     };
 
     const render = (alpha: number): void => {
@@ -603,7 +717,11 @@ export default defineToy({
       update,
       render,
       resize: layout,
-      dispose: stopLift,
+      dispose: () => {
+        stopLift();
+        // The context is shared, so leave it running; only unplug this toy.
+        master?.disconnect();
+      },
     };
     return instance;
   },

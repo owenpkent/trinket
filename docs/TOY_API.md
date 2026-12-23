@@ -243,7 +243,10 @@ Drop a sound when it returns null rather than queueing it, or everything
 queued plays at once when the context wakes. Connect through a `GainNode` of
 your own and disconnect that in `dispose`; never close the shared context.
 `bubble-wrap` is the worked example: its pops are filtered noise and a short
-falling tone, synthesised per pop, with no audio files.
+falling tone, synthesised per pop, with no audio files. `newtons-cradle` adds
+two things worth copying: one sound a tick for the hardest of many collisions,
+timed to the substep it landed on, and silence through the motion a toy opens
+with, until the user first touches it.
 
 ## 2D toys
 
