@@ -42,3 +42,4 @@ export { createFullscreenShader, createProgram } from './gl';
 export type { FullscreenShader } from './gl';
 export { buildRampLut, hexToRgb, mixRgb, packRgba, rgbToHex } from './color';
 export { TAU, clamp, damp, lerp, remap, smoothstep, wrap } from './math';
+export { audio } from './sound';

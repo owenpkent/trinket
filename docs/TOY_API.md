@@ -221,6 +221,30 @@ little-endian `0xAABBGGRR` layout that `ImageData` uses, so a CPU sim can index 
 and write straight into a `Uint32Array` view of the pixel buffer. `falling-sand`
 is the worked example.
 
+## Sound
+
+Toys are silent unless they have a reason not to be. A toy that makes a sound
+must make it only in answer to the pointer, and must offer a control that
+takes it down to nothing.
+
+```ts
+import { audio } from '@sdk';
+
+const ac = audio(); // the shared AudioContext, or null
+if (ac) {
+  /* build a few nodes and start them at ac.currentTime */
+}
+```
+
+`audio()` returns one Web Audio context shared by every toy. It returns null
+until the page is allowed to play (a browser starts audio only after the user
+has clicked the page) and where there is no Web Audio, as under the tests.
+Drop a sound when it returns null rather than queueing it, or everything
+queued plays at once when the context wakes. Connect through a `GainNode` of
+your own and disconnect that in `dispose`; never close the shared context.
+`bubble-wrap` is the worked example: its pops are filtered noise and a short
+falling tone, synthesised per pop, with no audio files.
+
 ## 2D toys
 
 You get a `CanvasRenderingContext2D` with `alpha: false`. Clear it yourself.

@@ -17,6 +17,10 @@ All notable changes to this project are documented here. The format follows
   Click one, sweep across a row with the button held, or rest the cursor on one
   with no button at all. Right-drag refills them, each wheel notch feeds one
   fresh row, and a finished sheet refills itself from the last bubble popped.
+  Each pop makes a sound: a crack, a puff of air and a soft knock, made on the
+  spot so no two are alike, lower for bigger bubbles. A Volume slider takes it
+  down to silence. The SDK gains `audio()`, one shared Web Audio context for
+  any toy that offers sound.
 - **Newton's Cradle**: a row of chrome balls on strings, clacking from the
   moment it opens. Pull a ball aside and let go, pull two, or brush the cursor
   through one with no button at all; a throw strikes harder than a drop. One

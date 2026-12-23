@@ -4,6 +4,7 @@ import { clamp, damp, lerp, remap, smoothstep, wrap } from '../src/sdk/math';
 import { createParamStore } from '../src/sdk/params';
 import { createPointerTracker } from '../src/sdk/pointer';
 import { createRng } from '../src/sdk/rng';
+import { audio } from '../src/sdk/sound';
 import { allToys, clearToys, getToy, registerToy } from '../src/sdk/registry';
 import { defineToy } from '../src/sdk/types';
 
@@ -357,5 +358,11 @@ describe('pointer tracker', () => {
     expect(listeners.size).toBe(8);
     tracker.dispose();
     expect(listeners.size).toBe(0);
+  });
+});
+
+describe('audio', () => {
+  it('is null where there is no Web Audio, so a toy stays silent under Node', () => {
+    expect(audio()).toBeNull();
   });
 });

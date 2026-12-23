@@ -1,4 +1,4 @@
-import { TAU, clamp, damp, defineToy, mixRgb, type ToyInstance } from '@sdk';
+import { TAU, audio, clamp, damp, defineToy, mixRgb, type ToyInstance } from '@sdk';
 
 type Rgb = readonly [number, number, number];
 
@@ -25,6 +25,13 @@ const GROW = 0.24;
 const RING = 0.2;
 /** A resize this soon after opening is the layout settling, not the user. */
 const OPENING = 0.5;
+
+/** Most sounds started in one tick: a fast sweep should rattle, not roar. */
+const VOICES = 3;
+/** Seconds between the sounds of one tick, so a sweep is a run of pops. */
+const VOICE_GAP = 0.011;
+/** The bubble size the pop is tuned for. Bigger ones hold more air and pop lower. */
+const TUNED_SIZE = 56;
 
 /* Sprite cells in the atlas. Popped variants follow POPPED. */
 const DOME = 0;
@@ -72,6 +79,17 @@ export default defineToy({
       label: 'Pop on hover',
       default: true,
       help: 'Rest the cursor on a bubble and it gives way, with no click needed.',
+    },
+    {
+      id: 'volume',
+      type: 'range',
+      label: 'Volume',
+      min: 0,
+      max: 100,
+      step: 5,
+      default: 60,
+      unit: '%',
+      help: 'The pop. Slide it to zero for silence.',
     },
     { id: 'tint', type: 'color', label: 'Tint', default: '#ff5c9a' },
     { id: 'fresh', type: 'action', label: 'Fresh sheet' },
@@ -130,6 +148,92 @@ export default defineToy({
     let paintedTint = '';
     let filmStyle = BACKGROUND;
     let ringStyle = '#ffffff';
+
+    /* Sound. Built on the first pop, since the page may not be allowed to play before. */
+    let noise: AudioBuffer | null = null;
+    let master: GainNode | null = null;
+    let voiced = 0;
+
+    /** The context to play on, or null if this sound should be dropped. */
+    const output = (): AudioContext | null => {
+      const volume = params.num('volume') / 100;
+      if (volume <= 0 || voiced >= VOICES) return null;
+      const ac = audio();
+      if (!ac) return null;
+      if (!noise || !master) {
+        // Half a second of white noise. Each burst reads it from a random
+        // place, so no two pops are quite the same.
+        noise = ac.createBuffer(1, Math.round(ac.sampleRate * 0.5), ac.sampleRate);
+        const data = noise.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = rng.range(-1, 1);
+        master = ac.createGain();
+        master.connect(ac.destination);
+      }
+      // Squared, because loudness is heard on a curve.
+      master.gain.value = volume * volume;
+      return ac;
+    };
+
+    /**
+     * One burst of filtered noise. Web Audio nodes are single use, so these are
+     * made per sound; they are small and the browser frees them when they end.
+     */
+    const burst = (
+      ac: AudioContext,
+      at: number,
+      type: BiquadFilterType,
+      frequency: number,
+      peak: number,
+      decay: number,
+    ): void => {
+      if (!noise || !master) return;
+      const source = ac.createBufferSource();
+      source.buffer = noise;
+      const filter = ac.createBiquadFilter();
+      filter.type = type;
+      filter.frequency.value = frequency;
+      filter.Q.value = 0.8;
+      const envelope = ac.createGain();
+      envelope.gain.setValueAtTime(0, at);
+      envelope.gain.linearRampToValueAtTime(peak, at + 0.0015);
+      envelope.gain.exponentialRampToValueAtTime(0.0001, at + decay);
+      source.connect(filter).connect(envelope).connect(master);
+      source.start(at, rng.range(0, 0.4), decay + 0.01);
+    };
+
+    /** When the next sound of this tick should start, a little after the last. */
+    const nextSlot = (ac: AudioContext): number =>
+      ac.currentTime + voiced++ * VOICE_GAP + rng.range(0, 0.004);
+
+    const popSound = (): void => {
+      const ac = output();
+      if (!ac || !master) return;
+      const tone = (TUNED_SIZE / sheetSize) ** 0.8;
+      const at = nextSlot(ac);
+      const level = rng.range(0.7, 1);
+      // The crack of the film giving way: bright, and over almost at once.
+      burst(ac, at, 'bandpass', 2300 * tone * rng.range(0.87, 1.15), 0.75 * level, 0.035);
+      // The air rushing out, a duller puff on the heels of the crack.
+      burst(ac, at + 0.002, 'lowpass', 900 * tone, 0.35 * level, 0.07);
+      // And the knock of it, felt more than heard: a short falling tone.
+      const knock = ac.createOscillator();
+      const envelope = ac.createGain();
+      knock.frequency.setValueAtTime(240 * tone, at);
+      knock.frequency.exponentialRampToValueAtTime(90 * tone, at + 0.05);
+      envelope.gain.setValueAtTime(0, at);
+      envelope.gain.linearRampToValueAtTime(0.3 * level, at + 0.002);
+      envelope.gain.exponentialRampToValueAtTime(0.0001, at + 0.06);
+      knock.connect(envelope).connect(master);
+      knock.start(at);
+      knock.stop(at + 0.07);
+    };
+
+    /** Pressing a bubble that has already gone: only the dull tap of flat film. */
+    const thudSound = (): void => {
+      const ac = output();
+      if (!ac) return;
+      burst(ac, nextSlot(ac), 'lowpass', 500 * (TUNED_SIZE / sheetSize) ** 0.8, 1, 0.06);
+    };
 
     const stagger = (row: number): number => ((row + rowBase) & 1 ? pitch / 2 : 0);
     const rowY = (row: number): number => originY + (row - SPARE) * rowHeight + scroll;
@@ -443,6 +547,7 @@ export default defineToy({
       lastPopX = originX + (index - row * cols) * pitch + stagger(row);
       lastPopY = rowY(row);
       jolt(index, pitch * 4);
+      popSound();
     };
 
     const refill = (index: number): void => {
@@ -485,6 +590,7 @@ export default defineToy({
 
     const update = (dt: number): void => {
       tick = dt;
+      voiced = 0;
       allocate();
       if (params.str('tint') !== paintedTint) paint();
 
@@ -523,6 +629,7 @@ export default defineToy({
       if (pointer.pressed && hoverIndex >= 0 && state[hoverIndex] === FLAT) {
         jolt(hoverIndex, pitch * 1.6);
         velY[hoverIndex] += pitch * 2.2;
+        thudSound();
       }
 
       const hoverPops = params.bool('hover');
@@ -719,7 +826,11 @@ export default defineToy({
       update,
       render,
       resize: allocate,
-      dispose: stopFresh,
+      dispose: () => {
+        stopFresh();
+        // The context is shared, so leave it running; only unplug this toy.
+        master?.disconnect();
+      },
     };
     return instance;
   },

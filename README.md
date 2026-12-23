@@ -51,7 +51,7 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
 | **Ripple Pool**     | A wave-equation height field, lit and refracted per pixel. Move the mouse to disturb it.                 |
 | **Ferrofluid**      | Anisotropic metaballs that spike along the field lines toward your cursor.                               |
 | **Spinner**         | A weighted spinner you flick, catch or brush, inside a dial that clicks round on the wheel.              |
-| **Bubble Wrap**     | A sheet of bubbles that resist, then give. Click, sweep or rest the cursor to pop; the wheel feeds more. |
+| **Bubble Wrap**     | Bubbles that hold out, then pop, out loud. Click, sweep or rest the cursor to pop; the wheel feeds more. |
 | **Newton's Cradle** | Chrome balls on strings. Pull one or two aside and let go; the wheel taps an end ball.                   |
 | **Zen Garden**      | Raked sand over a height field. Drag to rake, wheel for width, right-drag to smooth, move the stones.    |
 | **Sand Table**      | A steel ball drifts and morphs through sand, forever. Drag to steer it, click for a new figure.          |
@@ -72,8 +72,10 @@ criteria a new toy is judged against.
    being restful the moment it starts keeping score.
 3. **Instant.** A toy is playable the frame it opens. No loading, no tutorial,
    no settings you must configure before it does anything.
-4. **Quiet.** Dark by default, no sound, no notifications, nothing that blinks
-   for attention. It is meant to sit in the corner of a screen while you think.
+4. **Quiet.** Dark by default, no notifications, nothing that blinks for
+   attention. A toy may make a sound only in answer to your hand, and always
+   with a slider down to silence. It is meant to sit in the corner of a screen
+   while you think.
 
 ## Running it
 
