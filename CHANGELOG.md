@@ -17,6 +17,11 @@ All notable changes to this project are documented here. The format follows
   Click one, sweep across a row with the button held, or rest the cursor on one
   with no button at all. Right-drag refills them, each wheel notch feeds one
   fresh row, and a finished sheet refills itself from the last bubble popped.
+- **Newton's Cradle**: a row of chrome balls on strings, clacking from the
+  moment it opens. Pull a ball aside and let go, pull two, or brush the cursor
+  through one with no button at all; a throw strikes harder than a drop. One
+  ball in sends one out and two in send two, and each wheel notch taps an end
+  ball. Steel, brass or glass, three to seven balls, and an air control.
 - **Pointer edges, flick velocity and wheel notches** in the SDK:
   `pointer.pressed` and `pointer.released` are true for one tick each,
   `pointer.vx, vy` is a smoothed velocity in pixels per second, and
