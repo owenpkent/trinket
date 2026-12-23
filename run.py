@@ -22,6 +22,8 @@ Stdlib only; works with any Python 3.8+.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import os
 import re
 import shutil
@@ -41,6 +43,8 @@ DEV_HOST = "127.0.0.1"
 # How long to wait for Vite to report that it is listening.
 STARTUP_TIMEOUT = 90.0
 WINDOW_SIZE = "1100,720"
+# Written into node_modules after an install that finished. See missing_deps.
+STAMP = Path("node_modules") / ".trinket-installed"
 
 
 # --- small helpers ---------------------------------------------------------
@@ -64,11 +68,102 @@ def run(cmd: "list[str]", *, cwd: Path = REPO) -> int:
     return subprocess.run(cmd, cwd=str(cwd)).returncode
 
 
+def read_json(path: Path) -> dict:
+    """A JSON object from disk, or {} if it is missing, cut short or not one."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def lock_id(repo: Path = REPO) -> str:
+    """A fingerprint of what package.json and the lockfile ask for."""
+    digest = hashlib.sha256()
+    for name in ("package.json", "package-lock.json"):
+        path = repo / name
+        # Line endings differ between checkouts of the same commit.
+        digest.update(path.read_bytes().replace(b"\r\n", b"\n") if path.is_file() else b"")
+        digest.update(b"\0")
+    return digest.hexdigest()
+
+
+def missing_deps(repo: Path = REPO) -> "str | None":
+    """Why the packages must be installed (again), or None if they need not be.
+
+    What npm leaves in node_modules cannot answer this: an interrupted update
+    looks much like a finished install. So this launcher writes a stamp of its
+    own, naming what was asked for, and only once npm has succeeded.
+    """
+    if not (repo / "node_modules").is_dir():
+        return "not installed"
+    try:
+        stamp = (repo / STAMP).read_text(encoding="utf-8").strip()
+    except (OSError, ValueError):
+        return "no finished install is on record"
+    if stamp != lock_id(repo):
+        return "the project now needs different packages"
+    return None
+
+
 def ensure_deps() -> None:
-    if not (REPO / "node_modules").is_dir():
-        print("node_modules missing; installing dependencies first...")
-        if run([need("npm"), "install", "--no-audit", "--no-fund"]) != 0:
-            sys.exit("npm install failed.")
+    problem = tool_problem("node")
+    if problem:
+        # Only a warning: an untested version may still work, and npm and Vite
+        # say so themselves if it does not.
+        print(f"warning: {problem}")
+    reason = missing_deps()
+    if reason is None:
+        return
+    print(f"Installing dependencies first ({reason})...")
+    npm = need("npm")
+    stamp = REPO / STAMP
+    # Gone before npm touches anything, so an install cut short leaves none.
+    if stamp.exists():
+        stamp.unlink()
+    if run([npm, "install", "--no-audit", "--no-fund"]) != 0:
+        sys.exit("npm install failed. The next launch will try again.")
+    # Taken now and not before: npm may have brought the lockfile up to date.
+    stamp.write_text(lock_id() + "\n", encoding="utf-8")
+
+
+def version_ok(version: str, wanted: str) -> bool:
+    """Whether a version meets an npm range made of ^x.y.z and >=x parts."""
+    found = re.match(r"v?(\d+)\.(\d+)\.(\d+)", version.strip())
+    if not found:
+        return False
+    have = tuple(int(part) for part in found.groups())
+    for option in wanted.split("||"):
+        match = re.fullmatch(r"(\^|>=)(\d+)(?:\.(\d+))?(?:\.(\d+))?", option.strip())
+        if not match:
+            continue
+        least = tuple(int(part or 0) for part in match.groups()[1:])
+        if have >= least and (match.group(1) == ">=" or have[0] == least[0]):
+            return True
+    return False
+
+
+def tool_problem(name: str) -> "str | None":
+    """What is wrong with node or npm on PATH, or None if it runs and is supported.
+
+    Being found is not enough: a stale npm shim is found, and then fails.
+    """
+    title = {"node": "Node.js"}.get(name, name)
+    path = tool(name)
+    if not path:
+        return f"{title} was not found on PATH"
+    try:
+        result = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return f"{title} does not run ({path})"
+    version = result.stdout.strip()
+    if result.returncode != 0 or not version:
+        return f"{title} does not run ({path})"
+    # package.json gives a range for Node.js and none for npm.
+    wanted = read_json(REPO / "package.json").get("engines", {}).get(name, "")
+    if wanted and not version_ok(version, wanted):
+        return f"{title} {version} is not supported (needs {wanted})"
+    return None
 
 
 def toys() -> "list[tuple[str, str]]":
@@ -203,6 +298,9 @@ def remove_profile(profile: str) -> None:
 
 
 def cmd_doctor(_args) -> int:
+    """Report what is here. Fails if something no launch can supply is missing."""
+    broken = {name: tool_problem(name) for name in ("node", "npm")}
+    problems = [problem for problem in broken.values() if problem]
     checks = [
         ("node", "Node.js 22.22.2+, 24.15+ or 26+ (required for everything)"),
         ("npm", "npm (install deps, run the toys)"),
@@ -212,14 +310,14 @@ def cmd_doctor(_args) -> int:
     print("Trinket prerequisites:\n")
     for name, description in checks:
         path = tool(name)
-        mark = "OK " if path else "-- "
+        mark = "OK " if path and not broken.get(name) else "-- "
         print(f"  [{mark}] {name:6s} {description}")
         if path:
             print(f"         {path}")
 
-    deps = (REPO / "node_modules").is_dir()
-    state = "installed" if deps else "MISSING (run: npm install)"
-    print(f"\n  [{'OK ' if deps else '-- '}] node_modules   {state}")
+    reason = missing_deps()
+    state = "installed" if reason is None else f"{reason} (the next launch installs them)"
+    print(f"\n  [{'OK ' if reason is None else '-- '}] node_modules   {state}")
 
     browser = find_browser()
     state = browser if browser else "none found (falls back to your default browser)"
@@ -228,6 +326,12 @@ def cmd_doctor(_args) -> int:
     print(f"\n  {len(toys())} toys on the shelf:")
     for toy_id, name in toys():
         print(f"    - {name} (#/{toy_id})")
+
+    if problems:
+        print("\nTrinket cannot run yet:")
+        for problem in problems:
+            print(f"  - {problem}")
+        return 1
     return 0
 
 

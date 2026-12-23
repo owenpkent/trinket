@@ -73,6 +73,9 @@ All notable changes to this project are documented here. The format follows
 - A click shorter than one simulation tick is no longer dropped. The press is
   held until the next tick, so `pointer.down` and `pointer.primary` are true
   for at least one tick per click.
+- `python run.py doctor` returns a failing exit code when Node.js or npm is
+  missing or does not run, or Node.js is a version Trinket does not support, and
+  says which.
 - `PointerTracker.commit` and the loop's `beforeTick` hook now take the fixed
   step in seconds. Only the shell calls them; toys are unaffected.
 - A toy that declares no controls gets no panel and no Controls button, where
@@ -90,6 +93,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- An interrupted install or update is noticed and repeated at the next launch.
+  `run.py` used to take any `node_modules` folder as installed; it now records
+  each install that finishes, and what it was for. It also installs again when
+  the lockfile changes, and once if you ran `npm install` yourself.
 - `python run.py desktop` no longer logs "file watcher error" lines while Cargo
   builds: Vite now ignores `src-tauri/`.
 - Browser zoom no longer pushes controls out of view: the canvas follows the
