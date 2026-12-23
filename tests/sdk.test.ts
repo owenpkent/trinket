@@ -318,7 +318,10 @@ describe('pointer tracker', () => {
     tracker.commit(TICK);
     expect(state.pressed).toBe(true);
     expect([state.pressX, state.pressY]).toEqual([564, 384]);
-    expect([state.x, state.y]).toEqual([620, 384]);
+    expect([state.x, state.y]).toEqual([564, 384]);
+    // The hover comes after the click, so a tick after it.
+    tracker.commit(TICK);
+    expect([state.pressX, state.x]).toEqual([564, 620]);
   });
 
   it('strokes run from press to release, each part once, for either button', () => {
@@ -366,16 +369,96 @@ describe('pointer tracker', () => {
     expect([state.stroke.fromX, state.stroke.toX]).toEqual([400, 400]);
   });
 
-  it('starts at the new press when a button comes up and goes down again in one tick', () => {
+  type Send = (type: string, x: number, y: number, buttons: number) => void;
+
+  /** Everything a toy could read, over the next few ticks. */
+  const readings = (groups: ((send: Send) => void)[], ticks: number): string[] => {
     const { tracker, pointer } = fakeCanvas();
+    const out: string[] = [];
+    for (let i = 0; i < ticks; i++) {
+      groups[i]?.(pointer);
+      tracker.commit(TICK);
+      out.push(JSON.stringify(tracker.state));
+    }
+    return out;
+  };
+
+  it('keeps two strokes in one tick apart, as if they had come a tick apart', () => {
+    for (const [first, second] of [
+      [1, 1],
+      [2, 1],
+      [1, 2],
+    ]) {
+      const start = (send: Send) => send('pointerdown', 10, 50, first);
+      const finish = (send: Send) => {
+        send('pointermove', 30, 50, first);
+        send('pointerup', 30, 50, 0);
+        send('pointermove', 90, 50, 0);
+      };
+      const again = (send: Send) => {
+        send('pointerdown', 90, 50, second);
+        send('pointermove', 95, 50, second);
+      };
+      const both = (send: Send) => {
+        finish(send);
+        again(send);
+      };
+      expect(readings([start, both], 5)).toEqual(readings([start, finish, again], 5));
+    }
+  });
+
+  it('gives the movement before a change of button to the button that made it', () => {
+    const { tracker, pointer } = fakeCanvas();
+    const { stroke } = tracker.state;
+    const now = () => [stroke.primary, stroke.secondary, stroke.fromX, stroke.toX];
     pointer('pointerdown', 10, 50, 1);
     tracker.commit(TICK);
-    pointer('pointerup', 10, 50, 0);
-    pointer('pointermove', 90, 50, 0);
-    pointer('pointerdown', 90, 50, 1);
-    pointer('pointermove', 95, 50, 1);
+    pointer('pointermove', 60, 50, 1);
+    pointer('pointermove', 60, 50, 3);
+    pointer('pointermove', 70, 50, 3);
+    pointer('pointermove', 70, 50, 2);
+    pointer('pointermove', 90, 50, 2);
     tracker.commit(TICK);
-    expect([tracker.state.stroke.fromX, tracker.state.stroke.toX]).toEqual([90, 95]);
+    expect(now()).toEqual([true, false, 10, 60]);
+    tracker.commit(TICK);
+    expect(now()).toEqual([true, true, 60, 70]);
+    tracker.commit(TICK);
+    expect(now()).toEqual([false, true, 70, 90]);
+    expect(tracker.state.released).toBe(true);
+  });
+
+  it('makes two clicks inside one tick two presses', () => {
+    const { tracker, pointer } = fakeCanvas();
+    for (const x of [10, 90]) {
+      pointer('pointerdown', x, 50, 1);
+      pointer('pointerup', x, 50, 0);
+    }
+    const seen = [];
+    for (let i = 0; i < 4; i++) {
+      tracker.commit(TICK);
+      seen.push([tracker.state.pressed, tracker.state.released, tracker.state.pressX]);
+    }
+    expect(seen).toEqual([
+      [true, false, 10],
+      [false, true, 10],
+      [true, false, 90],
+      [false, true, 90],
+    ]);
+  });
+
+  it('never leaves a button stuck down after a long stall', () => {
+    const { tracker, pointer } = fakeCanvas();
+    for (let i = 0; i < 500; i++) {
+      pointer('pointerdown', i, 50, 1);
+      pointer('pointermove', i, 50, 3);
+      pointer('pointerup', i, 50, 0);
+    }
+    // It catches up within half a second, at the cursor, with nothing held.
+    for (let i = 0; i < 30; i++) tracker.commit(TICK);
+    expect([tracker.state.down, tracker.state.x]).toEqual([false, 499]);
+    pointer('pointerdown', 20, 50, 1);
+    tracker.commit(TICK);
+    expect([tracker.state.pressed, tracker.state.pressX]).toEqual([true, 20]);
   });
 
   it('ignores a button that went down outside the canvas', () => {
@@ -398,6 +481,8 @@ describe('pointer tracker', () => {
     pointer('pointerdown', 10, 10, 2);
     tracker.commit(TICK);
     pointer('pointermove', 60, 10, 3);
+    // The right button's own movement comes first.
+    tracker.commit(TICK);
     tracker.commit(TICK);
     expect([state.pressed, state.secondary, state.pressX]).toEqual([true, true, 60]);
   });

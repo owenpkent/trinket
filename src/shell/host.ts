@@ -31,10 +31,15 @@ const MAX_BUFFER_PIXELS = 2_600_000;
  * Every toy activation gets a fresh host, and disposing it is expected to give
  * back everything, including the GL context. That keeps toy switching leak-free
  * even though each toy manages its own GPU resources.
+ *
+ * A toy that throws while it is being mounted makes this throw. One that throws
+ * later, from any hook or action, is disposed and reported once to `onFailure`.
+ * Either way nothing it held is left behind.
  */
 export function mountToy(
   container: HTMLElement,
   definition: ToyDefinition,
+  onFailure?: (error: unknown) => void,
   seed = 0x5eed1e,
 ): ToyHost {
   const canvas = document.createElement('canvas');
@@ -52,7 +57,7 @@ export function mountToy(
   const scopedParams: ToyContext['params'] = {
     ...params.view,
     onAction(id, handler) {
-      const stop = params.view.onAction(id, handler);
+      const stop = params.view.onAction(id, () => guard(handler));
       unsubscribers.push(stop);
       return stop;
     },
@@ -74,9 +79,15 @@ export function mountToy(
     },
   } as unknown as ToyContext & { width: number; height: number };
 
+  const refuse = (message: string): never => {
+    pointer.dispose();
+    canvas.remove();
+    throw new Error(message);
+  };
+
   if (definition.surface === '2d') {
     const c2d = canvas.getContext('2d', { alpha: false, desynchronized: true });
-    if (!c2d) throw new Error('Trinket: this browser refused a 2D canvas context.');
+    if (!c2d) return refuse('Trinket: this browser refused a 2D canvas context.');
     (context as { c2d: CanvasRenderingContext2D }).c2d = c2d;
   } else {
     const gl = canvas.getContext('webgl2', {
@@ -89,7 +100,7 @@ export function mountToy(
       preserveDrawingBuffer: false,
     });
     if (!gl) {
-      throw new Error(
+      return refuse(
         'Trinket: WebGL2 is unavailable, so this toy cannot run. Try updating your graphics drivers.',
       );
     }
@@ -140,10 +151,11 @@ export function mountToy(
   };
 
   const teardown = (): void => {
-    instance?.dispose?.();
+    const old = instance;
     instance = null;
     for (const stop of unsubscribers) stop();
     unsubscribers = [];
+    old?.dispose?.();
   };
 
   const build = (): void => {
@@ -156,22 +168,20 @@ export function mountToy(
   };
 
   const observer = new ResizeObserver(() => {
-    if (disposed) return;
-    if (sizeBuffer()) instance?.resize?.();
+    guard(() => {
+      if (sizeBuffer()) instance?.resize?.();
+    });
   });
   observer.observe(container);
 
   const loop = createLoop(
     {
       beforeTick: (dt) => pointer.commit(dt),
-      update: (dt) => instance?.update?.(dt),
-      render: (alpha) => instance?.render(alpha),
+      update: (dt) => guard(() => instance?.update?.(dt)),
+      render: (alpha) => guard(() => instance?.render(alpha)),
     },
     definition.tickRate ?? 60,
   );
-
-  build();
-  loop.start();
 
   // Pause when the window is hidden. A backgrounded fidget toy should not keep
   // a GPU busy, and rAF alone does not always stop in a desktop webview.
@@ -180,6 +190,48 @@ export function mountToy(
     if (document.hidden) loop.stop();
     else loop.start();
   };
+
+  const dispose = (): void => {
+    if (disposed) return;
+    disposed = true;
+    loop.stop();
+    document.removeEventListener('visibilitychange', onVisibility);
+    observer.disconnect();
+    try {
+      teardown();
+    } catch (error) {
+      // A toy that cannot clean up must not stop the host from doing so.
+      console.error(error);
+    }
+    pointer.dispose();
+    // Release the GPU context explicitly. Waiting for GC to do it means a few
+    // toy switches can exhaust the browser's context budget.
+    if (definition.surface === 'webgl') {
+      const gl = (context as { gl?: WebGL2RenderingContext }).gl;
+      gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    }
+    canvas.remove();
+  };
+
+  /** Run toy code. If it throws, the toy is over: give everything back and say so. */
+  function guard(run: () => void): void {
+    if (disposed) return;
+    try {
+      run();
+    } catch (error) {
+      console.error(error);
+      dispose();
+      onFailure?.(error);
+    }
+  }
+
+  try {
+    build();
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+  loop.start();
   document.addEventListener('visibilitychange', onVisibility);
 
   return {
@@ -187,26 +239,12 @@ export function mountToy(
     params,
     canvas,
     loop,
-    restart: build,
-    reset(): void {
-      params.reset();
-      build();
-    },
-    dispose(): void {
-      if (disposed) return;
-      disposed = true;
-      loop.stop();
-      document.removeEventListener('visibilitychange', onVisibility);
-      observer.disconnect();
-      teardown();
-      pointer.dispose();
-      // Release the GPU context explicitly. Waiting for GC to do it means a few
-      // toy switches can exhaust the browser's context budget.
-      if (definition.surface === 'webgl') {
-        const gl = (context as { gl?: WebGL2RenderingContext }).gl;
-        gl?.getExtension('WEBGL_lose_context')?.loseContext();
-      }
-      canvas.remove();
-    },
+    restart: () => guard(build),
+    reset: () =>
+      guard(() => {
+        params.reset();
+        build();
+      }),
+    dispose,
   };
 }

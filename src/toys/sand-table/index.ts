@@ -1322,6 +1322,9 @@ export default defineToy({
       }
     };
 
+    /** The last press was on a dial or the button, wherever the hand is by now. */
+    let pressedControl = false;
+
     /** Hands and the wheel on the dials. Returns true if the pointer was busy with one. */
     const handleDials = (dt: number): boolean => {
       const over = pointer.inside ? dialAt(pointer.x, pointer.y) : null;
@@ -1334,6 +1337,7 @@ export default defineToy({
       const onButton = pointer.inside && overButton(pointer.x, pointer.y);
       const pressedButton = pointer.pressed && overButton(pointer.pressX, pointer.pressY);
       if (pressedButton) wipeButton.held = true;
+      if (pointer.pressed) pressedControl = grabbed !== null || pressedButton;
       if (!pointer.primary && wipeButton.held) {
         // It wipes the tray when it is pressed and let go on.
         wipeButton.held = false;
@@ -1957,7 +1961,7 @@ export default defineToy({
 
       /* The hand: a press that stays or moves takes hold of the ball, a quick one is a click. */
       const inTray = Math.hypot(pointer.pressX - cx, pointer.pressY - cy) < trayR;
-      if (pointer.pressed && inTray && !onDial) {
+      if (pointer.pressed && inTray && !pressedControl) {
         pending = true;
         pressAt = clock;
         pressX = pointer.pressX;

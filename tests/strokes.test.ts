@@ -84,6 +84,17 @@ interface Gesture {
   hover: number;
 }
 
+/** The last image, as a short text. WebGL toys do not put one. */
+const picture = (run: ToyRun): string => {
+  let hash = 0;
+  try {
+    for (const byte of run.picture().data) hash = (Math.imul(hash, 31) + byte) | 0;
+  } catch {
+    return 'no image';
+  }
+  return String(hash);
+};
+
 describe('a drag is exactly the movement from press to release', () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -107,17 +118,6 @@ describe('a drag is exactly the movement from press to release', () => {
     return `${first}\n${run.drawing()}\n${picture(run)}`;
   };
 
-  /** The last image, as a short text. WebGL toys do not put one. */
-  const picture = (run: ToyRun): string => {
-    let hash = 0;
-    try {
-      for (const byte of run.picture().data) hash = (Math.imul(hash, 31) + byte) | 0;
-    } catch {
-      return 'no image';
-    }
-    return String(hash);
-  };
-
   for (const c of cases) {
     for (const button of c.buttons) {
       const name = `${c.name}, ${button === LEFT ? 'left' : 'right'} button`;
@@ -134,4 +134,82 @@ describe('a drag is exactly the movement from press to release', () => {
       });
     }
   }
+});
+
+/**
+ * The cursor stays over the toy in these. Events that share a tick must leave a
+ * toy exactly as it would be had they come a tick apart.
+ */
+describe('strokes that share a tick stay apart', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  for (const c of cases) {
+    it(`${c.name}, ${c.buttons.includes(LEFT) ? 'left' : 'right'} button`, () => {
+      const [x, y] = c.at;
+      const [wx, wy] = c.way;
+      const run = (apart: boolean, first: number, second: number, lift: boolean): string => {
+        const toy = runToy(c.toy, c.settings);
+        toy.tick(20);
+        toy.event('move', x, y, 0);
+        toy.tick(2);
+        toy.event('down', x, y, first);
+        toy.tick(2);
+        toy.event('move', x + wx, y + wy, first);
+        if (lift) {
+          toy.event('up', x + wx, y + wy, 0);
+          toy.event('move', x - wx, y - wy, 0);
+        }
+        if (apart) toy.tick();
+        toy.event(lift ? 'down' : 'move', lift ? x - wx : x + wx, lift ? y - wy : y + wy, second);
+        toy.event('move', x, y, second);
+        toy.tick(apart ? 1 : 2);
+        const drawn = toy.drawing();
+        return `${drawn}\n${picture(toy)}`;
+      };
+      for (const [first, second, lift] of [
+        [LEFT, LEFT, true],
+        [RIGHT, LEFT, true],
+        [LEFT, RIGHT, true],
+        [LEFT, LEFT | RIGHT, false],
+      ] as const) {
+        const same = run(false, first, second, lift) === run(true, first, second, lift);
+        expect([first, second, lift, same]).toEqual([first, second, lift, true]);
+      }
+    });
+  }
+
+  it("Newton's Cradle: a click on a ball does not throw it with the approach", () => {
+    const click = (from: number, hold: number): string => {
+      const run = runToy(newtonsCradle);
+      run.tick(20);
+      run.event('move', 748 - from, 387, 0);
+      run.tick(30);
+      run.event('move', 748, 387, 0);
+      run.event('down', 748, 387, LEFT);
+      run.tick(hold);
+      run.event('up', 748, 387, 0);
+      run.tick(20);
+      return run.drawing();
+    };
+    for (const hold of [1, 4]) expect(click(90, hold) === click(0, hold)).toBe(true);
+  });
+
+  it('Sand Table: a hover that ends on a dial does not undo a drag in the tray', () => {
+    const drag = (moved: number, hoverX: number, hoverY: number): string => {
+      const run = runToy(sandTable);
+      run.tick(20);
+      run.event('move', 280, 380, 0);
+      run.tick(2);
+      run.event('down', 280, 380, LEFT);
+      run.event('move', 280 - moved, 380, LEFT);
+      run.event('up', 280 - moved, 380, 0);
+      run.event('move', hoverX, hoverY, 0);
+      run.tick();
+      run.event('leave', 0, 0, 0);
+      run.tick(60);
+      return run.drawing();
+    };
+    expect(drag(10, 200, 380) === drag(10, 270, 380)).toBe(true);
+    expect(drag(10, 200, 380) === drag(0, 200, 380)).toBe(false);
+  });
 });

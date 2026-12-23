@@ -127,8 +127,8 @@ export interface Pointer {
   /**
    * True for exactly one tick when the primary button goes down. A click
    * shorter than a tick still counts: it is held for one tick, then released.
-   * Two complete clicks inside consecutive ticks merge into one press, because
-   * the button is never seen up between them: the held state is all a tick has.
+   * A second click in the same tick waits for the ticks after it, so no two
+   * presses ever merge.
    */
   pressed: boolean;
   /** True for exactly one tick when the primary button comes up. */

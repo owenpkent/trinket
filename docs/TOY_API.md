@@ -69,6 +69,16 @@ yourself wanting the real frame time, you almost certainly want `damp()` instead
 
 Long stalls (a backgrounded window, a dragged title bar) are clamped rather than
 replayed, so a toy never gets a 3-second `dt` or a burst of 200 catch-up ticks.
+One frame runs at most a quarter of a second of ticks, and never more than 50. A
+toy at 1000 ticks a second therefore slows down below 20 frames a second. A toy
+below 20 ticks a second gets up to five ticks instead, which is a longer time.
+
+### When a toy throws
+
+An exception from `setup`, `update`, `render`, `resize`, `dispose` or an action
+handler ends the toy. The shell stops the loop, disposes it, frees the canvas and
+shows the message with a way back to the shelf. Throw an `Error` with a message a
+person can read. Exceptions in your own timers or promises are not caught.
 
 ## The context
 
@@ -115,8 +125,11 @@ ctx.pointer.notches; // whole wheel notches since the last tick, signed like whe
 `pressX, pressY` are latched when the pointerdown event arrives and held until
 the next press. On the tick `pressed` is true, hit-test at `(pressX, pressY)`:
 `x, y` may already be somewhere else, which is what you want for brushing but not
-for choosing what was clicked. Two complete clicks within consecutive ticks coalesce
-into one `pressed`, since a tick only sees whether the button is held.
+for choosing what was clicked.
+
+A tick carries at most one stroke, made with one set of buttons. When a hand is
+quicker than that, with two clicks in a tick or a change of button in mid-drag,
+the rest waits for the ticks after it. Two presses never merge into one.
 
 A press counts only if it began on the canvas. A button that went down on the
 panel and is dragged in is not a press.
@@ -124,7 +137,7 @@ panel and is dragged in is not a press.
 ### Drags
 
 ```ts
-ctx.pointer.stroke.active; // a button moved, or could have, during this tick
+ctx.pointer.stroke.active; // a button was held during this tick, moving or not
 ctx.pointer.stroke.primary; // it was the left one
 ctx.pointer.stroke.secondary; // it was the right one
 ctx.pointer.stroke.fromX; // where this tick's held movement began (and .fromY)
@@ -141,6 +154,11 @@ and moves on within one tick would drag along places nobody touched. So:
   fastest part of a flick.
 - **While something is held, the hand is at `toX, toY`,** even on a tick with no
   stroke, such as the one after a very quick click.
+- **Decide what a press took hold of when it is `pressed`, from `pressX, pressY`.**
+  Where the cursor hovers now says nothing about it.
+- **Measure a free hand's speed only while `stroke.active` is false,** and from
+  zero after a drag. `vx, vy` still holds the approach to a click, and would push
+  the thing just let go of.
 
 `tests/strokes.test.ts` puts every toy that drags through the awkward orders of
 events. Add yours to its list.
@@ -172,10 +190,10 @@ notch.
   last tick before a release is usually a short one, because the hand is already
   slowing. `vx, vy` is smoothed over about 40ms and is in pixels per second, so
   it does not depend on the tick rate. It follows the cursor, button or not, so
-  it suits brushing. For a throw, smooth the stroke's own speed the same way from
-  the moment of the grab, as `spinner` and `newtons-cradle` do. A hand that stops
-  before letting go reads as zero, which is how a toy tells a throw from a
-  placement.
+  it suits a toy that only hovers. For a throw, smooth the stroke's own speed the
+  same way from the moment of the grab, as `spinner` and `newtons-cradle` do. A
+  hand that stops before letting go reads as zero, which is how a toy tells a
+  throw from a placement.
 - **`notches` is the wheel in clicks.** `wheel` is the raw delta, and its size per
   click varies with the browser, the zoom and the display scaling. `notches` is
   a whole number: one click of a detented wheel is 1, and a trackpad's stream of

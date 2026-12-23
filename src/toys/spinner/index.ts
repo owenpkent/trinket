@@ -290,8 +290,9 @@ export default defineToy({
         handVx = 0;
         handVy = 0;
       }
-      const moveX = holding ? stroke.toX - stroke.fromX : pointer.dx;
-      const moveY = holding ? stroke.toY - stroke.fromY : pointer.dy;
+      // The other button drags nothing, and is not a free hand either.
+      const moveX = holding || stroke.active ? stroke.toX - stroke.fromX : pointer.dx;
+      const moveY = holding || stroke.active ? stroke.toY - stroke.fromY : pointer.dy;
       handVx = damp(handVx, moveX / dt, HAND_RATE, dt);
       handVy = damp(handVy, moveY / dt, HAND_RATE, dt);
 
@@ -360,6 +361,11 @@ export default defineToy({
         if (!touched && Math.abs(omega) < IDLE_SPIN) omega = IDLE_SPIN;
 
         angle += omega * dt;
+      }
+      if (stroke.active && !pointer.down) {
+        // Let go: the drag's speed is in the throw now, and is not a brush.
+        handVx = 0;
+        handVy = 0;
       }
       // Keep the angle small so a long session does not erode its precision.
       angle = wrap(angle, TAU);

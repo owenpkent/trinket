@@ -114,6 +114,17 @@ All notable changes to this project are documented here. The format follows
   Hourglasses could miss a flip.
 - The last movement before a release is no longer lost, so a quick flick in
   Newton's Cradle throws as hard as it was made.
+- Two clicks, or a change of button, inside one tick no longer run together. The
+  second waits a tick, so a quick left stroke after a right-click no longer
+  erases, and a quick second stroke of the rake no longer joins the first.
+- Clicking a ball in Newton's Cradle no longer throws it with the speed the hand
+  arrived at, and a hover that ends on a dial no longer undoes a drag in Sand
+  Table's tray.
+- A toy that throws while running, resizing or resetting is stopped and cleaned
+  up, and the shell shows what went wrong. It used to throw again every frame
+  behind a frozen picture.
+- One slow frame never runs more than 50 ticks. A toy at the highest tick rate
+  could run 250.
 - A toy declaring an invalid `tickRate` is rejected instead of freezing the app.
 
 ### Security
