@@ -43,7 +43,20 @@ export function mountToy(
 
   const params = createParamStore(definition.controls ?? []);
   const pointer = createPointerTracker(canvas);
-  const started = performance.now();
+  // Restarted by every build, so a toy's `time` always counts from its own setup.
+  let started = performance.now();
+  // Action subscriptions made during the current setup. The host owns their
+  // lifetime, so a toy that forgets to unsubscribe in dispose cannot leak a
+  // handler that would fire again, on a dead instance, after Reset.
+  let unsubscribers: Array<() => void> = [];
+  const scopedParams: ToyContext['params'] = {
+    ...params.view,
+    onAction(id, handler) {
+      const stop = params.view.onAction(id, handler);
+      unsubscribers.push(stop);
+      return stop;
+    },
+  };
 
   const context = {
     canvas,
@@ -54,7 +67,7 @@ export function mountToy(
     cssHeight: 1,
     dpr: 1,
     pointer: pointer.state,
-    params: params.view,
+    params: scopedParams,
     rng: createRng(seed),
     get time(): number {
       return (performance.now() - started) / 1000;
@@ -101,22 +114,41 @@ export function mountToy(
 
     const width = Math.max(1, Math.floor(cssWidth * dpr));
     const height = Math.max(1, Math.floor(cssHeight * dpr));
-    if (width === context.width && height === context.height) return false;
+    const bufferChanged = width !== context.width || height !== context.height;
+    const layoutChanged =
+      cssWidth !== context.cssWidth || cssHeight !== context.cssHeight || dpr !== context.dpr;
+    if (!bufferChanged && !layoutChanged) return false;
 
-    canvas.width = width;
-    canvas.height = height;
+    // Only touch the buffer when it really changed, since assigning a size
+    // clears the canvas. The CSS size follows the container on its own: browser
+    // zoom keeps the buffer the same while the layout shrinks, and a canvas
+    // left at its old CSS size would push controls out of view.
+    if (bufferChanged) {
+      canvas.width = width;
+      canvas.height = height;
+      context.width = width;
+      context.height = height;
+    }
     canvas.style.width = `${cssWidth}px`;
     canvas.style.height = `${cssHeight}px`;
-    context.width = width;
-    context.height = height;
     (context as { cssWidth: number }).cssWidth = cssWidth;
     (context as { cssHeight: number }).cssHeight = cssHeight;
     (context as { dpr: number }).dpr = dpr;
+    // Toys that lay out in CSS pixels read `dpr` and `cssWidth`, so they are
+    // told even when the buffer itself did not change.
     return true;
   };
 
-  const build = (): void => {
+  const teardown = (): void => {
     instance?.dispose?.();
+    instance = null;
+    for (const stop of unsubscribers) stop();
+    unsubscribers = [];
+  };
+
+  const build = (): void => {
+    teardown();
+    started = performance.now();
     sizeBuffer();
     // The union has to be narrowed for the caller's sake, not the callee's:
     // setup already knows which surface it declared.
@@ -166,8 +198,7 @@ export function mountToy(
       loop.stop();
       document.removeEventListener('visibilitychange', onVisibility);
       observer.disconnect();
-      instance?.dispose?.();
-      instance = null;
+      teardown();
       pointer.dispose();
       // Release the GPU context explicitly. Waiting for GC to do it means a few
       // toy switches can exhaust the browser's context budget.

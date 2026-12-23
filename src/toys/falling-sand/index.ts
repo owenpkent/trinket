@@ -227,8 +227,12 @@ export default defineToy({
 
     /** Bresenham-free interpolation so a fast drag paints a line, not dots. */
     const paintStroke = (material: number, radius: number): void => {
-      const x0 = pointer.px / cellSize;
-      const y0 = pointer.py / cellSize;
+      // On the press tick, start where the click landed. px, py would drag the
+      // stroke back along any hover motion that came before the button went down.
+      const fromX = pointer.pressed ? pointer.pressX : pointer.px;
+      const fromY = pointer.pressed ? pointer.pressY : pointer.py;
+      const x0 = fromX / cellSize;
+      const y0 = fromY / cellSize;
       const x1 = pointer.x / cellSize;
       const y1 = pointer.y / cellSize;
       const steps = Math.max(

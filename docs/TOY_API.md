@@ -19,7 +19,7 @@ export default defineToy({
   tags: ['2d', 'calm'], // optional, for filtering later
   accent: '#9ad5c0', // tints the card and the control panel
   surface: '2d', // or 'webgl'
-  tickRate: 60, // optional, simulation ticks per second
+  tickRate: 60, // optional, simulation ticks per second (above 0, at most 1000)
   controls: [], // optional, see below
   setup(ctx) {
     return {
@@ -43,10 +43,21 @@ toys.
 | `setup(ctx)`    | Once, on activation and after Reset           | Allocate here. The canvas is already sized.         |
 | `update(dt)`    | Zero or more times per frame, at a fixed `dt` | All simulation goes here.                           |
 | `render(alpha)` | Once per animation frame                      | Draw only. `alpha` is the 0..1 blend between ticks. |
-| `resize()`      | After the drawing buffer changed size         | `ctx.width` and `ctx.height` are already updated.   |
+| `resize()`      | After the buffer, CSS size or `dpr` changed   | `ctx.width`, `height`, `dpr` are already updated.   |
 | `dispose()`     | Before the toy is swapped out                 | Free GPU resources and timers.                      |
 
 Only `render` is required.
+
+`resize()` also fires when browser zoom or the pixel-ratio cap changes `cssWidth`,
+`cssHeight` or `dpr` while the buffer keeps its size, so a toy that lays out in
+CSS pixels can rely on being told.
+
+Reset gives a toy a fresh start: the previous instance is disposed, every action
+handler registered through `ctx.params.onAction` during that setup is dropped
+by the shell (unsubscribing in `dispose` is still tidy, but no longer required),
+`ctx.time` counts from zero again, and controls return to their defaults.
+A `tickRate` that is not a finite number above 0 and at most 1000 is rejected
+when the toy is registered.
 
 ### Why the split matters
 
@@ -264,7 +275,7 @@ with, until the user first touches it.
 
 You get a `CanvasRenderingContext2D` with `alpha: false`. Clear it yourself.
 
-The fast pattern for grid simulations, which both CPU toys use:
+The fast pattern for grid simulations, which Falling Sand and Ripple Pool use:
 
 1. Keep the sim on a small offscreen canvas at one cell per pixel.
 2. Write packed colours into a `Uint32Array` view of an `ImageData`.
@@ -312,8 +323,9 @@ Two notes:
 
 A toy should hold 60fps on integrated graphics at 1080p. Concretely:
 
-- CPU grid sims: keep it under about 300k cells per tick. Both CPU toys expose a
-  cell-size control and default to a comfortable value rather than the prettiest one.
+- CPU grid sims: keep it under about 300k cells per tick. Expose the cell size
+  as a control and default it to a comfortable value rather than the prettiest
+  one, as Falling Sand's grain size does.
 - Fragment-shader metaballs: the per-pixel loop is the cost. 64 elements is the
   practical ceiling for a full-screen pass. Ferrofluid caps there, Lava Lamp at 48.
 - Allocate in `setup` and `resize`, never in `update` or `render`. A `new
