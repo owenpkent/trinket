@@ -212,7 +212,7 @@ export default defineToy({
 
         if (pointer.down) {
           // A held button is a finger in the water: a steady, heavy dent.
-          disturb(pointer.toX / scale, pointer.toY / scale, Math.max(4, 0.022 * gridW), 21 * force);
+          disturb(x, y, Math.max(4, 0.022 * gridW), 21 * force);
         } else if (travelled > 0.25) {
           // Drawing a wake along the path keeps fast movement from stippling.
           const steps = Math.min(24, Math.max(1, Math.ceil(travelled)));

@@ -30,8 +30,6 @@ const MAX_FLICK = 13;
 /** A wheel notch taps an end ball outward about this far (20 degrees). */
 const TAP_SPEED = Math.sqrt(STIFFNESS) * ((20 * Math.PI) / 180);
 /** Most wheel notches in one tick that still add to the strength of a tap. */
-/** How fast the hand's speed is followed, per second, for a throw. */
-const HAND_RATE = 25;
 const MAX_NOTCHES = 3;
 /** How far the opening lift raises the left ball, and "Lift two" raises two. */
 const OPENING_LIFT = (40 * Math.PI) / 180;
@@ -177,9 +175,6 @@ export default defineToy({
     let held = -1;
     let heldFrom = 0;
     let heldTarget = 0;
-    /* The hand's speed since it took hold: the approach is not part of a throw. */
-    let handVx = 0;
-    let handVy = 0;
 
     /* Sound. Built on the first clack, since the page may not be allowed to play before. */
     let noise: AudioBuffer | null = null;
@@ -570,7 +565,7 @@ export default defineToy({
       if (held >= 0 && (pointer.released || !pointer.primary)) {
         // The hand's speed along the ball's arc, over the string, is how fast
         // the ball leaves: a throw gives a harder strike, a placement a drop.
-        const along = handVx * Math.cos(th[held]) - handVy * Math.sin(th[held]);
+        const along = pointer.vx * Math.cos(th[held]) - pointer.vy * Math.sin(th[held]);
         w[held] = clamp(along / length, -MAX_FLICK, MAX_FLICK);
         held = -1;
       }
@@ -580,16 +575,12 @@ export default defineToy({
         if (held >= 0) {
           heldTarget = th[held];
           touched = true;
-          handVx = 0;
-          handVy = 0;
         }
       }
       if (held >= 0) {
         heldFrom = th[held];
-        handVx = damp(handVx, (pointer.toX - pointer.fromX) / dt, HAND_RATE, dt);
-        handVy = damp(handVy, (pointer.toY - pointer.fromY) / dt, HAND_RATE, dt);
-        const dx = pointer.toX - pivotX[held];
-        const dy = pointer.toY - pivotY;
+        const dx = pointer.x - pivotX[held];
+        const dy = pointer.y - pivotY;
         // Right under the pivot the angle is noise, so keep the last one.
         if (Math.hypot(dx, dy) > 0.15 * length) {
           heldTarget = clamp(Math.atan2(dx, dy), -MAX_ANGLE, MAX_ANGLE);

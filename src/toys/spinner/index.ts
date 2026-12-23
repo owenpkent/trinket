@@ -285,10 +285,10 @@ export default defineToy({
         handVx = 0;
         handVy = 0;
       }
-      // Movement this tick. While a button is down only the held part counts, so
-      // hover motion around a click is not dragged into the grab.
-      const moveX = pointer.down ? pointer.toX - pointer.fromX : pointer.dx;
-      const moveY = pointer.down ? pointer.toY - pointer.fromY : pointer.dy;
+      // Movement this tick. On the press tick it starts at the press point, so
+      // hover motion before the click is not dragged into the grab.
+      const moveX = pointer.pressed ? pointer.x - pointer.pressX : pointer.dx;
+      const moveY = pointer.pressed ? pointer.y - pointer.pressY : pointer.dy;
       handVx = damp(handVx, moveX / dt, HAND_RATE, dt);
       handVy = damp(handVy, moveY / dt, HAND_RATE, dt);
 

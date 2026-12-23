@@ -22,7 +22,6 @@ Stdlib only; works with any Python 3.8+.
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import re
 import shutil
@@ -65,86 +64,11 @@ def run(cmd: "list[str]", *, cwd: Path = REPO) -> int:
     return subprocess.run(cmd, cwd=str(cwd)).returncode
 
 
-def read_json(path: Path) -> dict:
-    """A JSON object from disk, or {} if it is missing, cut short or not one."""
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
-
-
-def missing_deps(repo: Path = REPO) -> "str | None":
-    """Why the installed packages cannot be used, or None if they can.
-
-    The folder existing proves nothing: an install that was interrupted leaves
-    one behind. npm writes its own lockfile inside node_modules as its last
-    step, and every package the project's lockfile requires must be there.
-    """
-    modules = repo / "node_modules"
-    if not modules.is_dir():
-        return "not installed"
-    if not read_json(modules / ".package-lock.json").get("packages"):
-        return "the last install did not finish"
-    for path, package in read_json(repo / "package-lock.json").get("packages", {}).items():
-        # Optional packages are mostly builds for other platforms. npm skips those.
-        if not path or package.get("optional") or package.get("devOptional"):
-            continue
-        if not (repo / path / "package.json").is_file():
-            return f"{path} is missing"
-    return None
-
-
 def ensure_deps() -> None:
-    problem = node_problem()
-    if problem:
-        # Only a warning: an untested version may still work, and npm and Vite
-        # say so themselves if it does not.
-        print(f"warning: {problem}")
-    reason = missing_deps()
-    if reason is None:
-        return
-    print(f"Installing dependencies first ({reason})...")
-    if run([need("npm"), "install", "--no-audit", "--no-fund"]) != 0:
-        sys.exit("npm install failed. The next launch will try again.")
-    reason = missing_deps()
-    if reason is not None:
-        sys.exit(f"npm install finished, but {reason}. Delete node_modules and try again.")
-
-
-def version_ok(version: str, wanted: str) -> bool:
-    """Whether a version meets an npm range made of ^x.y.z and >=x parts."""
-    found = re.match(r"v?(\d+)\.(\d+)\.(\d+)", version.strip())
-    if not found:
-        return False
-    have = tuple(int(part) for part in found.groups())
-    for option in wanted.split("||"):
-        match = re.fullmatch(r"(\^|>=)(\d+)(?:\.(\d+))?(?:\.(\d+))?", option.strip())
-        if not match:
-            continue
-        least = tuple(int(part or 0) for part in match.groups()[1:])
-        if have >= least and (match.group(1) == ">=" or have[0] == least[0]):
-            return True
-    return False
-
-
-def node_problem() -> "str | None":
-    """What is wrong with the Node.js on PATH, or None if it is supported."""
-    path = tool("node")
-    if not path:
-        return "Node.js was not found on PATH"
-    try:
-        version = subprocess.run(
-            [path, "--version"], capture_output=True, text=True, timeout=15
-        ).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        version = ""
-    if not version:
-        return "Node.js did not report a version"
-    wanted = read_json(REPO / "package.json").get("engines", {}).get("node", "")
-    if wanted and not version_ok(version, wanted):
-        return f"Node.js {version} is not supported (needs {wanted})"
-    return None
+    if not (REPO / "node_modules").is_dir():
+        print("node_modules missing; installing dependencies first...")
+        if run([need("npm"), "install", "--no-audit", "--no-fund"]) != 0:
+            sys.exit("npm install failed.")
 
 
 def toys() -> "list[tuple[str, str]]":
@@ -279,8 +203,6 @@ def remove_profile(profile: str) -> None:
 
 
 def cmd_doctor(_args) -> int:
-    """Report what is here. Fails if something no launch can supply is missing."""
-    problems = []
     checks = [
         ("node", "Node.js 22.22.2+, 24.15+ or 26+ (required for everything)"),
         ("npm", "npm (install deps, run the toys)"),
@@ -294,15 +216,10 @@ def cmd_doctor(_args) -> int:
         print(f"  [{mark}] {name:6s} {description}")
         if path:
             print(f"         {path}")
-    node = node_problem()
-    if node:
-        problems.append(node)
-    if not tool("npm"):
-        problems.append("npm was not found on PATH")
 
-    reason = missing_deps()
-    state = "installed" if reason is None else f"{reason} (the next launch installs them)"
-    print(f"\n  [{'OK ' if reason is None else '-- '}] node_modules   {state}")
+    deps = (REPO / "node_modules").is_dir()
+    state = "installed" if deps else "MISSING (run: npm install)"
+    print(f"\n  [{'OK ' if deps else '-- '}] node_modules   {state}")
 
     browser = find_browser()
     state = browser if browser else "none found (falls back to your default browser)"
@@ -311,12 +228,6 @@ def cmd_doctor(_args) -> int:
     print(f"\n  {len(toys())} toys on the shelf:")
     for toy_id, name in toys():
         print(f"    - {name} (#/{toy_id})")
-
-    if problems:
-        print("\nTrinket cannot run yet:")
-        for problem in problems:
-            print(f"  - {problem}")
-        return 1
     return 0
 
 

@@ -43,7 +43,8 @@ export function assertTickRate(tickRate: number): void {
  * Sand and fluid sims go unstable if dt wobbles, so simulation runs at a fixed
  * rate and rendering happens as often as the display allows. Long stalls (a
  * backgrounded tab, a dragged window) are clamped to a quarter of a second, or
- * to MAX_CATCH_UP_TICKS if that is less, and the rest is dropped rather than
+ * to MAX_CATCH_UP_TICKS if that is less (below 20 ticks a second, to five ticks,
+ * which is longer), and the rest is dropped rather than
  * replayed. That bounds the catch-up work of one frame and avoids a spiral of
  * death. A hook may stop the loop: nothing more runs in that frame.
  */

@@ -70,7 +70,8 @@ yourself wanting the real frame time, you almost certainly want `damp()` instead
 Long stalls (a backgrounded window, a dragged title bar) are clamped rather than
 replayed, so a toy never gets a 3-second `dt` or a burst of 200 catch-up ticks.
 One frame runs at most a quarter of a second of ticks, and never more than 50. A
-toy at 1000 ticks a second therefore slows down below 20 frames a second.
+toy at 1000 ticks a second therefore slows down below 20 frames a second. A toy
+below 20 ticks a second gets up to five ticks instead, which is a longer time.
 
 ### When a toy throws
 
@@ -106,8 +107,6 @@ does not quietly hand your cellular automaton eight million cells.
 ```ts
 ctx.pointer.x; // current position, device pixels (and .y)
 ctx.pointer.pressX; // where the latest left press began (and .pressY)
-ctx.pointer.fromX; // start of this tick's movement with a button held (and .fromY)
-ctx.pointer.toX; // end of it (and .toY)
 ctx.pointer.px; // position at the previous tick (and .py)
 ctx.pointer.dx; // movement since the previous tick (and .dy)
 ctx.pointer.speed; // hypot(dx, dy)
@@ -123,19 +122,11 @@ ctx.pointer.notches; // whole wheel notches since the last tick, signed like whe
 ```
 
 `pressX, pressY` are latched when the pointerdown event arrives and held until
-the next press. On the tick `pressed` is true, hit-test at `(pressX, pressY)`:
-`x, y` may already be somewhere else, which is what you want for brushing but not
-for choosing what was clicked. Two complete clicks within consecutive ticks coalesce
+the next press. On the tick `pressed` is true, hit-test at `(pressX, pressY)` and
+measure drag travel from there: `x, y` and `px, py` may include hover motion from
+before or after the press, which is what you want for brushing but not for
+choosing what was clicked. Two complete clicks within consecutive ticks coalesce
 into one `pressed`, since a tick only sees whether the button is held.
-
-`fromX, fromY` to `toX, toY` is the stroke: the part of this tick's movement made
-with a button held, left or right. Draw and drag along it, and measure drag travel
-to `toX, toY`. `px, py` to `x, y` also covers the hover before a press and, after
-a quick click, the hover that follows it, so a toy that paints along that marks
-places nobody touched. With no button held, both ends sit at `x, y`.
-
-A press counts only if it began on the canvas. A button that went down on the
-panel and is dragged in is not a press.
 
 Sampled once per tick, not per event, so a 1000Hz mouse cannot starve your
 simulation. The right-click menu is suppressed on the canvas, so right-drag is
@@ -144,8 +135,8 @@ reporting.
 
 Two things worth doing:
 
-- **Interpolate from `fromX,fromY` to `toX,toY`** when a fast drag would otherwise
-  leave gaps. `falling-sand` does this to paint a line rather than a row of dots.
+- **Interpolate between `px,py` and `x,y`** when a fast drag would otherwise leave
+  gaps. `falling-sand` does this to paint a line rather than a row of dots.
 - **Make hover do something.** Requiring a click for the primary interaction makes
   a toy tiring. `ripple-pool` ripples on movement alone and reserves the button
   for a heavier effect.

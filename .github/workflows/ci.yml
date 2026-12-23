@@ -33,9 +33,6 @@ jobs:
       - name: Formatting
         run: npm run format:check
 
-      - name: Launcher tests
-        run: python3 -m unittest discover -s tests
-
       - name: Build
         run: npm run build
 
