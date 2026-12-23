@@ -48,9 +48,16 @@ export function startApp(root: HTMLElement): void {
     stage.appendChild(surface);
 
     try {
-      host = mountToy(surface, definition);
+      host = mountToy(surface, definition, (error) => {
+        // The toy broke while running, and the host has already let go of it.
+        // Its controls would do nothing now, so the whole stage goes.
+        teardown();
+        stage.classList.add('stage-toy');
+        stage.style.setProperty('--accent', definition.accent);
+        stage.appendChild(renderFailure(`${definition.name} stopped working`, error));
+      });
     } catch (error) {
-      stage.appendChild(renderFailure(definition, error));
+      stage.appendChild(renderFailure(`${definition.name} could not start`, error));
       return;
     }
 
@@ -235,12 +242,12 @@ function renderToyChrome(
   return chrome;
 }
 
-function renderFailure(definition: ToyDefinition, error: unknown): HTMLElement {
+function renderFailure(title: string, error: unknown): HTMLElement {
   const box = document.createElement('div');
   box.className = 'failure';
   const message = error instanceof Error ? error.message : String(error);
   const heading = document.createElement('h2');
-  heading.textContent = `${definition.name} could not start`;
+  heading.textContent = title;
   const detail = document.createElement('pre');
   detail.textContent = message;
   const back = document.createElement('a');
