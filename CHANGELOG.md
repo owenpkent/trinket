@@ -105,6 +105,8 @@ All notable changes to this project are documented here. The format follows
   cuts off, and show it again when there is room. Changing Falling Sand's grain
   and back no longer crops the picture either, and Zen Garden's stones return to
   where they were put.
+- Zen Garden keeps a stroke made in its first half second through a resize, and
+  resizing during "Smooth it over" finishes it at once.
 - A cursor resting where a toy opens no longer pops a bubble in the corner.
 - Falling Sand and Lava Lamp no longer act on hover motion from before a click.
 - A toy that throws while running, resizing or resetting is stopped and cleaned

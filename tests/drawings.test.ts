@@ -109,6 +109,64 @@ describe('drawings survive a resize', () => {
     expect(seen.at(-1)! / seen[0]).toBeGreaterThan(0.97);
   });
 
+  it('Zen Garden keeps a first stroke made before the opening has settled', () => {
+    const pictures = [true, false].map((drawn) => {
+      const run = runToy(zenGarden, { stones: 0 }, { width: 600, height: 400 });
+      if (drawn) {
+        draw(run);
+      } else {
+        // The same garden, raked again, so that it counts as touched as well.
+        run.host.params.trigger('pattern');
+        run.tick(15);
+      }
+      run.resize(420, 400);
+      run.tick(60);
+      run.resize(600, 400);
+      const picture = run.picture();
+      return { picture: () => picture } as ToyRun;
+    });
+    expect(differing(pictures[0], pictures[1])).toBeGreaterThan(5000);
+  });
+
+  it('Zen Garden is as sharp after a window is dragged wider in small steps', () => {
+    const sizes: Size[] = [
+      [1000, 720],
+      [1680, 1440],
+    ];
+    for (let width = 1690; width <= 1900; width += 10) sizes.push([width, 1440]);
+    const seen = through(zenGarden, { stones: 0 }, [...sizes, [1000, 720]]);
+    expect(seen.at(-1)! / seen[0]).toBeGreaterThan(0.99);
+    expect(seen.at(-1)! / seen[0]).toBeLessThan(1.01);
+  }, 30_000);
+
+  it('Falling Sand keeps a picture from a very wide window through a very tall one', () => {
+    const sizes: Size[] = [
+      [7680, 320],
+      [420, 5400],
+      [7680, 320],
+    ];
+    const seen = through(fallingSand, { material: 'stone', grain: 2 }, sizes);
+    expect(seen[0]).toBeGreaterThan(100);
+    expect(seen.at(-1)).toBeGreaterThan(seen[0] * 0.95);
+  });
+
+  it('a resize during "Smooth it over" does not bring back what it clears', () => {
+    const pictures = [true, false].map((drawn) => {
+      const run = runToy(zenGarden, { stones: 0 }, { width: 600, height: 400 });
+      run.tick(45);
+      if (drawn) draw(run);
+      else run.tick(15);
+      run.host.params.trigger('smooth');
+      run.tick(10);
+      run.resize(420, 400);
+      run.tick(90);
+      run.resize(600, 400);
+      const picture = run.picture();
+      return { picture: () => picture } as ToyRun;
+    });
+    expect(differing(pictures[0], pictures[1])).toBe(0);
+  });
+
   it('clears what is out of view as well', () => {
     for (const [toy, settings, action] of [
       [zenGarden, { stones: 0 }, 'smooth'],

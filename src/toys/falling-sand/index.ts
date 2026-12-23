@@ -10,13 +10,6 @@ const WOOD = 5;
 const FIRE = 6;
 const SMOKE = 7;
 
-/**
- * The most cells kept for a picture larger than the window, a guard on memory
- * (two bytes each) and not a limit anyone should meet: the whole of an 8K
- * screen, at the finest grain, is 8.3 million.
- */
-const MAX_KEPT_CELLS = 10_000_000;
-
 const MATERIAL_BY_NAME: Record<string, number> = {
   sand: SAND,
   water: WATER,
@@ -108,41 +101,28 @@ export default defineToy({
     let tint = new Uint8Array(0);
     let flow = new Int8Array(0);
 
-    // What the window does not currently show. Cells that fall outside it when
-    // it shrinks, or when the grain grows, wait here unchanged and come back
-    // with the space. They are not simulated, so the edge of the window stays a
-    // wall and the cost stays that of what is on screen. Rows count from the
-    // bottom, as the picture is anchored there: that is where material settles.
-    let keptW = 0;
-    let keptH = 0;
-    let keptCells = new Uint8Array(0);
-    let keptLife = new Uint8Array(0);
+    // The whole picture, as far as the window has ever reached. Cells that fall
+    // outside it when it shrinks, or when the grain grows, wait here unchanged
+    // and come back with the space. They are not simulated, so the edge of the
+    // window stays a wall and the cost stays that of what is on screen. Rows
+    // count from the bottom, as the picture is anchored there: that is where
+    // material settles. Each row is only as long as the widest view that had it,
+    // so a wide window and then a tall one do not add up to a huge square.
+    const keptCells: Uint8Array[] = [];
+    const keptLife: Uint8Array[] = [];
 
-    /** Put the visible cells back in the kept picture, and make it at least w by h. */
-    const keep = (w: number, h: number): void => {
-      let nextW = Math.max(keptW, w);
-      let nextH = Math.max(keptH, h);
-      if (nextW * nextH > MAX_KEPT_CELLS) {
-        nextW = w;
-        nextH = h;
-      }
-      const nextCells = new Uint8Array(nextW * nextH);
-      const nextLife = new Uint8Array(nextW * nextH);
-      const lay = (from: Uint8Array, to: Uint8Array, fromW: number, fromH: number): void => {
-        const across = Math.min(fromW, nextW);
-        for (let up = 1; up <= Math.min(fromH, nextH); up++) {
-          const at = (fromH - up) * fromW;
-          to.set(from.subarray(at, at + across), (nextH - up) * nextW);
+    /** Put the cells in view back in the whole picture. */
+    const keep = (): void => {
+      const lay = (rows: Uint8Array[], from: Uint8Array): void => {
+        for (let up = 0; up < gridH; up++) {
+          const at = (gridH - 1 - up) * gridW;
+          const seen = from.subarray(at, at + gridW);
+          if (up < rows.length && rows[up].length > gridW) rows[up].set(seen);
+          else rows[up] = seen.slice();
         }
       };
-      lay(keptCells, nextCells, keptW, keptH);
-      lay(keptLife, nextLife, keptW, keptH);
-      lay(cells, nextCells, gridW, gridH);
-      lay(life, nextLife, gridW, gridH);
-      keptW = nextW;
-      keptH = nextH;
-      keptCells = nextCells;
-      keptLife = nextLife;
+      lay(keptCells, cells);
+      lay(keptLife, life);
     };
 
     const buffer = document.createElement('canvas');
@@ -161,7 +141,7 @@ export default defineToy({
 
       // Resizing the window must not wipe a picture someone has been building
       // for ten minutes, not even the part it no longer has room to show.
-      keep(width, height);
+      keep();
       cellSize = size;
       gridW = width;
       gridH = height;
@@ -172,10 +152,10 @@ export default defineToy({
       flow = new Int8Array(count);
       for (let i = 0; i < count; i++) tint[i] = rng.int(0, 256);
 
-      for (let y = 0; y < height; y++) {
-        const at = (keptH - height + y) * keptW;
-        cells.set(keptCells.subarray(at, at + width), y * width);
-        life.set(keptLife.subarray(at, at + width), y * width);
+      for (let up = 0; up < Math.min(height, keptCells.length); up++) {
+        const at = (height - 1 - up) * width;
+        cells.set(keptCells[up].subarray(0, width), at);
+        life.set(keptLife[up].subarray(0, width), at);
       }
 
       buffer.width = width;
@@ -189,8 +169,8 @@ export default defineToy({
     params.onAction('clear', () => {
       cells.fill(EMPTY);
       life.fill(0);
-      keptCells.fill(EMPTY);
-      keptLife.fill(0);
+      keptCells.length = 0;
+      keptLife.length = 0;
     });
 
     const put = (index: number, material: number): void => {
