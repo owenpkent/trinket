@@ -4,6 +4,9 @@ import fallingSand from '../src/toys/falling-sand';
 import zenGarden from '../src/toys/zen-garden';
 import { runToy, type ToyRun } from './toy-harness';
 
+// These run whole toys, which takes a busy CI machine several times as long.
+vi.setConfig({ testTimeout: 60_000 });
+
 /**
  * A resize never loses a drawing. Each case runs twice through the same sizes,
  * once with a drawing and once without. Whatever differs is the drawing.
@@ -137,7 +140,7 @@ describe('drawings survive a resize', () => {
     const seen = through(zenGarden, { stones: 0 }, [...sizes, [1000, 720]]);
     expect(seen.at(-1)! / seen[0]).toBeGreaterThan(0.99);
     expect(seen.at(-1)! / seen[0]).toBeLessThan(1.01);
-  }, 30_000);
+  });
 
   it('Falling Sand keeps a picture from a very wide window through a very tall one', () => {
     const sizes: Size[] = [

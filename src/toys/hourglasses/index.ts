@@ -1867,16 +1867,14 @@ export default defineToy({
       const thrown = pointer.pressed && overLever(pointer.pressX, pointer.pressY);
       if (thrown) setRelay(!lever.relay);
       const onLever = pointer.inside && overLever(pointer.x, pointer.y);
-      if (!pointer.primary && dial.held) {
-        dial.held = false;
-        dial.norm = timeIndex() / (TIMES.length - 1);
-      }
       if (dial.held) {
-        // Drag up to turn it up and down to turn it down. Only motion after
-        // the press counts: on the press tick, dy still holds the hover that
-        // brought the hand to the dial.
-        const dy = grabbed ? pointer.y - pointer.pressY : pointer.dy;
+        // Drag up to turn it up and down to turn it down.
+        const dy = pointer.stroke.toY - pointer.stroke.fromY;
         dial.norm = clamp(dial.norm - dy / (DIAL_DRAG * ctx.dpr), 0, 1);
+        if (!pointer.primary) {
+          dial.held = false;
+          dial.norm = timeIndex() / (TIMES.length - 1);
+        }
       }
       if (pointer.notches !== 0 && over) {
         // The wheel clicks the dial round one detent at a time.
@@ -1924,7 +1922,49 @@ export default defineToy({
       }
       if (held >= 0) {
         const g = glasses[held];
-        if (pointer.released || !pointer.primary) {
+        const { stroke } = pointer;
+        if (!g.dragging && Math.hypot(stroke.toX - startX, stroke.toY - startY) > DRAG_PX * dpr) {
+          g.dragging = true;
+          g.tweenOn = false;
+          g.refSet = false;
+          g.omega = 0;
+          g.nudge = 0;
+          g.dragTarget = g.theta;
+          // Turn from where the hand took hold, so the move that crossed the
+          // drag threshold counts. Pressed near the centre, the angle is noise,
+          // so the reference waits for the first move outside it.
+          const pdx = startX - g.x;
+          const pdy = startY - g.cy;
+          if (Math.hypot(pdx, pdy) > 0.2 * g.hs) {
+            g.refSet = true;
+            g.refTheta = g.theta;
+            g.prevAng = Math.atan2(pdy, pdx);
+            g.unwrapped = 0;
+          }
+        }
+        if (g.dragging) {
+          const dx = stroke.toX - g.x;
+          const dy = stroke.toY - g.cy;
+          // Close to the centre the angle is noise, so it is left alone.
+          if (Math.hypot(dx, dy) > 0.2 * g.hs) {
+            const ang = Math.atan2(dy, dx);
+            if (!g.refSet) {
+              g.refSet = true;
+              g.refTheta = g.theta;
+              g.prevAng = ang;
+              g.unwrapped = 0;
+            } else {
+              g.unwrapped += turn(ang - g.prevAng);
+              g.prevAng = ang;
+            }
+            g.dragTarget = g.refTheta + g.unwrapped;
+          }
+          const next = damp(g.theta, g.dragTarget, 30, dt);
+          g.omega = (next - g.theta) / dt;
+          g.theta = next;
+        }
+        // Letting go comes after the last of the drag, which arrives with it.
+        if (!pointer.primary) {
           if (!g.dragging) {
             flip(g);
           } else {
@@ -1934,47 +1974,6 @@ export default defineToy({
           }
           g.dragging = false;
           held = -1;
-        } else {
-          if (!g.dragging && Math.hypot(pointer.x - startX, pointer.y - startY) > DRAG_PX * dpr) {
-            g.dragging = true;
-            g.tweenOn = false;
-            g.refSet = false;
-            g.omega = 0;
-            g.nudge = 0;
-            g.dragTarget = g.theta;
-            // Turn from where the hand took hold, so the move that crossed the
-            // drag threshold counts. Pressed near the centre, the angle is noise,
-            // so the reference waits for the first move outside it.
-            const pdx = startX - g.x;
-            const pdy = startY - g.cy;
-            if (Math.hypot(pdx, pdy) > 0.2 * g.hs) {
-              g.refSet = true;
-              g.refTheta = g.theta;
-              g.prevAng = Math.atan2(pdy, pdx);
-              g.unwrapped = 0;
-            }
-          }
-          if (g.dragging) {
-            const dx = pointer.x - g.x;
-            const dy = pointer.y - g.cy;
-            // Close to the centre the angle is noise, so it is left alone.
-            if (Math.hypot(dx, dy) > 0.2 * g.hs) {
-              const ang = Math.atan2(dy, dx);
-              if (!g.refSet) {
-                g.refSet = true;
-                g.refTheta = g.theta;
-                g.prevAng = ang;
-                g.unwrapped = 0;
-              } else {
-                g.unwrapped += turn(ang - g.prevAng);
-                g.prevAng = ang;
-              }
-              g.dragTarget = g.refTheta + g.unwrapped;
-            }
-            const next = damp(g.theta, g.dragTarget, 30, dt);
-            g.omega = (next - g.theta) / dt;
-            g.theta = next;
-          }
         }
       }
 

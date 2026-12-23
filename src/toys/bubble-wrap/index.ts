@@ -610,25 +610,20 @@ export default defineToy({
 
       hoverIndex = pointer.inside ? bubbleAt(pointer.x, pointer.y) : -1;
 
-      if (pointer.inside && pointer.down) {
+      const { stroke } = pointer;
+      if (stroke.active) {
         // Walk the stroke, so a fast sweep presses every bubble on the way
         // rather than only the ones a tick happened to land on.
-        // On the tick the button goes down there is no stroke yet: the path
-        // behind the cursor was travelled with the button up, and must not pop.
-        // The stroke starts where the button went down, which a quick click can
-        // leave behind the cursor by the time the tick runs. That tick tests only
-        // the press point: the button may already be up again.
-        const fromX = pointer.pressed ? pointer.pressX : pointer.px;
-        const fromY = pointer.pressed ? pointer.pressY : pointer.py;
-        const toX = pointer.pressed ? pointer.pressX : pointer.x;
-        const toY = pointer.pressed ? pointer.pressY : pointer.y;
-        const span = wasDown ? Math.hypot(toX - fromX, toY - fromY) : 0;
+        // On its first tick that includes the press point itself, which every
+        // later tick has already tested.
+        const { fromX, fromY, toX, toY } = stroke;
+        const span = Math.hypot(toX - fromX, toY - fromY);
         const samples = Math.max(1, Math.ceil(span / (radius * 0.6)));
-        for (let s = 1; s <= samples; s++) {
+        for (let s = wasDown ? 1 : 0; s <= samples; s++) {
           const t = s / samples;
           const index = bubbleAt(fromX + (toX - fromX) * t, fromY + (toY - fromY) * t);
           if (index < 0) continue;
-          if (pointer.primary) {
+          if (stroke.primary) {
             // Committed, not popped: it still has to hold out for a moment,
             // so a sweep leaves a run of pops trailing behind the cursor.
             if (state[index] === INFLATED && grow[index] > 0.6) committed[index] = 1;
@@ -637,7 +632,7 @@ export default defineToy({
           }
         }
       }
-      wasDown = pointer.inside && pointer.down;
+      wasDown = pointer.down;
       // Clicking one that has already gone gets a dull thud and nothing else.
       if (pointer.pressed) {
         const clicked = bubbleAt(pointer.pressX, pointer.pressY);

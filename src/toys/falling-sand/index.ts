@@ -245,14 +245,10 @@ export default defineToy({
 
     /** Bresenham-free interpolation so a fast drag paints a line, not dots. */
     const paintStroke = (material: number, radius: number): void => {
-      // On the press tick, start where the click landed. px, py would drag the
-      // stroke back along any hover motion that came before the button went down.
-      const fromX = pointer.pressed ? pointer.pressX : pointer.px;
-      const fromY = pointer.pressed ? pointer.pressY : pointer.py;
-      const x0 = fromX / cellSize;
-      const y0 = fromY / cellSize;
-      const x1 = pointer.x / cellSize;
-      const y1 = pointer.y / cellSize;
+      const x0 = pointer.stroke.fromX / cellSize;
+      const y0 = pointer.stroke.fromY / cellSize;
+      const x1 = pointer.stroke.toX / cellSize;
+      const y1 = pointer.stroke.toY / cellSize;
       const steps = Math.max(
         1,
         Math.ceil(Math.hypot(x1 - x0, y1 - y0) / Math.max(1, radius * 0.5)),
@@ -447,8 +443,8 @@ export default defineToy({
       }
 
       const radius = params.num('brush') / Math.max(1, cellSize / 3);
-      if (pointer.inside && pointer.down) {
-        paintStroke(pointer.secondary ? EMPTY : material, Math.max(0.6, radius));
+      if (pointer.stroke.active) {
+        paintStroke(pointer.stroke.secondary ? EMPTY : material, Math.max(0.6, radius));
       }
 
       if (params.bool('faucet') && material !== EMPTY) {

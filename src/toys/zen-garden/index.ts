@@ -206,7 +206,6 @@ export default defineToy({
     /** The next cut is the first of a stroke, and starts with a round end. */
     let cap = false;
     let strokeTines = 0;
-    let smoothing = false;
     let held = -1;
     let heldDx = 0;
     let heldDy = 0;
@@ -850,7 +849,6 @@ export default defineToy({
       image = sandCtx.createImageData(gw, gh);
       pixels = new Uint32Array(image.data.buffer);
       stroking = false;
-      smoothing = false;
       if (keep) {
         loadView();
         // The grains carry over too, so the sand does not shimmer: each new cell
@@ -947,8 +945,12 @@ export default defineToy({
         }
       }
 
-      const px = pointer.x;
-      const py = pointer.y;
+      // While a hand holds the rake or a stone, both go where it went holding
+      // them, and not where the cursor has gone since.
+      const { stroke } = pointer;
+      const holding = stroke.active || stroking || held >= 0;
+      const px = holding ? stroke.toX : pointer.x;
+      const py = holding ? stroke.toY : pointer.y;
       let moved = Math.hypot(px - lastX, py - lastY);
 
       /* The wheel adds and removes tines. Rolled away from you widens it. */
@@ -987,11 +989,6 @@ export default defineToy({
           moved = Math.hypot(px - lastX, py - lastY);
         }
       }
-      if (!pointer.primary) {
-        stroking = false;
-        held = -1;
-      }
-
       /* The stroke direction follows the path, a little behind it. */
       if (moved > 0.25) {
         const mx = (px - lastX) / moved;
@@ -1049,7 +1046,7 @@ export default defineToy({
         const r0 = (stone.mean * 0.55) / cell;
         const r1 = (stone.mean * 1.35) / cell;
         sweep(ax, ay, bx, by, r0, r1, 0.45, 0.3, 0.6, false, true);
-      } else if (stroking && pointer.primary) {
+      } else if (stroking) {
         if (fresh) {
           // A stroke starts where the button went down, facing the way the
           // hand first moves: never from where the cursor was before.
@@ -1081,9 +1078,9 @@ export default defineToy({
       }
 
       /* Right-drag: the back of the rake. */
-      if (pointer.secondary) {
-        const ax = (smoothing ? lastX : px) / cell;
-        const ay = (smoothing ? lastY : py) / cell;
+      if (stroke.secondary) {
+        const ax = stroke.fromX / cell;
+        const ay = stroke.fromY / cell;
         const bx = px / cell;
         const by = py / cell;
         const radius = BRUSH * css;
@@ -1092,9 +1089,12 @@ export default defineToy({
           const t = s / steps;
           flatten(lerp(ax, bx, t), lerp(ay, by, t), radius);
         }
-        smoothing = true;
-      } else {
-        smoothing = false;
+      }
+
+      // Letting go comes last: the tick the button comes up has a stroke too.
+      if (!pointer.primary) {
+        stroking = false;
+        held = -1;
       }
 
       lastX = px;

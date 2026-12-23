@@ -406,9 +406,6 @@ export default defineToy({
     let pressX = 0;
     let pressY = 0;
     /** The brush's cell position last tick, while the right button has stayed down. */
-    let smoothing = false;
-    let lastBx = 0;
-    let lastBy = 0;
     /** How far the ball went last tick, to decide how finely to split this one. */
     let lastStep = 0;
     let prevQx = 0;
@@ -1325,38 +1322,31 @@ export default defineToy({
       }
     };
 
+    /** The last press was on a dial or the button, wherever the hand is by now. */
+    let pressedControl = false;
+
     /** Hands and the wheel on the dials. Returns true if the pointer was busy with one. */
     const handleDials = (dt: number): boolean => {
       const over = pointer.inside ? dialAt(pointer.x, pointer.y) : null;
       // A press lands where the button went down, not where the hand is by now.
       const grabbed = pointer.pressed ? dialAt(pointer.pressX, pointer.pressY) : null;
       if (grabbed) grabbed.held = true;
-      // The push button wipes the tray when it is pressed and let go on.
-      const onButton =
-        pointer.inside &&
-        Math.hypot(pointer.x - wipeButton.x, pointer.y - wipeButton.y) < dialR * 1.1;
-      const pressedButton =
-        pointer.pressed &&
-        Math.hypot(pointer.pressX - wipeButton.x, pointer.pressY - wipeButton.y) < dialR * 1.1;
+      const { stroke } = pointer;
+      const overButton = (x: number, y: number): boolean =>
+        Math.hypot(x - wipeButton.x, y - wipeButton.y) < dialR * 1.1;
+      const onButton = pointer.inside && overButton(pointer.x, pointer.y);
+      const pressedButton = pointer.pressed && overButton(pointer.pressX, pointer.pressY);
       if (pressedButton) wipeButton.held = true;
+      if (pointer.pressed) pressedControl = grabbed !== null || pressedButton;
       if (!pointer.primary && wipeButton.held) {
+        // It wipes the tray when it is pressed and let go on.
         wipeButton.held = false;
-        if (onButton && wipeT < 0) wipeT = 0;
+        if (overButton(stroke.toX, stroke.toY) && wipeT < 0) wipeT = 0;
       }
       wipeButton.hover = damp(wipeButton.hover, onButton ? 1 : 0, 18, dt);
       // It latches half down while the wiper goes round, and pops up after.
       const down = wipeButton.held ? 1 : wipeT >= 0 ? 0.55 : 0;
       wipeButton.press = damp(wipeButton.press, down, 24, dt);
-      if (!pointer.primary) {
-        for (const dial of dials) {
-          if (dial.held) {
-            dial.held = false;
-            // A detented dial settles on its nearest click when let go.
-            if (dial.snap) dial.norm = Math.round(dial.norm * dial.detents) / dial.detents;
-            dialMoved(dial);
-          }
-        }
-      }
       let busy = false;
       for (const dial of dials) {
         if (dial.held) {
@@ -1365,11 +1355,13 @@ export default defineToy({
           // screen usually do. Sideways does nothing, so the hand can wander.
           // The whole scale is DIAL_DRAG pixels of travel, fine enough to set
           // carefully.
-          // Only motion after the press counts: on the press tick, dy still
-          // holds the hover that brought the hand to the dial.
-          const dy = dial === grabbed ? pointer.y - pointer.pressY : pointer.dy;
-          const travel = -dy / (DIAL_DRAG * ctx.dpr);
+          const travel = (stroke.fromY - stroke.toY) / (DIAL_DRAG * ctx.dpr);
           dial.norm = clamp(dial.norm + travel, 0, 1);
+          if (!pointer.primary) {
+            dial.held = false;
+            // A detented dial settles on its nearest click when let go.
+            if (dial.snap) dial.norm = Math.round(dial.norm * dial.detents) / dial.detents;
+          }
           dialMoved(dial);
         }
         dial.hover = damp(dial.hover, dial === over ? 1 : 0, 18, dt);
@@ -1856,8 +1848,8 @@ export default defineToy({
         sigma += eff[P_SWEEP] * pace * sub;
         genPoint();
         if (dragging) {
-          let dx = pointer.x - cx - heldX;
-          let dy = pointer.y - cy - heldY;
+          let dx = pointer.stroke.toX - cx - heldX;
+          let dy = pointer.stroke.toY - cy - heldY;
           const away = Math.hypot(dx, dy);
           const most = DRAG_SPEED * u * sub;
           if (away > most) {
@@ -1969,14 +1961,15 @@ export default defineToy({
 
       /* The hand: a press that stays or moves takes hold of the ball, a quick one is a click. */
       const inTray = Math.hypot(pointer.pressX - cx, pointer.pressY - cy) < trayR;
-      if (pointer.pressed && inTray && !onDial) {
+      if (pointer.pressed && inTray && !pressedControl) {
         pending = true;
         pressAt = clock;
         pressX = pointer.pressX;
         pressY = pointer.pressY;
       }
-      if (pending && pointer.primary) {
-        const moved = Math.hypot(pointer.x - pressX, pointer.y - pressY);
+      const { stroke } = pointer;
+      if (pending && stroke.primary) {
+        const moved = Math.hypot(stroke.toX - pressX, stroke.toY - pressY);
         if (moved > CLICK_MOVE * ctx.dpr || clock - pressAt > CLICK_TIME) {
           pending = false;
           dragging = true;
@@ -1984,38 +1977,33 @@ export default defineToy({
           heldY = posY;
         }
       }
-      if (!pointer.primary) {
-        if (pending) {
-          nextFigure();
-          pending = false;
-        }
-        if (dragging) {
-          dragging = false;
-          rephase(heldX, heldY);
-        }
+      if (!pointer.primary && pending) {
+        nextFigure();
+        pending = false;
       }
 
       if (pointer.notches !== 0 && pointer.inside && !onDial) wheelStep(-pointer.notches);
 
       tick(dt);
 
+      // Let go of the ball only now: it had the last of the drag to follow.
+      if (!pointer.primary && dragging) {
+        dragging = false;
+        rephase(heldX, heldY);
+      }
+
       /* Right-drag smooths the sand under a broad brush. */
-      if (pointer.secondary) {
-        const bx = (pointer.x - cx + gridHalf) / cell;
-        const by = (pointer.y - cy + gridHalf) / cell;
-        // Walk from the last tick's point only while the button stays down;
-        // on first contact, start here, not along the hover that led to it.
-        const ax = smoothing ? lastBx : bx;
-        const ay = smoothing ? lastBy : by;
+      if (stroke.secondary) {
+        const ax = (stroke.fromX - cx + gridHalf) / cell;
+        const ay = (stroke.fromY - cy + gridHalf) / cell;
+        const bx = (stroke.toX - cx + gridHalf) / cell;
+        const by = (stroke.toY - cy + gridHalf) / cell;
         const radius = BRUSH * css;
         const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / (radius * 0.35)));
         for (let s = 1; s <= steps; s++) {
           flatten(lerp(ax, bx, s / steps), lerp(ay, by, s / steps), radius);
         }
-        lastBx = bx;
-        lastBy = by;
       }
-      smoothing = pointer.secondary;
 
       /*
        * The wiper: an arm that lowers, sweeps once round and lifts away. Its

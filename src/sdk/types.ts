@@ -63,6 +63,27 @@ export type Control = RangeControl | ToggleControl | SelectControl | ColorContro
 /* Runtime services handed to a toy                                    */
 /* ------------------------------------------------------------------ */
 
+/**
+ * The movement of this tick made with a button held, from (fromX, fromY) to
+ * (toX, toY) in device pixels. Joined up over the ticks of a drag, strokes run
+ * from exactly where the button went down to exactly where it came up, each part
+ * once, wherever the cursor was before or went after.
+ *
+ * The last part comes on the tick the button is found to be up, so read the
+ * stroke first and let go second.
+ */
+export interface Stroke {
+  /** True when there is a stroke this tick, made with any button. */
+  active: boolean;
+  /** Made with the left button, or with the right. */
+  primary: boolean;
+  secondary: boolean;
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+}
+
 /** Live pointer state, refreshed before every update tick. */
 export interface Pointer {
   /** Position in device pixels, matching the drawing buffer. */
@@ -72,13 +93,17 @@ export interface Pointer {
    * Where the most recent primary press began, in device pixels like `x`, `y`.
    * Latched when the pointerdown event arrives, not at the commit, so a hand
    * that moves on before the tick does not move it. It holds until the next
-   * press. On the tick `pressed` is true, hit-test at (pressX, pressY) and
-   * measure drag travel from there, not from `px, py` or `x, y`, which can
-   * include hover motion from before or after the press. Keep using `x, y`
-   * for brushing.
+   * press. On the tick `pressed` is true, hit-test at (pressX, pressY), not at
+   * `x, y`, which can include hover motion from after the press.
    */
   pressX: number;
   pressY: number;
+  /**
+   * What a hand holding a button did this tick. Draw, drag and throw with this.
+   * `x, y`, `px, py`, `dx, dy` and `vx, vy` follow the cursor whether a button
+   * is held or not, which is right for hovering and brushing and nothing else.
+   */
+  readonly stroke: Stroke;
   /** Position at the previous tick. */
   px: number;
   py: number;
@@ -89,7 +114,7 @@ export interface Pointer {
   speed: number;
   /**
    * Velocity in device pixels per second, smoothed over the last few ticks.
-   * Read it on the tick `released` is true to get the speed of a flick.
+   * Hover counts, so a throw is better measured from `stroke`.
    */
   vx: number;
   vy: number;
@@ -102,8 +127,8 @@ export interface Pointer {
   /**
    * True for exactly one tick when the primary button goes down. A click
    * shorter than a tick still counts: it is held for one tick, then released.
-   * Two complete clicks inside consecutive ticks merge into one press, because
-   * the button is never seen up between them: the held state is all a tick has.
+   * A second click in the same tick waits for the ticks after it, so no two
+   * presses ever merge.
    */
   pressed: boolean;
   /** True for exactly one tick when the primary button comes up. */
