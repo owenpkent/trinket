@@ -53,15 +53,19 @@ All notable changes to this project are documented here. The format follows
   behind.
   Drag a dial up or down to turn it, or click it round with the wheel.
 - **Hourglasses**: three brass-capped hourglasses of different heights on a
-  dark wooden table, each already pouring at a different stage and running
-  dry in one to two minutes unless flipped. The grains are a
-  falling-sand automaton in each glass's own frame, so the neck meters a thin
-  stream, a cone builds below and a crater drains above, and the sand tumbles
-  as a glass is turned. Click one to flip it with an eased spin and a small
+  dark wooden table, each already pouring at a different stage. A glass that
+  runs out waits a moment and turns itself over, so the sand never stops
+  ("Flip when empty" turns that off). A brass dial on the table sets how long a
+  full glass takes, from 30 seconds to an hour, and every glass keeps that time
+  whatever its size; drag it up or down, or click it round with the wheel. A
+  brass lever beside it runs the glasses together or one at a time, each
+  starting the next as it empties. The grains are a falling-sand automaton in
+  each glass's own frame, so the neck meters a thin stream, a cone builds below
+  and a crater drains above, and the sand tumbles as a glass is turned. Click one to flip it with an eased spin and a small
   overshoot, drag it round by hand (let go and it springs to the nearest
   upright; held on its side the flow stops), or roll the wheel to tip it 15
-  degrees a notch. One to five glasses, a flow control, six colours of sand and
-  "Flip them all".
+  degrees a notch. One to five glasses, six colours of sand and "Flip them
+  all".
 - **Pointer edges, flick velocity and wheel notches** in the SDK:
   `pointer.pressed` and `pointer.released` are true for one tick each,
   `pointer.vx, vy` is a smoothed velocity in pixels per second, and
@@ -103,6 +107,11 @@ All notable changes to this project are documented here. The format follows
   where they were put.
 - A cursor resting where a toy opens no longer pops a bubble in the corner.
 - Falling Sand and Lava Lamp no longer act on hover motion from before a click.
+- A toy that throws while running, resizing or resetting is stopped and cleaned
+  up, and the shell shows what went wrong. It used to throw again every frame
+  behind a frozen picture.
+- One slow frame never runs more than 50 ticks. A toy at the highest tick rate
+  could run 250.
 - A toy declaring an invalid `tickRate` is rejected instead of freezing the app.
 
 ### Security

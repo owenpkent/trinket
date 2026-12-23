@@ -69,6 +69,16 @@ yourself wanting the real frame time, you almost certainly want `damp()` instead
 
 Long stalls (a backgrounded window, a dragged title bar) are clamped rather than
 replayed, so a toy never gets a 3-second `dt` or a burst of 200 catch-up ticks.
+One frame runs at most a quarter of a second of ticks, and never more than 50. A
+toy at 1000 ticks a second therefore slows down below 20 frames a second. A toy
+below 20 ticks a second gets up to five ticks instead, which is a longer time.
+
+### When a toy throws
+
+An exception from `setup`, `update`, `render`, `resize`, `dispose` or an action
+handler ends the toy. The shell stops the loop, disposes it, frees the canvas and
+shows the message with a way back to the shelf. Throw an `Error` with a message a
+person can read. Exceptions in your own timers or promises are not caught.
 
 ## The context
 
