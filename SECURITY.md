@@ -15,12 +15,15 @@ Expect an acknowledgement within a few days.
 
 ## Scope
 
-Trinket runs entirely offline. It makes no network requests, stores no data, and
-the desktop build grants its webview a single native permission: setting
-the window always on top.
+Trinket runs entirely offline. It makes no network requests, and the desktop
+build grants its webview a single native permission: setting the window always on
+top. The only thing it stores is which toy was open and how each toy's controls
+were set. That stays in the browser's or the desktop window's local storage, and
+is checked against what the toy declares before it is used.
+
 The realistic surface is therefore small: the desktop webview and its content
-security policy, the Tauri capability set in `src-tauri/capabilities/`, and the
-release artifacts themselves.
+security policy, the Tauri capability set in `src-tauri/capabilities/`, the local
+development server that `run.py` starts, and the release artifacts themselves.
 
 Reports about the simulations producing odd visual results are bugs, not security
 issues. Please open a normal issue for those.

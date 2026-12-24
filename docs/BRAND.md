@@ -1,7 +1,7 @@
 # Brand
 
 Trinket's mark is two arms winding into the centre: something that keeps
-turning. One arm is brass, one is cyan, the colours of the Sand Table's dials
+turning. One arm is brass, one is cyan, the colours of the toys' brass dials
 and of the shell's accent.
 
 <img src="../assets/icon.svg" width="96" alt="The Trinket mark" />
@@ -35,7 +35,7 @@ what they write. `npm run icon` also writes Android and iOS icons into
 | Name  | Value     | Use                                                       |
 | ----- | --------- | --------------------------------------------------------- |
 | Cyan  | `#5cc4ee` | The shell's `--accent` on the shelf: its links and focus. |
-| Brass | `#d9a648` | The mark's other arm, and the dials on the Sand Table.    |
+| Brass | `#d9a648` | The mark's other arm, and the accent of Hourglasses.      |
 | Navy  | `#0b0d12` | The shell's background, `--bg`.                           |
 
 Each toy also declares an accent of its own (Lava Lamp's is orange), which

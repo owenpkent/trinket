@@ -247,16 +247,16 @@ setting whose name is not self-explanatory, not for all of them.
 The shell remembers every value that is not at its default and starts the toy with
 it next time, so read a control in `setup` and never assume its default. A stored
 value that no longer fits is dropped, or for a range moved to the nearest step
-between `min` and `max`.
-Renaming a control's `id` loses what people had set. State you keep outside
-`controls` is not remembered.
+between `min` and `max`. Renaming a control's `id` loses what people had set.
+State you keep outside `controls` is not remembered.
 
 ### Guidelines that keep the panel usable
 
 - **Six controls is plenty.** If you want more, the toy is probably two toys.
 - **Defaults must be the best version of the toy.** Someone who never opens the
   panel should still get the good experience.
-- **Every range needs a sensible `step`.** The readout picks its precision from it.
+- **Every range needs a sensible `step`.** The readout picks its precision from it,
+  and without one it is a hundredth of the range.
 - **`params.set` is for the toy talking back**, such as the wheel resizing a brush.
   Do not use it to fight the user for control of a value.
 
@@ -390,9 +390,15 @@ If your toy genuinely needs more, expose the cost as a control and default it lo
 
 ## Testing
 
-Pure logic goes in `tests/`, which runs under Node with no DOM. Anything that
-touches a canvas is not unit tested here. Keep the interesting maths in functions
-that take numbers and return numbers, and it becomes testable for free.
+Tests go in `tests/`, which runs under Node with no DOM. Keep the interesting
+maths in functions that take numbers and return numbers, and it becomes testable
+for free.
+
+How a whole toy behaves can be tested too. `runToy` in `tests/toy-harness.ts` runs
+a real toy in the real host with the browser faked: you send it pointer events,
+move time on tick by tick, and compare what it draws. `tests/strokes.test.ts` and
+`tests/drawings.test.ts` are the worked examples. What it cannot tell you is
+whether the toy looks right, so open it and look.
 
 ```bash
 npm run verify   # types, lint, tests

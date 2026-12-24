@@ -92,8 +92,9 @@ Chromium app window with no tab strip or address bar, and stops the dev server
 when you close that window, so there is nothing left running behind you. Without
 a Chromium browser it falls back to a normal tab.
 
-Trinket remembers the toy you had open and how you set its controls. Reset, in
-the bar above a toy, returns it to its defaults and forgets how you had it. To
+Trinket remembers the toy you had open and how you set its controls, except the
+brass dials that Sand Table and Hourglasses draw themselves. Reset, in the bar
+above a toy, returns it to its defaults and forgets how you had it. To
 forget everything, clear the site data for Trinket's address in your browser. The
 app window that `run.py` opens has a temporary browser profile, so it starts
 afresh each time.

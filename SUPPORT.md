@@ -17,13 +17,14 @@ guarantee, but issues do get read.
 
 ## Before opening an issue
 
-Run `python run.py doctor`. It checks that Node, npm and Rust can be found and
-whether dependencies are installed, which covers most of what goes wrong on a
-fresh machine. It does not check versions, so compare yours with the
-[README](README.md#running-it).
+Run `python run.py doctor`. It checks that Node and npm run, that Node is a
+version Trinket supports, that Rust can be found, and whether dependencies are
+installed, which covers most of what goes wrong on a fresh machine. It does not
+check the version of Rust, which only the desktop build needs: compare yours with
+the [README](README.md#running-it).
 
-If a WebGL toy shows an error box instead of a canvas, that message is the
-driver's own shader log and is worth pasting in full.
+If a toy stops and shows an error box, paste its message in full. For a WebGL toy
+that can be the graphics driver's own shader log.
 
 ## What is unlikely to happen
 

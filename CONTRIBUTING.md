@@ -103,6 +103,9 @@ npm run verify   # types, lint, tests
 npm run format   # prettier
 ```
 
+CI also checks the formatting, builds the site, and runs the launcher's own tests.
+If you changed `run.py`, run those first: `python -m unittest discover -s tests`.
+
 Beyond that, match the surrounding code. Two things this project cares about more
 than most:
 
