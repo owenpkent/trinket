@@ -95,7 +95,8 @@ a Chromium browser it falls back to a normal tab.
 Trinket remembers the toy you had open and how you set its controls. Reset, in
 the bar above a toy, returns it to its defaults and forgets how you had it. To
 forget everything, clear the site data for Trinket's address in your browser. The
-app window that `run.py` opens does not remember yet: it starts afresh each time.
+app window that `run.py` opens has a temporary browser profile, so it starts
+afresh each time.
 
 If Trinket does not start and the error names a missing file or module, delete
 the `node_modules` folder and run it again for a clean install. `run.py` repairs
