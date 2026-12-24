@@ -1,4 +1,5 @@
 import type { Control, ParamStore, ParamValue } from '@sdk';
+import { snapToStep } from './range';
 
 /**
  * What Trinket remembers between launches: the toy that was open, and the
@@ -9,7 +10,9 @@ import type { Control, ParamStore, ParamValue } from '@sdk';
  * nothing here may throw, and nothing read back is trusted.
  */
 const LAST_TOY = 'trinket:last-toy';
-const settingsKey = (toyId: string): string => `trinket:settings:${toyId}`;
+// A key for each control and not one for the toy, or a second tab would write its
+// own idea of every control over a change made in the first.
+const settingsOf = (toyId: string): string => `trinket:settings:${toyId}:`;
 
 function read(key: string): string {
   try {
@@ -39,7 +42,7 @@ function accept(control: Control, value: unknown): ParamValue | undefined {
   switch (control.type) {
     case 'range':
       if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
-      return Math.min(control.max, Math.max(control.min, value));
+      return snapToStep(control, value);
     case 'toggle':
       return typeof value === 'boolean' ? value : undefined;
     case 'select':
@@ -60,16 +63,14 @@ export function recallSettings(
   controls: readonly Control[] = [],
 ): Map<string, ParamValue> {
   const recalled = new Map<string, ParamValue>();
-  let saved: unknown;
-  try {
-    saved = JSON.parse(read(settingsKey(toyId)) || '{}');
-  } catch {
-    return recalled;
-  }
-  if (typeof saved !== 'object' || saved === null) return recalled;
-  const values = new Map<string, unknown>(Object.entries(saved));
   for (const control of controls) {
-    const value = accept(control, values.get(control.id));
+    let saved: unknown;
+    try {
+      saved = JSON.parse(read(settingsOf(toyId) + control.id) || 'null');
+    } catch {
+      continue;
+    }
+    const value = accept(control, saved);
     if (value !== undefined) recalled.set(control.id, value);
   }
   return recalled;
@@ -77,20 +78,28 @@ export function recallSettings(
 
 /**
  * Remember a toy's settings from now on, as they change. Only what differs from
- * the declared defaults is kept, so Reset clears it, and a default improved in
- * a later version reaches everyone who never touched that control.
+ * the declared defaults is kept, so a default improved in a later version
+ * reaches everyone who never touched that control.
  */
 export function rememberSettings(toyId: string, params: ParamStore): void {
-  params.subscribe(() => {
-    const changed: Record<string, ParamValue> = {};
-    for (const control of params.controls) {
-      if (control.type === 'action') continue;
-      const value = params.get(control.id);
-      if (value !== control.default) changed[control.id] = value;
-    }
-    const any = Object.keys(changed).length > 0;
-    write(settingsKey(toyId), any ? JSON.stringify(changed) : '');
+  params.subscribe((id, value) => {
+    const control = params.controls.find((each) => each.id === id);
+    if (!control || control.type === 'action') return;
+    write(settingsOf(toyId) + id, value === control.default ? '' : JSON.stringify(value));
   });
 }
 
-export const forgetSettings = (toyId: string): void => write(settingsKey(toyId), '');
+/**
+ * Forget all a toy has stored. That can be more than its controls would say:
+ * another tab may have stored some of it, or a version with other controls.
+ */
+export function forgetSettings(toyId: string): void {
+  const keys: string[] = [];
+  try {
+    const { localStorage } = window;
+    for (let i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i) ?? '');
+  } catch {
+    return;
+  }
+  for (const key of keys) if (key.startsWith(settingsOf(toyId))) write(key, '');
+}

@@ -80,7 +80,7 @@ criteria a new toy is judged against.
 ## Running it
 
 ```bash
-python run.py                  # where you left off, in its own app window
+python run.py                  # the shelf, in its own app window
 python run.py toy lava-lamp    # straight into one toy
 python run.py menu             # pick from a list
 python run.py doctor           # check prerequisites
@@ -93,8 +93,9 @@ when you close that window, so there is nothing left running behind you. Without
 a Chromium browser it falls back to a normal tab.
 
 Trinket remembers the toy you had open and how you set its controls. Reset, in
-the bar above a toy, returns it to its defaults. `run.py` keeps this in the
-`.trinket` folder, which you can delete to forget everything.
+the bar above a toy, returns it to its defaults and forgets how you had it. To
+forget everything, clear the site data for Trinket's address in your browser. The
+app window that `run.py` opens does not remember yet: it starts afresh each time.
 
 If Trinket does not start and the error names a missing file or module, delete
 the `node_modules` folder and run it again for a clean install. `run.py` repairs

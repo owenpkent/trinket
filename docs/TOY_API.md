@@ -246,7 +246,8 @@ setting whose name is not self-explanatory, not for all of them.
 
 The shell remembers every value that is not at its default and starts the toy with
 it next time, so read a control in `setup` and never assume its default. A stored
-value that no longer fits is dropped, or brought inside a range's `min` and `max`.
+value that no longer fits is dropped, or for a range moved to the nearest step
+between `min` and `max`.
 Renaming a control's `id` loses what people had set. State you keep outside
 `controls` is not remembered.
 

@@ -1,4 +1,5 @@
 import type { Control, ParamStore, ParamValue } from '@sdk';
+import { stepOf } from './range';
 
 /**
  * Renders the control panel for a toy from its declared controls.
@@ -70,7 +71,7 @@ function buildRow(
       input.className = 'panel-range';
       input.min = String(control.min);
       input.max = String(control.max);
-      input.step = String(control.step ?? (control.max - control.min) / 100);
+      input.step = String(stepOf(control));
       input.value = String(params.get(control.id));
 
       const show = (value: number): void => {

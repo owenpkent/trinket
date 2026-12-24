@@ -27,7 +27,7 @@ const controls: Control[] = [
   { id: 'ink', type: 'color', label: 'Ink', default: '#ff0000' },
   { id: 'bang', type: 'action', label: 'Bang' },
 ];
-const KEY = 'trinket:settings:toy';
+const KEY = 'trinket:settings:toy:';
 
 describe('what is remembered between launches', () => {
   let stored: Map<string, string>;
@@ -39,6 +39,10 @@ describe('what is remembered between launches', () => {
         getItem: (key: string) => stored.get(key) ?? null,
         setItem: (key: string, value: string) => stored.set(key, value),
         removeItem: (key: string) => stored.delete(key),
+        key: (index: number) => [...stored.keys()][index] ?? null,
+        get length() {
+          return stored.size;
+        },
       },
     });
   });
@@ -63,24 +67,66 @@ describe('what is remembered between launches', () => {
     params.set('speed', 7);
     params.set('mode', 'b');
     params.set('mode', 'a');
-    expect(stored.get(KEY)).toBe('{"speed":7}');
+    expect([...stored]).toEqual([[`${KEY}speed`, '7']]);
     params.reset();
-    expect(stored.has(KEY)).toBe(false);
+    expect(stored.size).toBe(0);
+  });
+
+  it('keeps what two tabs of one toy each changed', () => {
+    const [one, other] = [createParamStore(controls), createParamStore(controls)];
+    rememberSettings('toy', one);
+    rememberSettings('toy', other);
+    one.set('loud', false);
+    other.set('mode', 'b');
+    expect(recalled()).toEqual({ loud: false, mode: 'b' });
+  });
+
+  it('forgets everything a toy stored, with no help from its controls', () => {
+    stored.set(`${KEY}speed`, '4');
+    stored.set(`${KEY}removed`, '1');
+    stored.set('trinket:settings:toy-two:speed', '7');
+    stored.set('trinket:last-toy', 'toy');
+    forgetSettings('toy');
+    expect([...stored.keys()]).toEqual(['trinket:settings:toy-two:speed', 'trinket:last-toy']);
+  });
+
+  it('brings a range back to a value its slider can show', () => {
+    const range = (saved: unknown, min: number, max: number, step?: number): unknown => {
+      stored.set(`${KEY}r`, JSON.stringify(saved));
+      const control: Control = { id: 'r', type: 'range', label: 'R', min, max, step, default: min };
+      return recallSettings('toy', [control]).get('r');
+    };
+    // Counted from min, as the browser does.
+    expect(range(9, 8, 48, 4)).toBe(8);
+    expect(range(11, 8, 48, 4)).toBe(12);
+    expect(range(2, 1, 9, 2)).toBe(3);
+    // Never past the last step that fits under max.
+    expect(range(10, 0, 10, 4)).toBe(8);
+    expect(range(99, 0, 10, 4)).toBe(8);
+    // Every value the slider can produce comes back as exactly itself.
+    for (let i = 0; i <= 60; i++) {
+      const value = Number((i * 0.05).toFixed(2));
+      expect(range(value, 0, 3, 0.05)).toBe(value);
+    }
+    expect(range(0.985, 0.95, 0.999, 0.001)).toBe(0.985);
+    expect(range(0.07, 0, 1)).toBe(0.07);
   });
 
   it('leaves a control at its default when the stored value no longer fits it', () => {
-    stored.set(
-      KEY,
-      JSON.stringify({ speed: '7', loud: 1, mode: 'gone', ink: 'red', bang: 1, renamed: 3 }),
-    );
+    const store = (values: object): void => {
+      for (const [id, value] of Object.entries(values)) {
+        stored.set(KEY + id, JSON.stringify(value));
+      }
+    };
+    store({ speed: '7', loud: 1, mode: 'gone', ink: 'red', bang: 1, renamed: 3 });
     expect(recalled()).toEqual({});
-    stored.set(KEY, '{"speed": 99, "mode": "b", "constructor": 1}');
+    store({ speed: 99, mode: 'b' });
     expect(recalled()).toEqual({ speed: 10, mode: 'b' });
   });
 
   it('survives storage that is damaged, or not there at all', () => {
-    for (const text of ['{', 'null', '7', '[]', '"x"']) {
-      stored.set(KEY, text);
+    for (const text of ['{', 'null', '{}', '[]', '"x"', '']) {
+      stored.set(`${KEY}speed`, text);
       expect(recalled()).toEqual({});
     }
     vi.stubGlobal('window', {

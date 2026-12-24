@@ -76,7 +76,13 @@ export function startApp(root: HTMLElement): void {
     rememberToy(definition.id);
     rememberSettings(definition.id, host.params);
 
-    stage.appendChild(renderToyChrome(definition, host, () => panelOpen, setPanelOpen));
+    const mounted = host;
+    const reset = (): void => {
+      // Not left to the change events: a control already at its default sends none.
+      forgetSettings(definition.id);
+      mounted.reset();
+    };
+    stage.appendChild(renderToyChrome(definition, host, reset, () => panelOpen, setPanelOpen));
     applyPanelState();
   };
 
@@ -177,6 +183,7 @@ function renderCard(toy: ToyDefinition): HTMLElement {
 function renderToyChrome(
   definition: ToyDefinition,
   host: ToyHost,
+  onReset: () => void,
   isPanelOpen: () => boolean,
   setPanelOpen: (open: boolean) => void,
 ): HTMLElement {
@@ -208,7 +215,7 @@ function renderToyChrome(
   reset.className = 'chrome-button';
   reset.textContent = 'Reset';
   reset.title = 'Restore defaults, forget your settings and start over';
-  reset.addEventListener('click', () => host.reset());
+  reset.addEventListener('click', onReset);
 
   bar.append(back, title, spacer);
 

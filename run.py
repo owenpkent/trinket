@@ -45,10 +45,6 @@ STARTUP_TIMEOUT = 90.0
 WINDOW_SIZE = "1100,720"
 # Written into node_modules after an install that finished. See missing_deps.
 STAMP = Path("node_modules") / ".trinket-installed"
-# Where the window's settings wait between launches. See keep_settings.
-SETTINGS = Path(".trinket")
-# The part of a Chromium profile that localStorage is in.
-PROFILE_STORAGE = Path("Default") / "Local Storage"
 # What npm adds to a command's name in node_modules/.bin to run it from here.
 SHIM = ".cmd" if os.name == "nt" else ""
 
@@ -356,34 +352,6 @@ def remove_profile(profile: str) -> None:
     print(f"(Could not remove the temporary browser profile at {profile}.)")
 
 
-def restore_settings(profile: str) -> None:
-    """Give a fresh browser profile the settings the last window left."""
-    try:
-        if (REPO / SETTINGS).is_dir():
-            shutil.copytree(REPO / SETTINGS, Path(profile) / PROFILE_STORAGE)
-    except (OSError, shutil.Error) as error:
-        print(f"(Could not bring back your settings: {error})")
-
-
-def keep_settings(profile: str) -> None:
-    """Keep what the toys remember, and nothing else, from a closed window.
-
-    The whole profile would do it too, but that is history, cookies and a cache,
-    and Chromium can add gigabytes of its own to one that stays.
-    """
-    source, kept = Path(profile) / PROFILE_STORAGE, REPO / SETTINGS
-    fresh = kept.with_name(kept.name + ".new")
-    try:
-        if source.is_dir():
-            # Whole before the old one goes, so a copy cut short loses nothing.
-            shutil.rmtree(fresh, ignore_errors=True)
-            shutil.copytree(source, fresh)
-            shutil.rmtree(kept, ignore_errors=True)
-            fresh.rename(kept)
-    except (OSError, shutil.Error) as error:
-        print(f"(Could not keep your settings: {error})")
-
-
 # --- actions ---------------------------------------------------------------
 
 
@@ -462,10 +430,8 @@ def serve(route: str = "") -> int:
     print("\nTrinket is open; the dev server stops when you close the window.\n")
     # A throwaway profile keeps this window out of your real browser session,
     # so closing it cannot take your tabs with it. It keeps history and cookies,
-    # so it is deleted on every way out, Ctrl+C included. Only what the toys
-    # remember goes from one window to the next.
+    # so it is deleted on every way out, Ctrl+C included.
     profile = tempfile.mkdtemp(prefix="trinket_win_")
-    restore_settings(profile)
     window = None
     try:
         window = subprocess.Popen(
@@ -492,7 +458,6 @@ def serve(route: str = "") -> int:
         stop(server)
         if window is not None:
             stop(window)
-            keep_settings(profile)
         remove_profile(profile)
 
 

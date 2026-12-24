@@ -11,10 +11,6 @@ src-tauri/target/
 src-tauri/gen/schemas/
 _scratch/
 
-# What the toys remember between launches of run.py.
-.trinket/
-.trinket.new/
-
 # Generated from assets/icon.svg by `npm run icon`.
 assets/icon.png
 *.tsbuildinfo

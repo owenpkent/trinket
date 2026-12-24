@@ -13,7 +13,7 @@ individual toy.
 ## Commands
 
 ```bash
-python run.py            # where you left off, in its own window
+python run.py            # the shelf, in its own window
 python run.py toy <id>   # straight into one toy
 npm run verify           # types, lint, tests. Run this before you finish.
 npm run format           # prettier
