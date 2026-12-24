@@ -3,10 +3,11 @@ import { createParamStore } from '../src/sdk/params';
 import type { Control } from '../src/sdk/types';
 import {
   forgetSettings,
+  forgetToy,
   lastToy,
   recallSettings,
   rememberSettings,
-  rememberToy,
+  trackToy,
 } from '../src/shell/memory';
 import lavaLamp from '../src/toys/lava-lamp';
 import { runToy } from './toy-harness';
@@ -31,6 +32,28 @@ const KEY = 'trinket:settings:toy:';
 
 describe('what is remembered between launches', () => {
   let stored: Map<string, string>;
+
+  /** trackToy in a tab of its own: every tab shares the storage, not the events. */
+  const tab = () => {
+    const events = new Map<string, () => void>();
+    const page = {
+      hidden: false,
+      addEventListener: (type: string, listener: () => void) => events.set(type, listener),
+    };
+    vi.stubGlobal('document', page);
+    Object.assign(window, { addEventListener: page.addEventListener });
+    const nowOpen = trackToy();
+    /** Do something in this tab, as the page that `document` means. */
+    const here = (run: () => void): void => {
+      vi.stubGlobal('document', page);
+      run();
+    };
+    return Object.assign((toyId: string) => here(() => nowOpen(toyId)), {
+      hide: () => here(() => ((page.hidden = true), events.get('visibilitychange')!())),
+      show: () => here(() => ((page.hidden = false), events.get('visibilitychange')!())),
+      focus: () => here(() => events.get('focus')!()),
+    });
+  };
 
   beforeEach(() => {
     stored = new Map();
@@ -139,15 +162,54 @@ describe('what is remembered between launches', () => {
     rememberSettings('toy', params);
     expect(() => {
       params.set('speed', 1);
-      rememberToy('toy');
+      tab()('toy');
+      forgetToy('toy');
       forgetSettings('toy');
     }).not.toThrow();
   });
 
   it('remembers the last toy, and the shelf as none', () => {
-    rememberToy('toy');
+    const nowOpen = tab();
+    nowOpen('toy');
     expect(lastToy()).toBe('toy');
-    rememberToy('');
+    nowOpen('');
+    expect(lastToy()).toBe('');
+  });
+
+  it('remembers the tab last looked at, not the one last loaded', () => {
+    const [first, second] = [tab(), tab()];
+    first('toy');
+    first.hide();
+    second('other');
+    expect(lastToy()).toBe('other');
+    first.show();
+    expect(lastToy()).toBe('toy');
+    // Two windows side by side: neither is ever hidden.
+    second.focus();
+    expect(lastToy()).toBe('other');
+    // The shelf counts as much as a toy.
+    first('');
+    second.focus();
+    first.focus();
+    expect(lastToy()).toBe('');
+  });
+
+  it('does not count a tab opened in the background until it is looked at', () => {
+    const [first, behind] = [tab(), tab()];
+    first('toy');
+    behind.hide();
+    behind('other');
+    expect(lastToy()).toBe('toy');
+    behind.show();
+    expect(lastToy()).toBe('other');
+  });
+
+  it('forgets a toy that broke, even from the background, and only that one', () => {
+    const nowOpen = tab();
+    nowOpen('toy');
+    forgetToy('other');
+    expect(lastToy()).toBe('toy');
+    forgetToy('toy');
     expect(lastToy()).toBe('');
   });
 });

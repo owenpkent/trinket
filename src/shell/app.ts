@@ -2,7 +2,14 @@ import { allToys, getToy, type ToyDefinition } from '@sdk';
 import markUrl from '../../assets/icon.svg';
 import { isAlwaysOnTop, isDesktop, toggleAlwaysOnTop } from './desktop';
 import { mountToy, type ToyHost } from './host';
-import { forgetSettings, lastToy, recallSettings, rememberSettings, rememberToy } from './memory';
+import {
+  forgetSettings,
+  forgetToy,
+  lastToy,
+  recallSettings,
+  rememberSettings,
+  trackToy,
+} from './memory';
 import { createPanel } from './panel';
 import { routeId } from './route';
 
@@ -22,6 +29,7 @@ export function startApp(root: HTMLElement): void {
 
   let host: ToyHost | null = null;
   let panelOpen = true;
+  const nowOpen = trackToy();
 
   const teardown = (): void => {
     host?.dispose();
@@ -33,7 +41,7 @@ export function startApp(root: HTMLElement): void {
 
   const showShelf = (): void => {
     teardown();
-    rememberToy('');
+    nowOpen('');
     document.title = 'Trinket';
     stage.classList.add('stage-shelf');
     stage.appendChild(renderShelf());
@@ -52,7 +60,8 @@ export function startApp(root: HTMLElement): void {
     // A toy that breaks must not break again at every launch, and the setting
     // that did it may be one of its own, so both are forgotten.
     const giveUp = (title: string, error: unknown): void => {
-      rememberToy('');
+      nowOpen('');
+      forgetToy(definition.id);
       forgetSettings(definition.id);
       stage.appendChild(renderFailure(title, error));
     };
@@ -73,7 +82,7 @@ export function startApp(root: HTMLElement): void {
       giveUp(`${definition.name} could not start`, error);
       return;
     }
-    rememberToy(definition.id);
+    nowOpen(definition.id);
     rememberSettings(definition.id, host.params);
 
     const mounted = host;

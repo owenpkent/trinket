@@ -34,8 +34,32 @@ function write(key: string, value: string): void {
 /** The id of the toy that was open last, or '' for the shelf. */
 export const lastToy = (): string => read(LAST_TOY);
 
-/** Remember which toy is open, or '' for the shelf. */
-export const rememberToy = (toyId: string): void => write(LAST_TOY, toyId);
+/**
+ * Keep track of which toy is open, or '' for the shelf. Call what this returns
+ * whenever that changes.
+ *
+ * With several tabs, the one last looked at counts and not the one last loaded,
+ * so a tab records itself again when someone comes back to it, and records
+ * nothing while it is in the background.
+ */
+export function trackToy(): (toyId: string) => void {
+  let open = '';
+  const remember = (): void => {
+    if (!document.hidden) write(LAST_TOY, open);
+  };
+  // Another tab of the same window, and then another window beside this one.
+  document.addEventListener('visibilitychange', remember);
+  window.addEventListener('focus', remember);
+  return (toyId) => {
+    open = toyId;
+    remember();
+  };
+}
+
+/** Do not go back to this toy at the next launch, whichever tab it was open in. */
+export function forgetToy(toyId: string): void {
+  if (lastToy() === toyId) write(LAST_TOY, '');
+}
 
 /** The value a control should take from storage, or undefined to leave it alone. */
 function accept(control: Control, value: unknown): ParamValue | undefined {

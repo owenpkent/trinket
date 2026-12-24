@@ -76,10 +76,11 @@ All notable changes to this project are documented here. The format follows
   for either button, from exactly where it went down to exactly where it came
   up. Every toy draws, drags and throws with it.
 - Trinket opens where you left it: the last toy, or the shelf if you closed it
-  there. Each toy's controls come back as you set them, and Reset puts them back
-  to their defaults and forgets yours. A toy that breaks is not reopened at the
-  next launch, and its settings are forgotten in case one of them did it. The
-  dials on Sand Table's and Hourglasses' own canvas are not remembered yet.
+  there. With several tabs open, that is the one you last looked at. Each toy's
+  controls come back as you set them, and Reset puts them back to their defaults
+  and forgets yours. A toy that breaks is not reopened at the next launch, and
+  its settings are forgotten in case one of them did it. The dials on Sand
+  Table's and Hourglasses' own canvas are not remembered yet.
 - `run.py` does not carry this over yet: its app window starts afresh each time.
   The desktop app, the web demo and an ordinary browser tab remember.
 
