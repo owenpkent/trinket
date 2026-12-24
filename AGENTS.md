@@ -13,7 +13,7 @@ individual toy.
 ## Commands
 
 ```bash
-python run.py            # the shelf, in its own window
+python run.py            # where you left off, in its own window
 python run.py toy <id>   # straight into one toy
 npm run verify           # types, lint, tests. Run this before you finish.
 npm run format           # prettier
@@ -35,7 +35,8 @@ src/toys/     one directory per toy, plus index.ts which registers them
 src-tauri/    the desktop window
 tests/        runs under Node with no DOM. toy-harness.ts runs a real toy in the
               real host with the browser faked. test_run.py covers run.py
-scripts/      icon and social preview generation (see docs/BRAND.md)
+scripts/      icon and social preview generation (see docs/BRAND.md), and the
+              dev server's settings file for the window run.py opens
 .github/      CI, the security scans and the scripts behind them
 fuzz/         Jazzer.js targets, seeds and dictionaries (nightly, not a PR gate)
 docs/         TOY_API.md is the reference for everything a toy can do; BRAND.md

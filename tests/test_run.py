@@ -156,6 +156,29 @@ class Install(unittest.TestCase):
         self.assertEqual(run.lock_id(self.repo), before)
 
 
+class Settings(unittest.TestCase):
+    def test_only_the_app_window_is_given_a_settings_file(self):
+        """A normal tab has a profile that lasts, and remembers by itself."""
+        for browser, given in (("chrome", str(run.REPO / run.SETTINGS)), (None, None)):
+            with self.subTest(browser=browser), mock.patch.dict(
+                run.os.environ
+            ), mock.patch.multiple(
+                run,
+                ensure_deps=mock.Mock(),
+                need=mock.Mock(return_value="npm"),
+                find_browser=mock.Mock(return_value=browser),
+                stop=mock.Mock(),
+                STARTUP_TIMEOUT=0,
+            ), mock.patch.object(
+                run.subprocess, "Popen"
+            ) as popen, contextlib.redirect_stdout(io.StringIO()):
+                run.os.environ.pop("TRINKET_SETTINGS", None)
+                popen.return_value.stdout.readline.return_value = b""
+                popen.return_value.returncode = 1
+                run.serve()
+                self.assertEqual(popen.call_args.kwargs["env"].get("TRINKET_SETTINGS"), given)
+
+
 class Versions(unittest.TestCase):
     def test_the_range_in_package_json(self):
         wanted = "^22.22.2 || ^24.15.0 || >=26"

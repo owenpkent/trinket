@@ -80,8 +80,8 @@ All notable changes to this project are documented here. The format follows
   to their defaults and forgets yours. A toy that breaks is not reopened at the
   next launch, and its settings are forgotten in case one of them did it. The
   dials on Sand Table's and Hourglasses' own canvas are not remembered yet.
-- `run.py` does not carry this over yet: its app window starts afresh each time.
-  The desktop app, the web demo and an ordinary browser tab remember.
+- `run.py` still deletes its temporary browser profile. What the toys remember,
+  and nothing else, is kept in `.trinket/settings.json`.
 
 ### Changed
 

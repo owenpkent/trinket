@@ -29,6 +29,9 @@ function write(key: string, value: string): void {
   } catch {
     // Not remembered, which is no reason to stop anyone playing.
   }
+  // Only the dev server listens, and only for run.py, whose window has a browser
+  // profile that does not outlive it. See scripts/window-settings.ts.
+  import.meta.hot?.send('trinket:remember', { key, value });
 }
 
 /** The id of the toy that was open last, or '' for the shelf. */

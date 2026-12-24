@@ -45,6 +45,8 @@ STARTUP_TIMEOUT = 90.0
 WINDOW_SIZE = "1100,720"
 # Written into node_modules after an install that finished. See missing_deps.
 STAMP = Path("node_modules") / ".trinket-installed"
+# What the toys remember between app windows. scripts/window-settings.ts keeps it.
+SETTINGS = Path(".trinket") / "settings.json"
 # What npm adds to a command's name in node_modules/.bin to run it from here.
 SHIM = ".cmd" if os.name == "nt" else ""
 
@@ -280,17 +282,21 @@ ANSI = re.compile(rb"\x1b\[[0-9;]*m")
 LOCAL_URL = re.compile(r"Local:\s+(http://\S+)")
 
 
-def start_dev_server() -> "tuple[subprocess.Popen, str | None]":
+def start_dev_server(settings: "Path | None" = None) -> "tuple[subprocess.Popen, str | None]":
     """Start Vite and wait until it reports that it is listening.
 
     Returns the server process and the exact URL it bound. The URL is None if
     the server exited first (most often because port 5173 is taken) or never
     came up. Nothing else counts as a readiness signal: a bare TCP connect would
     also succeed against any other program that happens to own the port.
+
+    With a settings file, the server keeps what the toys remember in it.
     """
     env = dict(os.environ)
     if sys.stdout.isatty():
         env.setdefault("FORCE_COLOR", "1")  # keep Vite's colours through the pipe
+    if settings:
+        env["TRINKET_SETTINGS"] = str(settings)
     command = [need("npm"), "run", "dev", "--", "--host", DEV_HOST]
     found: "list[str]" = []
     ready = threading.Event()
@@ -405,7 +411,8 @@ def serve(route: str = "") -> int:
     browser = find_browser()
     print("\nStarting the Vite dev server...\n")
     try:
-        server, base = start_dev_server()
+        # A normal browser tab remembers by itself; the app window cannot.
+        server, base = start_dev_server(REPO / SETTINGS if browser else None)
     except KeyboardInterrupt:
         return 0
     if base is None:
@@ -430,7 +437,8 @@ def serve(route: str = "") -> int:
     print("\nTrinket is open; the dev server stops when you close the window.\n")
     # A throwaway profile keeps this window out of your real browser session,
     # so closing it cannot take your tabs with it. It keeps history and cookies,
-    # so it is deleted on every way out, Ctrl+C included.
+    # so it is deleted on every way out, Ctrl+C included. What the toys remember
+    # is not in it: the dev server keeps that, as it changes.
     profile = tempfile.mkdtemp(prefix="trinket_win_")
     window = None
     try:
