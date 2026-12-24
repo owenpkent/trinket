@@ -244,6 +244,13 @@ deliberate: a typo in a param name is otherwise a silent `NaN` three frames late
 Add a `help` string to any control and it becomes a tooltip. Use it for the one
 setting whose name is not self-explanatory, not for all of them.
 
+The shell remembers every value that is not at its default and starts the toy with
+it next time, so read a control in `setup` and never assume its default. A stored
+value that no longer fits is dropped, or for a range moved to the nearest step
+between `min` and `max`.
+Renaming a control's `id` loses what people had set. State you keep outside
+`controls` is not remembered.
+
 ### Guidelines that keep the panel usable
 
 - **Six controls is plenty.** If you want more, the toy is probably two toys.

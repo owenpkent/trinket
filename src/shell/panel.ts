@@ -1,4 +1,5 @@
 import type { Control, ParamStore, ParamValue } from '@sdk';
+import { stepOf } from './range';
 
 /**
  * Renders the control panel for a toy from its declared controls.
@@ -70,8 +71,8 @@ function buildRow(
       input.className = 'panel-range';
       input.min = String(control.min);
       input.max = String(control.max);
-      input.step = String(control.step ?? (control.max - control.min) / 100);
-      input.value = String(control.default);
+      input.step = String(stepOf(control));
+      input.value = String(params.get(control.id));
 
       const show = (value: number): void => {
         // Match the readout precision to the step so 0.30000000000000004 never shows.
@@ -89,7 +90,7 @@ function buildRow(
         input.value = String(value);
         show(Number(value));
       });
-      show(control.default);
+      show(Number(params.get(control.id)));
       row.appendChild(input);
       break;
     }
@@ -99,7 +100,7 @@ function buildRow(
       input.type = 'checkbox';
       input.id = inputId;
       input.className = 'panel-toggle-input';
-      input.checked = control.default;
+      input.checked = Boolean(params.get(control.id));
       const track = document.createElement('label');
       track.className = 'panel-toggle';
       track.htmlFor = inputId;
@@ -122,7 +123,7 @@ function buildRow(
         element.textContent = option.label;
         select.appendChild(element);
       }
-      select.value = control.default;
+      select.value = String(params.get(control.id));
       select.addEventListener('change', () => params.set(control.id, select.value));
       sync.set(control.id, (value) => {
         select.value = String(value);
@@ -136,7 +137,7 @@ function buildRow(
       input.type = 'color';
       input.id = inputId;
       input.className = 'panel-color';
-      input.value = control.default;
+      input.value = String(params.get(control.id));
       input.addEventListener('input', () => params.set(control.id, input.value));
       sync.set(control.id, (value) => {
         input.value = String(value);

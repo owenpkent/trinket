@@ -1,0 +1,225 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createParamStore } from '../src/sdk/params';
+import type { Control } from '../src/sdk/types';
+import {
+  forgetSettings,
+  forgetToy,
+  lastToy,
+  recallSettings,
+  rememberSettings,
+  trackToy,
+} from '../src/shell/memory';
+import lavaLamp from '../src/toys/lava-lamp';
+import { runToy } from './toy-harness';
+
+const controls: Control[] = [
+  { id: 'speed', type: 'range', label: 'Speed', min: 0, max: 10, default: 4 },
+  { id: 'loud', type: 'toggle', label: 'Loud', default: true },
+  {
+    id: 'mode',
+    type: 'select',
+    label: 'Mode',
+    default: 'a',
+    options: [
+      { value: 'a', label: 'A' },
+      { value: 'b', label: 'B' },
+    ],
+  },
+  { id: 'ink', type: 'color', label: 'Ink', default: '#ff0000' },
+  { id: 'bang', type: 'action', label: 'Bang' },
+];
+const KEY = 'trinket:settings:toy:';
+
+describe('what is remembered between launches', () => {
+  let stored: Map<string, string>;
+
+  /** trackToy in a tab of its own: every tab shares the storage, not the events. */
+  const tab = () => {
+    const events = new Map<string, () => void>();
+    const page = {
+      hidden: false,
+      addEventListener: (type: string, listener: () => void) => events.set(type, listener),
+    };
+    vi.stubGlobal('document', page);
+    Object.assign(window, { addEventListener: page.addEventListener });
+    const nowOpen = trackToy();
+    /** Do something in this tab, as the page that `document` means. */
+    const here = (run: () => void): void => {
+      vi.stubGlobal('document', page);
+      run();
+    };
+    return Object.assign((toyId: string) => here(() => nowOpen(toyId)), {
+      hide: () => here(() => ((page.hidden = true), events.get('visibilitychange')!())),
+      show: () => here(() => ((page.hidden = false), events.get('visibilitychange')!())),
+      focus: () => here(() => events.get('focus')!()),
+    });
+  };
+
+  beforeEach(() => {
+    stored = new Map();
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (key: string) => stored.get(key) ?? null,
+        setItem: (key: string, value: string) => stored.set(key, value),
+        removeItem: (key: string) => stored.delete(key),
+        key: (index: number) => [...stored.keys()][index] ?? null,
+        get length() {
+          return stored.size;
+        },
+      },
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const recalled = (): object => Object.fromEntries(recallSettings('toy', controls));
+
+  it('brings back what was changed, each toy its own', () => {
+    const params = createParamStore(controls);
+    rememberSettings('toy', params);
+    params.set('speed', 7);
+    params.set('loud', false);
+    params.set('mode', 'b');
+    params.set('ink', '#00ff00');
+    expect(recalled()).toEqual({ speed: 7, loud: false, mode: 'b', ink: '#00ff00' });
+    expect(recallSettings('other', controls).size).toBe(0);
+  });
+
+  it('keeps nothing that is at its default, so Reset clears it', () => {
+    const params = createParamStore(controls);
+    rememberSettings('toy', params);
+    params.set('speed', 7);
+    params.set('mode', 'b');
+    params.set('mode', 'a');
+    expect([...stored]).toEqual([[`${KEY}speed`, '7']]);
+    params.reset();
+    expect(stored.size).toBe(0);
+  });
+
+  it('keeps what two tabs of one toy each changed', () => {
+    const [one, other] = [createParamStore(controls), createParamStore(controls)];
+    rememberSettings('toy', one);
+    rememberSettings('toy', other);
+    one.set('loud', false);
+    other.set('mode', 'b');
+    expect(recalled()).toEqual({ loud: false, mode: 'b' });
+  });
+
+  it('forgets everything a toy stored, with no help from its controls', () => {
+    stored.set(`${KEY}speed`, '4');
+    stored.set(`${KEY}removed`, '1');
+    stored.set('trinket:settings:toy-two:speed', '7');
+    stored.set('trinket:last-toy', 'toy');
+    forgetSettings('toy');
+    expect([...stored.keys()]).toEqual(['trinket:settings:toy-two:speed', 'trinket:last-toy']);
+  });
+
+  it('brings a range back to a value its slider can show', () => {
+    const range = (saved: unknown, min: number, max: number, step?: number): unknown => {
+      stored.set(`${KEY}r`, JSON.stringify(saved));
+      const control: Control = { id: 'r', type: 'range', label: 'R', min, max, step, default: min };
+      return recallSettings('toy', [control]).get('r');
+    };
+    // Counted from min, as the browser does.
+    expect(range(9, 8, 48, 4)).toBe(8);
+    expect(range(11, 8, 48, 4)).toBe(12);
+    expect(range(2, 1, 9, 2)).toBe(3);
+    // Never past the last step that fits under max.
+    expect(range(10, 0, 10, 4)).toBe(8);
+    expect(range(99, 0, 10, 4)).toBe(8);
+    // Every value the slider can produce comes back as exactly itself.
+    for (let i = 0; i <= 60; i++) {
+      const value = Number((i * 0.05).toFixed(2));
+      expect(range(value, 0, 3, 0.05)).toBe(value);
+    }
+    expect(range(0.985, 0.95, 0.999, 0.001)).toBe(0.985);
+    expect(range(0.07, 0, 1)).toBe(0.07);
+  });
+
+  it('leaves a control at its default when the stored value no longer fits it', () => {
+    const store = (values: object): void => {
+      for (const [id, value] of Object.entries(values)) {
+        stored.set(KEY + id, JSON.stringify(value));
+      }
+    };
+    store({ speed: '7', loud: 1, mode: 'gone', ink: 'red', bang: 1, renamed: 3 });
+    expect(recalled()).toEqual({});
+    store({ speed: 99, mode: 'b' });
+    expect(recalled()).toEqual({ speed: 10, mode: 'b' });
+  });
+
+  it('survives storage that is damaged, or not there at all', () => {
+    for (const text of ['{', 'null', '{}', '[]', '"x"', '']) {
+      stored.set(`${KEY}speed`, text);
+      expect(recalled()).toEqual({});
+    }
+    vi.stubGlobal('window', {
+      get localStorage(): never {
+        throw new Error('blocked');
+      },
+    });
+    expect([lastToy(), recalled()]).toEqual(['', {}]);
+    const params = createParamStore(controls);
+    rememberSettings('toy', params);
+    expect(() => {
+      params.set('speed', 1);
+      tab()('toy');
+      forgetToy('toy');
+      forgetSettings('toy');
+    }).not.toThrow();
+  });
+
+  it('remembers the last toy, and the shelf as none', () => {
+    const nowOpen = tab();
+    nowOpen('toy');
+    expect(lastToy()).toBe('toy');
+    nowOpen('');
+    expect(lastToy()).toBe('');
+  });
+
+  it('remembers the tab last looked at, not the one last loaded', () => {
+    const [first, second] = [tab(), tab()];
+    first('toy');
+    first.hide();
+    second('other');
+    expect(lastToy()).toBe('other');
+    first.show();
+    expect(lastToy()).toBe('toy');
+    // Two windows side by side: neither is ever hidden.
+    second.focus();
+    expect(lastToy()).toBe('other');
+    // The shelf counts as much as a toy.
+    first('');
+    second.focus();
+    first.focus();
+    expect(lastToy()).toBe('');
+  });
+
+  it('does not count a tab opened in the background until it is looked at', () => {
+    const [first, behind] = [tab(), tab()];
+    first('toy');
+    behind.hide();
+    behind('other');
+    expect(lastToy()).toBe('toy');
+    behind.show();
+    expect(lastToy()).toBe('other');
+  });
+
+  it('forgets a toy that broke, even from the background, and only that one', () => {
+    const nowOpen = tab();
+    nowOpen('toy');
+    forgetToy('other');
+    expect(lastToy()).toBe('toy');
+    forgetToy('toy');
+    expect(lastToy()).toBe('');
+  });
+});
+
+it('a toy starts with its settings in place', () => {
+  const control = lavaLamp.controls!.find((each) => each.type === 'range')!;
+  if (control.type !== 'range') throw new Error('unreachable');
+  const { host } = runToy(lavaLamp, {}, undefined, new Map([[control.id, control.max]]));
+  expect(host.params.get(control.id)).toBe(control.max);
+  host.reset();
+  expect(host.params.get(control.id)).toBe(control.default);
+  vi.unstubAllGlobals();
+});

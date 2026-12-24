@@ -5,6 +5,7 @@ import {
   createRng,
   type Loop,
   type ParamStore,
+  type ParamValue,
   type ToyContext,
   type ToyDefinition,
   type ToyInstance,
@@ -35,11 +36,14 @@ const MAX_BUFFER_PIXELS = 2_600_000;
  * A toy that throws while it is being mounted makes this throw. One that throws
  * later, from any hook or action, is disposed and reported once to `onFailure`.
  * Either way nothing it held is left behind.
+ *
+ * `settings` are values its controls start at in place of their defaults.
  */
 export function mountToy(
   container: HTMLElement,
   definition: ToyDefinition,
   onFailure?: (error: unknown) => void,
+  settings?: ReadonlyMap<string, ParamValue>,
   seed = 0x5eed1e,
 ): ToyHost {
   const canvas = document.createElement('canvas');
@@ -47,6 +51,7 @@ export function mountToy(
   container.appendChild(canvas);
 
   const params = createParamStore(definition.controls ?? []);
+  for (const [id, value] of settings ?? []) params.set(id, value);
   const pointer = createPointerTracker(canvas);
   // Restarted by every build, so a toy's `time` always counts from its own setup.
   let started = performance.now();

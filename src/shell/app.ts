@@ -2,14 +2,22 @@ import { allToys, getToy, type ToyDefinition } from '@sdk';
 import markUrl from '../../assets/icon.svg';
 import { isAlwaysOnTop, isDesktop, toggleAlwaysOnTop } from './desktop';
 import { mountToy, type ToyHost } from './host';
+import {
+  forgetSettings,
+  forgetToy,
+  lastToy,
+  recallSettings,
+  rememberSettings,
+  trackToy,
+} from './memory';
 import { createPanel } from './panel';
 import { routeId } from './route';
 
 /**
  * The shell: a shelf of toys, and a stage that runs one at a time.
  *
- * Routing is the URL hash, so #/lava-lamp deep links straight into a toy and
- * the desktop build restores the last toy on launch for free.
+ * Routing is the URL hash, so #/lava-lamp deep links straight into a toy.
+ * Opened with no hash at all, it goes back to where it was closed.
  */
 export function startApp(root: HTMLElement): void {
   root.innerHTML = '';
@@ -21,6 +29,7 @@ export function startApp(root: HTMLElement): void {
 
   let host: ToyHost | null = null;
   let panelOpen = true;
+  const nowOpen = trackToy();
 
   const teardown = (): void => {
     host?.dispose();
@@ -32,6 +41,7 @@ export function startApp(root: HTMLElement): void {
 
   const showShelf = (): void => {
     teardown();
+    nowOpen('');
     document.title = 'Trinket';
     stage.classList.add('stage-shelf');
     stage.appendChild(renderShelf());
@@ -47,21 +57,41 @@ export function startApp(root: HTMLElement): void {
     surface.className = 'toy-surface';
     stage.appendChild(surface);
 
+    // A toy that breaks must not break again at every launch, and the setting
+    // that did it may be one of its own, so both are forgotten.
+    const giveUp = (title: string, error: unknown): void => {
+      nowOpen('');
+      forgetToy(definition.id);
+      forgetSettings(definition.id);
+      stage.appendChild(renderFailure(title, error));
+    };
+
+    const onFailure = (error: unknown): void => {
+      // The toy broke while running, and the host has already let go of it.
+      // Its controls would do nothing now, so the whole stage goes.
+      teardown();
+      stage.classList.add('stage-toy');
+      stage.style.setProperty('--accent', definition.accent);
+      giveUp(`${definition.name} stopped working`, error);
+    };
+
     try {
-      host = mountToy(surface, definition, (error) => {
-        // The toy broke while running, and the host has already let go of it.
-        // Its controls would do nothing now, so the whole stage goes.
-        teardown();
-        stage.classList.add('stage-toy');
-        stage.style.setProperty('--accent', definition.accent);
-        stage.appendChild(renderFailure(`${definition.name} stopped working`, error));
-      });
+      const settings = recallSettings(definition.id, definition.controls);
+      host = mountToy(surface, definition, onFailure, settings);
     } catch (error) {
-      stage.appendChild(renderFailure(`${definition.name} could not start`, error));
+      giveUp(`${definition.name} could not start`, error);
       return;
     }
+    nowOpen(definition.id);
+    rememberSettings(definition.id, host.params);
 
-    stage.appendChild(renderToyChrome(definition, host, () => panelOpen, setPanelOpen));
+    const mounted = host;
+    const reset = (): void => {
+      // Not left to the change events: a control already at its default sends none.
+      forgetSettings(definition.id);
+      mounted.reset();
+    };
+    stage.appendChild(renderToyChrome(definition, host, reset, () => panelOpen, setPanelOpen));
     applyPanelState();
   };
 
@@ -90,6 +120,10 @@ export function startApp(root: HTMLElement): void {
     showToy(definition);
   };
 
+  // A link to the shelf or to a toy has a hash. A plain launch has none.
+  if (window.location.hash === '' && getToy(lastToy())) {
+    window.history.replaceState(null, '', `#/${lastToy()}`);
+  }
   window.addEventListener('hashchange', route);
   route();
 }
@@ -158,6 +192,7 @@ function renderCard(toy: ToyDefinition): HTMLElement {
 function renderToyChrome(
   definition: ToyDefinition,
   host: ToyHost,
+  onReset: () => void,
   isPanelOpen: () => boolean,
   setPanelOpen: (open: boolean) => void,
 ): HTMLElement {
@@ -188,8 +223,8 @@ function renderToyChrome(
   reset.type = 'button';
   reset.className = 'chrome-button';
   reset.textContent = 'Reset';
-  reset.title = 'Restore defaults and start over';
-  reset.addEventListener('click', () => host.reset());
+  reset.title = 'Restore defaults, forget your settings and start over';
+  reset.addEventListener('click', onReset);
 
   bar.append(back, title, spacer);
 
