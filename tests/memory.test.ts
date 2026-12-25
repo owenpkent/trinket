@@ -5,10 +5,13 @@ import {
   forgetSettings,
   forgetToy,
   lastToy,
+  recallPanel,
   recallSettings,
+  rememberPanel,
   rememberSettings,
   trackToy,
 } from '../src/shell/memory';
+import { nudgeOf, snapToStep } from '../src/shell/range';
 import lavaLamp from '../src/toys/lava-lamp';
 import { runToy } from './toy-harness';
 
@@ -54,6 +57,20 @@ describe('what is remembered between launches', () => {
       focus: () => here(() => events.get('focus')!()),
     });
   };
+
+  it('keeps the panel style of each toy apart, and through a Reset', () => {
+    expect(recallPanel('toy', 'dials')).toBe('dials');
+    rememberPanel('toy', 'bar', 'dials');
+    expect(recallPanel('toy', 'dials')).toBe('bar');
+    expect(recallPanel('other', 'column')).toBe('column');
+    forgetSettings('toy');
+    expect(recallPanel('toy', 'dials')).toBe('bar');
+    // Back on the toy's own, nothing is stored, and rubbish counts as nothing.
+    rememberPanel('toy', 'dials', 'dials');
+    expect(stored.size).toBe(0);
+    stored.set('trinket:panel:toy', 'sideways');
+    expect(recallPanel('toy', 'column')).toBe('column');
+  });
 
   beforeEach(() => {
     stored = new Map();
@@ -222,4 +239,19 @@ it('a toy starts with its settings in place', () => {
   host.reset();
   expect(host.params.get(control.id)).toBe(control.default);
   vi.unstubAllGlobals();
+});
+
+describe('one click on a control', () => {
+  it('moves it a twentieth of the way, in whole steps, and at least one', () => {
+    const range = (min: number, max: number, step?: number) =>
+      ({ id: 'r', type: 'range', label: 'R', min, max, step, default: min }) as const;
+    expect(nudgeOf(range(0, 100, 1))).toBe(5);
+    expect(nudgeOf(range(2, 6, 1))).toBe(1);
+    expect(nudgeOf(range(0, 10))).toBeCloseTo(0.5, 9);
+    // Twenty clicks go from one end to the other and no further.
+    const heat = range(0.2, 2.2, 0.05);
+    let value = heat.min;
+    for (let i = 0; i < 25; i++) value = snapToStep(heat, value + nudgeOf(heat));
+    expect(value).toBe(2.2);
+  });
 });

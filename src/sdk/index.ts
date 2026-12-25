@@ -16,6 +16,7 @@ export type {
   ColorControl,
   ContextFor,
   Control,
+  PanelStyle,
   Params,
   Pointer,
   RangeControl,
@@ -39,6 +40,7 @@ export { createPointerTracker } from './pointer';
 export type { PointerTracker } from './pointer';
 export { createParamStore } from './params';
 export type { ParamStore, ParamValue } from './params';
+export { SAVE_CORNER, copyCanvas } from './canvas';
 export { createFullscreenShader, createProgram } from './gl';
 export type { FullscreenShader } from './gl';
 export { buildRampLut, hexToRgb, mixRgb, packRgba, rgbToHex } from './color';

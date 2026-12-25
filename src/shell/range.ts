@@ -4,6 +4,12 @@ import type { RangeControl } from '@sdk';
 export const stepOf = (control: RangeControl): number =>
   control.step ?? (control.max - control.min) / 100;
 
+/** How far one click moves a control: a twentieth of the range, in whole steps. */
+export const nudgeOf = (control: RangeControl): number => {
+  const step = stepOf(control);
+  return Math.max(1, Math.round((control.max - control.min) / 20 / step)) * step;
+};
+
 const decimals = (value: number): number => {
   const [digits, exponent = '0'] = String(value).split('e');
   return Math.max(0, (digits.split('.')[1]?.length ?? 0) - Number(exponent));

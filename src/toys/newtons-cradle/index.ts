@@ -95,6 +95,7 @@ export default defineToy({
   accent: ACCENT,
   surface: '2d',
   tickRate: 60,
+  panel: 'dials',
   controls: [
     { id: 'balls', type: 'range', label: 'Balls', min: 3, max: MAX_BALLS, step: 1, default: 5 },
     {

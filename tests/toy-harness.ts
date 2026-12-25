@@ -29,6 +29,10 @@ export interface ToyRun {
   picture(): Image;
   /** Every drawing call of one more frame, as text. */
   drawing(): string;
+  /** Every drawing call that Save picture makes now, as text. */
+  saved(): string;
+  /** Turn the mouse wheel by this many notches, with the pointer where it is. */
+  wheel(notches: number): void;
 }
 
 /** Call vi.unstubAllGlobals() after each test that uses this. */
@@ -193,5 +197,14 @@ export function runToy(
       calls = null;
       return drawn;
     },
+    saved: () => {
+      calls = [];
+      host.picture();
+      const drawn = calls.join('\n');
+      calls = null;
+      return drawn;
+    },
+    wheel: (notches) =>
+      listeners.get('wheel')?.({ deltaY: notches * 100, deltaMode: 0, preventDefault: () => {} }),
   };
 }

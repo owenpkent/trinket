@@ -66,6 +66,44 @@ All notable changes to this project are documented here. The format follows
   go and it springs to the nearest upright; held on its side the flow stops), or
   roll the wheel to tip it 15 degrees a notch. One to five glasses, six colours
   of sand and "Flip them all".
+- **Drawing Gears**: a toothed wheel rolls round a ring with a pen through one of
+  its holes, and draws loops and stars. It opens with a line begun and keeps
+  still: it rolls when Play is pressed, one line at a time, or when the wheel is
+  dragged round or thrown. Wheels are round, oval, triangular, square or
+  five-sided, in eighteen sizes, and rings are round, oval, square, triangular or
+  a bar. The wheel can also roll in an off-centre hoop that rolls on the ring,
+  which puts petals of several sizes in one line. Drag a wheel or a hoop in from
+  the tray and drop it inside the ring or outside, and it starts from the tooth it
+  was dropped at; right-drag picks up the wheel that is there. Click a hole to
+  move the pen. It has no panel: a bench on the canvas has the tray, twelve inks,
+  four widths and a pen that lifts; play, direction, single teeth, speed and
+  "Finish this line"; "Hide gears", which leaves only the drawing; and a list of
+  the lines on the sheet. Click a line there or in the drawing to change its ink
+  or width, turn it round, hide it or delete it, or drop an ink on it. Every
+  change can be undone, a clean sheet too. The tooth counts are real, so every
+  figure closes and everything drawn with one ring lines up. The sheet holds 24
+  lines, and the next one drawn after that replaces the first. A small window
+  shows one side of the bench at a time, at a size that can be read and pressed.
+  The research behind it is in `docs/SPIROGRAPHS.md`.
+- **Three panel styles**: a toy's controls are a column at the side, a bar along
+  the bottom, or a row of dials, and a switch on the panel picks one for each toy,
+  which is remembered. The panel used to lie over the toy; now the toy makes room
+  for it. In the column every choice is a button in view, and every slider has
+  minus and plus buttons, so nothing needs a drag. A dial turns by dragging, by
+  the wheel, or by a click on either half. A toy names the style it starts with in
+  `panel`.
+- Zen Garden comes raked, and Falling Sand's floor carries on, where hiding the
+  controls or widening the window uncovers more of them. Bubble Wrap keeps what
+  is popped in the part that a smaller window or the controls leave out of view.
+- Hourglasses puts its dial and lever beside the glasses when there is no room
+  for them underneath, clear of the bar at the top.
+- **Save picture**: a button at the bottom right of every toy saves it as a PNG, to
+  wherever downloads go. A toy is saved as it looks, less the brass dials of Sand
+  Table and Hourglasses. Drawing Gears saves the drawing alone, without the gears
+  or the tray, 2400 pixels square, on its dark background or see-through. A toy
+  can choose what to save with the new `picture()` hook and `copyCanvas()`.
+- **`onCanvas` controls** in the SDK: a control the toy draws itself, which the
+  shell leaves out of the panel but remembers and resets like any other.
 - **Pointer edges, flick velocity and wheel notches** in the SDK:
   `pointer.pressed` and `pointer.released` are true for one tick each,
   `pointer.vx, vy` is a smoothed velocity in pixels per second, and

@@ -114,6 +114,24 @@ describe('toy host', () => {
     host.dispose();
   });
 
+  it('takes a picture of a frame drawn for it, or the one the toy hands over', () => {
+    const order: string[] = [];
+    const drawImage = (): number => order.push('copied');
+    document.createElement('canvas').getContext = (() => ({ drawImage })) as never;
+    const plain = mount(() => ({ render: () => order.push('drawn') }));
+    expect(plain.picture()).toMatchObject({ width: 1100, height: 720 });
+    expect(order).toEqual(['drawn', 'copied']);
+    plain.dispose();
+    expect(() => plain.picture()).toThrow('not running');
+
+    const own = {} as HTMLCanvasElement;
+    const answers = [own, null];
+    const host = mount(() => ({ render: () => {}, picture: () => answers.shift() ?? null }));
+    expect(host.picture()).toBe(own);
+    expect(host.picture()).toBeNull();
+    host.dispose();
+  });
+
   it('gives each setup its own action handlers and clock after Reset', () => {
     let alive = 0;
     let fired = 0;

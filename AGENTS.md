@@ -39,7 +39,8 @@ scripts/      icon and social preview generation (see docs/BRAND.md)
 .github/      CI, the security scans and the scripts behind them
 fuzz/         Jazzer.js targets, seeds and dictionaries (nightly, not a PR gate)
 docs/         TOY_API.md is the reference for everything a toy can do; BRAND.md
-              covers the mark, its colours and how to regenerate it
+              covers the mark, its colours and how to regenerate it;
+              SPIROGRAPHS.md is the research behind Drawing Gears
 public/       files served as they are, such as the social preview card
 assets/       the source mark, icon.svg, that every icon is generated from
 ```
@@ -75,7 +76,8 @@ The four design rules in the README (mouse only, no goal, instant, quiet) are th
 merge criteria, not aspirations. "Instant" in particular means the toy must be
 doing something the frame it opens. Falling Sand seeds a starting scene, Ripple
 Pool seeds a few drops, and Ferrofluid runs an attract mode until the pointer
-first touches the canvas, all for this reason.
+first touches the canvas, all for this reason. Drawing Gears is the one exception,
+by the owner's choice: it opens with a line begun, and waits for Play or a hand.
 
 ## Verifying visual work
 

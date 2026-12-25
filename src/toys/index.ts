@@ -1,6 +1,7 @@
 import { registerToy } from '@sdk';
 
 import bubbleWrap from './bubble-wrap';
+import drawingGears from './drawing-gears';
 import fallingSand from './falling-sand';
 import ferrofluid from './ferrofluid';
 import hourglasses from './hourglasses';
@@ -28,6 +29,7 @@ for (const toy of [
   zenGarden,
   sandTable,
   hourglasses,
+  drawingGears,
 ]) {
   registerToy(toy);
 }

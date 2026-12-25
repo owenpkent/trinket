@@ -1,4 +1,5 @@
 import {
+  copyCanvas,
   createLoop,
   createParamStore,
   createPointerTracker,
@@ -16,6 +17,8 @@ export interface ToyHost {
   readonly params: ParamStore;
   readonly canvas: HTMLCanvasElement;
   readonly loop: Loop;
+  /** What to save as a picture of the toy now, or null if it has nothing to show. */
+  picture(): HTMLCanvasElement | null;
   /** Rebuild the toy from scratch, keeping the current parameter values. */
   restart(): void;
   /** Restore defaults and rebuild. */
@@ -244,6 +247,13 @@ export function mountToy(
     params,
     canvas,
     loop,
+    picture: () => {
+      if (!instance) throw new Error('This toy is not running.');
+      if (instance.picture) return instance.picture();
+      // Drawn and copied in one go: a WebGL canvas is blank again after the frame.
+      instance.render(1);
+      return copyCanvas(canvas);
+    },
     restart: () => guard(build),
     reset: () =>
       guard(() => {
