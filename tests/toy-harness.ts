@@ -73,6 +73,8 @@ export function runToy(
         // WebGL's constants, and its questions about whether a shader compiled.
         if (/^[A-Z][A-Z0-9_]*$/.test(key)) return key;
         if (/^get\w+Parameter$/.test(key)) return () => true;
+        if (key === 'getExtension') return () => ({ loseContext: () => {} });
+        if (key === 'checkFramebufferStatus') return () => 'FRAMEBUFFER_COMPLETE';
         if (key.startsWith('create')) return () => ({ addColorStop: () => {} });
         return (...args: unknown[]) => {
           calls?.push(`${key}(${args.map(print).join()})`);

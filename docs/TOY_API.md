@@ -401,6 +401,43 @@ that message instead of a blank canvas. If you need your own vertex shader,
 `createProgram(gl, vertexSource, fragmentSource)` compiles and links with the same
 error reporting.
 
+### Simulating on the graphics chip
+
+A pass that draws into a texture, and reads it back in the next one, can simulate far
+more than JavaScript can. `createRenderPair` makes the two textures it takes:
+
+```ts
+import { createRenderPair } from '@sdk';
+
+const field = createRenderPair(gl, { width: 512, height: 288, formats: ['rg16f'] });
+
+// in update, for these are the simulation:
+field.to.bind();
+step.use(field.to.width, field.to.height);
+gl.bindTexture(gl.TEXTURE_2D, field.from.textures[0]);
+step.draw();
+field.swap();
+
+// in render:
+gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+shader.use(ctx.width, ctx.height);
+
+// in dispose:
+field.dispose();
+```
+
+- `createRenderTarget` makes one, for what is drawn and read within a tick. Both throw a
+  clear message when the driver cannot do it.
+- More than one format gives as many textures, drawn to at once with
+  `layout(location = 1) out vec4`. `mipmaps: true` leaves room for `gl.generateMipmap`.
+- `pair.resize(width, height)` keeps what is in it, stretched to fit. A grid that does not
+  depend on the window needs no resize at all: Liquid Light shows as much of its dish as
+  covers the canvas.
+- **Half floats lose a little every time.** Some graphics chips round down when they
+  store one, and a value that is copied sixty times a second fades to nothing in a few
+  minutes. Round it in the shader, up or down by chance, as `keep` does in
+  `liquid-light/passes.ts`.
+
 Two notes:
 
 - `gl_FragCoord` is y-up; the pointer and everything on the CPU side is y-down.

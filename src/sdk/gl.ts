@@ -96,3 +96,139 @@ export function createFullscreenShader(
     },
   };
 }
+
+/** What a texture keeps per pixel: how many numbers, and of how many bits. */
+export type TargetFormat = 'r16f' | 'rg16f' | 'rgba16f' | 'rgba32f';
+
+export interface TargetOptions {
+  width: number;
+  height: number;
+  /** One texture for each, all drawn to at once: `layout(location = n) out vec4`. */
+  formats: readonly TargetFormat[];
+  /** Read between pixels, or only at them. 'rgba32f' needs 'nearest'. Default 'linear'. */
+  filter?: 'linear' | 'nearest';
+  /** Leave room for smaller copies, which `gl.generateMipmap` fills in. Default false. */
+  mipmaps?: boolean;
+}
+
+export interface RenderTarget {
+  readonly width: number;
+  readonly height: number;
+  readonly textures: readonly WebGLTexture[];
+  /** Draw into this from now on. To go back: `gl.bindFramebuffer(gl.FRAMEBUFFER, null)`. */
+  bind(): void;
+  /** Copy what is in another one with the same formats, stretched to fit. */
+  copy(other: RenderTarget): void;
+  dispose(): void;
+}
+
+/** Two of the same, for a pass that reads what it drew the last time. */
+export interface RenderPair {
+  /** Read from this one. */
+  readonly from: RenderTarget;
+  /** Draw into this one, and then `swap()`. */
+  readonly to: RenderTarget;
+  swap(): void;
+  /** Change the size and keep what is in it, stretched to fit. */
+  resize(width: number, height: number): void;
+  dispose(): void;
+}
+
+/** Textures of floating-point numbers to draw into. */
+export function createRenderTarget(
+  gl: WebGL2RenderingContext,
+  options: TargetOptions,
+): RenderTarget {
+  if (!gl.getExtension('EXT_color_buffer_float')) {
+    throw new Error(
+      'Trinket: this graphics driver cannot draw to floating-point textures, so this toy cannot run.',
+    );
+  }
+  const { formats, filter = 'linear', mipmaps = false } = options;
+  const width = Math.max(1, Math.round(options.width));
+  const height = Math.max(1, Math.round(options.height));
+  const internal = { r16f: gl.R16F, rg16f: gl.RG16F, rgba16f: gl.RGBA16F, rgba32f: gl.RGBA32F };
+  const between = filter === 'linear' ? gl.LINEAR : gl.NEAREST;
+  const levels = mipmaps ? 1 + Math.floor(Math.log2(Math.max(width, height))) : 1;
+
+  const framebuffer = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+  const textures = formats.map((format, i) => {
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texStorage2D(gl.TEXTURE_2D, levels, internal[format], width, height);
+    const smaller = mipmaps ? gl.LINEAR_MIPMAP_NEAREST : between;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, smaller);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, between);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const point = gl.COLOR_ATTACHMENT0 + i;
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, point, gl.TEXTURE_2D, texture, 0);
+    return texture;
+  });
+  const all = formats.map((_, i) => gl.COLOR_ATTACHMENT0 + i);
+  gl.drawBuffers(all);
+  const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+  const target: RenderTarget & { framebuffer: WebGLFramebuffer | null } = {
+    framebuffer,
+    width,
+    height,
+    textures,
+    bind: () => gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer),
+    copy(other) {
+      const source = other as typeof target;
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, source.framebuffer);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, framebuffer);
+      for (const point of all) {
+        gl.readBuffer(point);
+        gl.drawBuffers(all.map((other) => (other === point ? point : gl.NONE)));
+        const [w, h] = [source.width, source.height];
+        gl.blitFramebuffer(0, 0, w, h, 0, 0, width, height, gl.COLOR_BUFFER_BIT, between);
+      }
+      gl.drawBuffers(all);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    },
+    dispose() {
+      gl.deleteFramebuffer(framebuffer);
+      for (const texture of textures) gl.deleteTexture(texture);
+    },
+  };
+  if (status !== gl.FRAMEBUFFER_COMPLETE) {
+    target.dispose();
+    throw new Error(
+      `Trinket: could not draw to ${formats.join(', ')} at ${width} by ${height} (${status}).`,
+    );
+  }
+  return target;
+}
+
+export function createRenderPair(gl: WebGL2RenderingContext, options: TargetOptions): RenderPair {
+  let from = createRenderTarget(gl, options);
+  let to = createRenderTarget(gl, options);
+  return {
+    get from() {
+      return from;
+    },
+    get to() {
+      return to;
+    },
+    swap() {
+      [from, to] = [to, from];
+    },
+    resize(width, height) {
+      const size = { ...options, width, height };
+      const next = createRenderTarget(gl, size);
+      next.copy(from);
+      from.dispose();
+      to.dispose();
+      from = next;
+      to = createRenderTarget(gl, size);
+    },
+    dispose() {
+      from.dispose();
+      to.dispose();
+    },
+  };
+}
