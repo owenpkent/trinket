@@ -346,7 +346,7 @@ export default defineToy({
   id: 'hourglasses',
   name: 'Hourglasses',
   blurb:
-    'Brass hourglasses that turn themselves over when they run out, so the sand never stops. Set the time on the brass dial, and flip the lever to run them together or one at a time. Click one to flip it, drag it round by hand, or roll the wheel to tip it.',
+    'Brass hourglasses that turn themselves over: click one to flip it, drag it round, or set the time on the dial.',
   author: 'OK Studio',
   tags: ['2d', 'calm', 'sand'],
   accent: ACCENT,

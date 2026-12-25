@@ -102,6 +102,5 @@ and `shell` labels.
   framebuffers. Right now each would hand-roll it.
 - **A screenshot button.** Save the canvas to a PNG. Awkward in the desktop
   build, which is exactly why it belongs in the shell rather than in a toy.
-- **Remembering the last toy and its settings** between launches.
 - **A shelf that is not one flat grid** once there are more than about a dozen
   toys.

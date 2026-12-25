@@ -61,17 +61,16 @@ All notable changes to this project are documented here. The format follows
   brass lever beside it runs the glasses together or one at a time, each
   starting the next as it empties. The grains are a falling-sand automaton in
   each glass's own frame, so the neck meters a thin stream, a cone builds below
-  and a crater drains above, and the sand tumbles as a glass is turned. Click one to flip it with an eased spin and a small
-  overshoot, drag it round by hand (let go and it springs to the nearest
-  upright; held on its side the flow stops), or roll the wheel to tip it 15
-  degrees a notch. One to five glasses, six colours of sand and "Flip them
-  all".
+  and a crater drains above, and the sand tumbles as a glass is turned. Click one
+  to flip it with an eased spin and a small overshoot, drag it round by hand (let
+  go and it springs to the nearest upright; held on its side the flow stops), or
+  roll the wheel to tip it 15 degrees a notch. One to five glasses, six colours
+  of sand and "Flip them all".
 - **Pointer edges, flick velocity and wheel notches** in the SDK:
   `pointer.pressed` and `pointer.released` are true for one tick each,
   `pointer.vx, vy` is a smoothed velocity in pixels per second, and
   `pointer.notches` counts whole wheel clicks. See the pointer section of
   `docs/TOY_API.md`.
-
 - **`pointer.stroke`** in the SDK: the movement a tick made with a button held,
   for either button, from exactly where it went down to exactly where it came
   up. Every toy draws, drags and throws with it.
@@ -80,9 +79,9 @@ All notable changes to this project are documented here. The format follows
   controls come back as you set them, and Reset puts them back to their defaults
   and forgets yours. A toy that breaks is not reopened at the next launch, and
   its settings are forgotten in case one of them did it. The dials on Sand
-  Table's and Hourglasses' own canvas are not remembered yet.
-  The window that `run.py` opens has a temporary browser profile, so it starts
-  afresh each time.
+  Table's and Hourglasses' own canvas are not remembered yet, and the window that
+  `run.py` opens starts afresh each time, because its browser profile is
+  temporary.
 
 ### Changed
 
@@ -196,8 +195,9 @@ All notable changes to this project are documented here. The format follows
   parsing. Crashes open a `Fuzz crash: <target>` issue; it is not a PR gate.
 - Vite is now 8.4 and Vitest 5.1. An earlier step to Vite 7.3.8 fixed a remote
   code execution flaw in the dev server (GHSA-p4f5-76q4-ffq7) and a Windows
-  command injection in its editor integration (GHSA-587h-7wmj-h5pm). Only `run.py` and `npm run dev` were
-  affected; the Pages site and desktop builds serve static files.
+  command injection in its editor integration (GHSA-587h-7wmj-h5pm). Only
+  `run.py` and `npm run dev` were affected; the Pages site and desktop builds
+  serve static files.
 - `run.py` opens the app window only after Vite reports that it is listening,
   binds it to `127.0.0.1` and opens exactly that address, so another program on
   port 5173 can no longer stand in for Trinket. A failed start now exits non-zero.

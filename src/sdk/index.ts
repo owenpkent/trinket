@@ -21,6 +21,7 @@ export type {
   RangeControl,
   Rng,
   SelectControl,
+  Stroke,
   Surface,
   ToggleControl,
   Toy2DContext,

@@ -43,9 +43,10 @@ body:
     attributes:
       label: Where were you running it
       options:
-        - Browser (npm run dev or the live demo)
+        - The window python run.py opens
+        - A browser tab (the live demo or npm run dev)
         - Desktop build (Tauri)
-        - Both
+        - More than one of these
     validations:
       required: true
 
