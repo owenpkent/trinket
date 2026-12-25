@@ -453,6 +453,8 @@ interface Past {
 /** Something to press on the bench. Places are in its column's own units. */
 interface Button {
   left: boolean;
+  /** It is above the column in a small window, and nowhere in any other. */
+  head?: boolean;
   x: number;
   y: number;
   w: number;
@@ -505,11 +507,26 @@ const COLUMN_HEIGHT = 650;
 /** The right one is shorter, to end above the Save picture button. */
 const RIGHT_HEIGHT = 590;
 const GUTTER = 12;
+/**
+ * A window that would make the bench smaller than this shows one column of it at
+ * a time instead, at a size that can be read and pressed. Buttons above the
+ * column swap it for the other and move it up and down.
+ */
+const COMPACT_BELOW = 0.75;
+const COMPACT_UNIT = 0.9;
+const COMPACT_HEAD = 32;
+/** How far one press moves it. */
+const SLIDE = 180;
+/** Where the list of lines starts in its column. */
+const LINES_AT = 354;
 const GAP = 4;
 
 /** Points in one stroke() call. A browser slows down badly on endless paths. */
 const CHUNK = 300;
-/** The most lines kept, one for each place in the list. The oldest goes to make room. */
+/**
+ * The most lines kept, one for each place in the list. The oldest goes when one
+ * more is begun: not for a pen that has yet to draw, which is not counted.
+ */
 const MAX_LINES = 24;
 const MAX_PAST = 60;
 
@@ -549,6 +566,8 @@ const HOLE_SHARE = 1 / 3;
 /** A saved picture is a square this many pixels across, with the drawing this much of it. */
 const PICTURE_SIZE = 2400;
 const PICTURE_FILL = 0.92;
+/** The pixels of a picture for each of a pen's units, whatever the bench is set to. */
+const PICTURE_PEN = 4;
 /** How much of the other lines shows while one is being changed. */
 const REST_OF_SHEET = 0.3;
 
@@ -769,6 +788,10 @@ export default defineToy({
     let rightEdge = 0;
     let topEdge = 0;
     let benchLook = '';
+    /** Only one column shows: the tray, or else the pen's, and how far up it has been moved. */
+    let compact = false;
+    let trayShown = false;
+    let slid = 0;
 
     const spot = { x: 0, y: 0, a: 0 };
 
@@ -798,10 +821,6 @@ export default defineToy({
       // A whole number of figures on, so the wheel looks no different.
       turn = wrap(turn, full);
       if (lines.length > 0 && isBlank(current())) lines.pop();
-      if (lines.length >= MAX_LINES) {
-        lines.shift();
-        stale = true;
-      }
       const reach = holes[hole];
       if (figure?.ring !== ring || figure.wheel !== wheel || figure.reach !== reach) {
         figure = makeFigure(ring, wheel, reach);
@@ -884,7 +903,14 @@ export default defineToy({
         if (isBlank(line)) line.from = line.to = line.inkedFrom = line.inkedTo = turn;
         return;
       }
-      if (isBlank(line)) remember();
+      if (isBlank(line)) {
+        remember();
+        if (lines.length > MAX_LINES) {
+          lines.shift();
+          hoverLine = null;
+          stale = true;
+        }
+      }
       turn += by;
       if (isDone(line)) return;
       if (turn > line.to) line.to = Math.min(turn, line.from + full);
@@ -1346,6 +1372,8 @@ export default defineToy({
         press: () => {
           if (isRunning()) {
             playing = false;
+            // At once, or it would go on drawing while it slows down.
+            omega = 0;
             return;
           }
           choose(null);
@@ -1402,11 +1430,13 @@ export default defineToy({
 
     titles.push({
       left: false,
-      y: 354,
+      y: LINES_AT,
       text: () =>
         chosen
           ? `${SHAPES[chosen.shape].label} ${chosen.teeth}, ${chosen.hoopKey === NO_HOOP ? '' : `hoop ${chosen.hoopKey}, `}${chosen.figure.ring.outside ? 'outside' : 'inside'} ${pieceOf(chosen.ringKey).label}`
-          : 'Lines: click one to change it',
+          : isBlank(current()) && lines.length > MAX_LINES
+            ? 'Full: the next line replaces the first'
+            : 'Lines: click one to change it',
     });
     const listed = (i: number): Line | null =>
       i < lines.length && !isBlank(lines[i]) ? lines[i] : null;
@@ -1475,10 +1505,47 @@ export default defineToy({
       },
     ]);
 
+    /* In a small window. */
+    const slide = (to: number): void => {
+      const seen = (ctx.height - topEdge - MARGIN * ctx.dpr) / unit - COMPACT_HEAD;
+      slid = clamp(to, 0, Math.max(0, (trayShown ? COLUMN_HEIGHT : RIGHT_HEIGHT) - seen));
+    };
+    const show = (tray: boolean, from = 0): void => {
+      trayShown = tray;
+      slide(from);
+    };
+    const canSlide = (by: number): boolean => {
+      const before = slid;
+      slide(slid + by);
+      const can = slid !== before;
+      slid = before;
+      return can;
+    };
+    row(true, 0, 28, [
+      { head: true, label: () => 'Gears', lit: () => trayShown, press: () => show(true) },
+      { head: true, label: () => 'Pen', lit: () => !trayShown, press: () => show(false) },
+      ...[-1, 1].map((way) => ({
+        head: true,
+        label: () => (way < 0 ? 'Up' : 'Down'),
+        off: () => !canSlide(way),
+        press: () => slide(slid + way * SLIDE),
+      })),
+    ]);
+
+    /** Whether a button is in the column on show, or its title is. */
+    const isShown = ({ left, head = false }: { left: boolean; head?: boolean }): boolean =>
+      compact ? head || left === trayShown : !head;
+    const columnAt = (left: boolean): number => (left || compact ? leftEdge : rightEdge);
+    /** Where a column's own zero is, and where what shows of it begins. */
+    const zeroOf = (head = false): number =>
+      compact && !head ? topEdge + (COMPACT_HEAD - slid) * unit : topEdge;
+    const columnTop = (): number => topEdge + (compact ? COMPACT_HEAD * unit : 0);
+
     const buttonAt = (x: number, y: number): number => {
-      const by = (y - topEdge) / unit;
       return buttons.findIndex((button) => {
-        const bx = (x - (button.left ? leftEdge : rightEdge)) / unit;
+        if (!isShown(button) || (!button.head && y < columnTop())) return false;
+        const bx = (x - columnAt(button.left)) / unit;
+        const by = (y - zeroOf(button.head)) / unit;
         // Half the gap belongs to each neighbour, so there is no dead strip.
         const edge = GAP / 2;
         return (
@@ -1490,11 +1557,12 @@ export default defineToy({
       });
     };
     /** Whether a place belongs to the bench, on a button or beside one. */
-    const onBench = (x: number): boolean => x < leftEdge + COLUMN * unit || x > rightEdge;
+    const onBench = (x: number): boolean =>
+      x < leftEdge + COLUMN * unit || (!compact && x > rightEdge);
 
     const paintBench = (): void => {
       // Drawn again only when something on it would look different.
-      let look = `${hoverButton} ${unit} ${ringKey} ${hoopKey} ${teeth} ${shape}`;
+      let look = `${hoverButton} ${unit} ${compact} ${trayShown} ${slid} ${ringKey} ${hoopKey} ${teeth} ${shape}`;
       for (const title of titles) look += title.text();
       for (const button of buttons) {
         look += `${button.lit?.() ? 'L' : ''}${button.off?.() ? 'O' : ''}${button.label?.() ?? ''},`;
@@ -1506,28 +1574,28 @@ export default defineToy({
       const g = bench;
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.clearRect(0, 0, ctx.width, ctx.height);
-      const place = (left: boolean, x: number, y: number): void =>
-        g.setTransform(
-          unit,
-          0,
-          0,
-          unit,
-          (left ? leftEdge : rightEdge) + x * unit,
-          topEdge + y * unit,
-        );
+      const place = (left: boolean, x: number, y: number, head = false): void =>
+        g.setTransform(unit, 0, 0, unit, columnAt(left) + x * unit, zeroOf(head) + y * unit);
+      g.save();
+      // What has been moved up goes behind the buttons at the top.
+      g.beginPath();
+      g.rect(0, columnTop(), ctx.width, ctx.height);
+      if (compact) g.clip();
       g.textBaseline = 'middle';
       g.textAlign = 'left';
       g.font = '11px system-ui, sans-serif';
       g.fillStyle = '#93a7c4';
       for (const title of titles) {
+        if (!isShown(title)) continue;
         place(title.left, 0, title.y);
         g.fillText(title.text(), 1, 7, COLUMN - 2);
       }
       g.textAlign = 'center';
-      buttons.forEach((button, i) => {
+      const paintButton = (button: Button, i: number): void => {
+        if (!isShown(button)) return;
         const lit = button.lit?.() ?? false;
         const off = button.off?.() ?? false;
-        place(button.left, button.x + button.w / 2, button.y + button.h / 2);
+        place(button.left, button.x + button.w / 2, button.y + button.h / 2, button.head);
         g.globalAlpha = off ? 0.35 : 1;
         g.beginPath();
         g.roundRect(-button.w / 2, -button.h / 2, button.w, button.h, 6);
@@ -1546,7 +1614,12 @@ export default defineToy({
           g.fillText(button.label(), 0, 0.5);
         }
         button.paint?.(g);
-      });
+      };
+      buttons.forEach((button, i) => !button.head && paintButton(button, i));
+      g.restore();
+      g.textBaseline = 'middle';
+      g.textAlign = 'center';
+      buttons.forEach((button, i) => button.head && paintButton(button, i));
       g.globalAlpha = 1;
     };
 
@@ -1566,7 +1639,7 @@ export default defineToy({
       return room / radius;
     };
 
-    /** Draw the part of a line between two turns of the wheel. */
+    /** Draw the part of a line between two turns of the wheel. `width` is in the drawing's units. */
     const trace = (
       g: CanvasRenderingContext2D,
       line: Line,
@@ -1583,8 +1656,7 @@ export default defineToy({
       const cos = Math.cos(line.tilt);
       const sin = Math.sin(line.tilt);
       g.strokeStyle = colour;
-      // In the bench's unit, so a drawing keeps its weight when the window changes size.
-      g.lineWidth = (width * unit) / sheetScale;
+      g.lineWidth = width;
       g.beginPath();
       for (let i = first - 1; i <= last; i++) {
         let px: number;
@@ -1610,8 +1682,10 @@ export default defineToy({
       }
       g.stroke();
     };
+    /** A pen's width on the sheet: in the bench's unit, so it keeps up with the window's size. */
+    const nib = (width: number): number => (width * unit) / sheetScale;
     const inkBetween = (line: Line, from: number, to: number): void =>
-      trace(ink, line, from, to, INKS[line.ink], WIDTHS[line.width]);
+      trace(ink, line, from, to, INKS[line.ink], nib(WIDTHS[line.width]));
 
     const clearLayer = (g: CanvasRenderingContext2D): void => {
       g.setTransform(1, 0, 0, 1, 0, 0);
@@ -1648,11 +1722,11 @@ export default defineToy({
         clearLayer(marks);
         if (chosen) {
           marks.globalAlpha = chosen.hidden ? 0.35 : 1;
-          trace(marks, chosen, chosen.from, chosen.to, INKS[chosen.ink], WIDTHS[chosen.width]);
+          trace(marks, chosen, chosen.from, chosen.to, INKS[chosen.ink], nib(WIDTHS[chosen.width]));
           marks.globalAlpha = 1;
         }
         if (hoverLine && hoverLine !== chosen) {
-          trace(marks, hoverLine, hoverLine.from, hoverLine.to, '#fdfeff', 1);
+          trace(marks, hoverLine, hoverLine.from, hoverLine.to, '#fdfeff', nib(1));
         }
       }
     };
@@ -1667,13 +1741,23 @@ export default defineToy({
       const tall = ctx.height - topEdge - MARGIN * dpr;
       const right = ctx.height - topEdge - SAVE_CORNER.height * dpr;
       const fit = Math.min(ctx.width / 1100, tall / COLUMN_HEIGHT, right / RIGHT_HEIGHT);
-      unit = clamp(fit, 0.33 * dpr, 1.7 * dpr);
+      compact = fit < COMPACT_BELOW * dpr;
+      unit = compact ? COMPACT_UNIT * dpr : Math.min(fit, 1.7 * dpr);
       leftEdge = GUTTER * unit;
       rightEdge = ctx.width - (GUTTER + COLUMN) * unit;
       cx = ctx.width / 2;
       cy = topEdge + tall / 2;
       // A window can be next to nothing for a moment while it is being laid out.
       room = Math.max(1, Math.min(cx - (2 * GUTTER + COLUMN) * unit, tall / 2));
+      if (compact) {
+        // Beside the one column, and above the Save picture button.
+        const from = leftEdge + (COLUMN + GUTTER) * unit;
+        const wide = ctx.width - GUTTER * unit - from;
+        cx = from + wide / 2;
+        cy = topEdge + right / 2;
+        room = Math.max(1, Math.min(wide, right) / 2);
+        slide(slid);
+      }
       scale = fitScale();
       stale = true;
       benchLook = '';
@@ -1773,7 +1857,9 @@ export default defineToy({
 
       /* The mouse wheel turns the chosen line, or else changes the gear. */
       if (pointer.notches !== 0 && !grabbed && !carry) {
-        if (chosen) {
+        if (compact && onBench(pointer.x)) {
+          slide(slid + (pointer.notches * SLIDE) / 3);
+        } else if (chosen) {
           twist(-pointer.notches);
         } else {
           const sizes = WHEELS.filter((size) => fits(ring, size));
@@ -1848,6 +1934,8 @@ export default defineToy({
               if (hoverHole !== hole) moveHole(hoverHole);
             } else {
               choose(hoverLine);
+              // To where it can be changed.
+              if (compact && hoverLine) show(false, LINES_AT);
             }
           } else if (!chosen) {
             omega = clamp(handOmega, -MAX_THROW, MAX_THROW);
@@ -2083,7 +2171,8 @@ export default defineToy({
       g.lineCap = 'round';
       g.lineJoin = 'round';
       for (const line of drawn) {
-        trace(g, line, line.from, line.to, INKS[line.ink], WIDTHS[line.width]);
+        const width = (WIDTHS[line.width] * PICTURE_PEN) / size;
+        trace(g, line, line.from, line.to, INKS[line.ink], width);
       }
       return canvas;
     };

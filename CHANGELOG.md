@@ -81,8 +81,10 @@ All notable changes to this project are documented here. The format follows
   the lines on the sheet. Click a line there or in the drawing to change its ink
   or width, turn it round, hide it or delete it, or drop an ink on it. Every
   change can be undone, a clean sheet too. The tooth counts are real, so every
-  figure closes and everything drawn with one ring lines up. The research behind
-  it is in `docs/SPIROGRAPHS.md`.
+  figure closes and everything drawn with one ring lines up. The sheet holds 24
+  lines, and the next one drawn after that replaces the first. A small window
+  shows one side of the bench at a time, at a size that can be read and pressed.
+  The research behind it is in `docs/SPIROGRAPHS.md`.
 - **Three panel styles**: a toy's controls are a column at the side, a bar along
   the bottom, or a row of dials, and a switch on the panel picks one for each toy,
   which is remembered. The panel used to lie over the toy; now the toy makes room
@@ -91,7 +93,10 @@ All notable changes to this project are documented here. The format follows
   the wheel, or by a click on either half. A toy names the style it starts with in
   `panel`.
 - Zen Garden comes raked, and Falling Sand's floor carries on, where hiding the
-  controls or widening the window uncovers more of them.
+  controls or widening the window uncovers more of them. Bubble Wrap keeps what
+  is popped in the part that a smaller window or the controls leave out of view.
+- Hourglasses puts its dial and lever beside the glasses when there is no room
+  for them underneath, clear of the bar at the top.
 - **Save picture**: a button at the bottom right of every toy saves it as a PNG, to
   wherever downloads go. A toy is saved as it looks, less the brass dials of Sand
   Table and Hourglasses. Drawing Gears saves the drawing alone, without the gears

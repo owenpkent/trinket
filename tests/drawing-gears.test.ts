@@ -276,6 +276,14 @@ describe('the toy', () => {
     const own = ['#ffffff', '#e4ecfa', '#7fb0ff'];
     return [...new Set(colours(text, 'strokeStyle'))].filter((c) => !own.includes(c)).sort();
   };
+  /** What is on the bench. It is drawn again for a cursor that comes over a button. */
+  const benchText = (run: ToyRun, [x, y]: readonly [number, number]): string => {
+    run.event('move', x, y, 0);
+    const text = run.drawing();
+    run.event('leave', 0, 0, 0);
+    run.tick();
+    return text;
+  };
   const drag = (run: ToyRun, button = LEFT): void => {
     run.event('move', 700, 250, 0);
     run.event('down', 700, 250, button);
@@ -618,5 +626,102 @@ describe('the toy', () => {
     }
     expect(inked(run)).toEqual([FIRST, SIXTH]);
     expect(moves(run)).toBe(false);
+  });
+
+  it('gives up a line of a full sheet only for one that is drawn, and gives it back', () => {
+    const run = paused();
+    for (let i = 0; i < 23; i++) {
+      click(run, BENCH.inSixth);
+      click(run, BENCH.tooth);
+    }
+    const full = run.saved();
+    expect(colours(full, 'strokeStyle')).toEqual([FIRST, ...Array<string>(23).fill(SIXTH)]);
+    // A pen that has yet to draw takes no line's place, however it is picked.
+    click(run, BENCH.inSixth);
+    click(run, BENCH.wheel63);
+    click(run, BENCH.lift);
+    click(run, BENCH.lift);
+    expect(run.saved()).toBe(full);
+    expect(benchText(run, BENCH.undo)).toContain('Full: the next line replaces the first');
+    click(run, BENCH.tooth);
+    expect(colours(run.saved(), 'strokeStyle')).toEqual(Array<string>(24).fill(SIXTH));
+    click(run, BENCH.undo);
+    expect(run.saved()).toBe(full);
+    // Nor does closing off the newest line, which is what changing it does.
+    click(run, BENCH.undo);
+    click(run, BENCH.tooth);
+    click(run, [883 + 11 + 7 * 26.125, 60 + 370 + 50 + 11]);
+    click(run, BENCH.turnRight);
+    expect(colours(run.saved(), 'strokeStyle')).toEqual(colours(full, 'strokeStyle'));
+  });
+
+  it('draws nothing more once Pause is pressed', () => {
+    const run = runToy(drawingGears, { speed: 8 });
+    click(run, BENCH.play);
+    run.tick(40);
+    expect(moves(run)).toBe(true);
+    run.event('move', ...BENCH.play, 0);
+    run.event('down', ...BENCH.play, LEFT);
+    run.tick();
+    const paused = run.saved();
+    run.event('up', ...BENCH.play, 0);
+    run.tick(10);
+    expect(run.saved()).toBe(paused);
+  });
+
+  it('gives the same picture of the same lines, whatever gears are in', () => {
+    const run = paused();
+    const before = run.saved();
+    expect(before).toContain('lineWidth=');
+    click(run, BENCH.outside);
+    click(run, BENCH.wheel84);
+    run.tick(120);
+    expect(run.saved()).toBe(before);
+    run.resize(700, 500);
+    run.tick(60);
+    expect(run.saved()).toBe(before);
+  });
+
+  it('shows one column at a time in a small window, at a size to read and press', () => {
+    const run = runToy(drawingGears, {}, { width: 420, height: 320 });
+    const unit = 0.9;
+    /** A place in the column on show, moved up by this much, or among the buttons over it. */
+    const at = (x: number, y: number, slid = 0): [number, number] => [
+      (12 + x) * unit,
+      60 + (32 + y - slid) * unit,
+    ];
+    const head = (i: number): [number, number] => [(12 + 25 + i * 52) * unit, 60 + 14 * unit];
+    const text = benchText(run, head(1));
+    // The pen's column first, with Play in view.
+    expect(text).toContain('fillText(Play');
+    expect(text).not.toContain('fillText(Roll inside');
+    expect(at(50, 208 + 34)[1]).toBeLessThan(320);
+    click(run, at(50, 208 + 17));
+    expect(moves(run)).toBe(true);
+    click(run, at(50, 208 + 17));
+    expect(moves(run)).toBe(false);
+
+    click(run, head(0));
+    expect(benchText(run, head(1))).toContain('fillText(Roll inside');
+    click(run, at(170, 126 + 14));
+    expect(run.host.params.view.str('ring')).toBe('out150');
+    // Down to the last of the wheels, and no further.
+    for (let i = 0; i < 5; i++) click(run, head(3));
+    const seen = (320 - 60 - 10) / unit - 32;
+    click(run, at(170, 290 + 5 * 60 + 28, 650 - seen));
+    expect(run.host.params.view.str('wheel')).toBe('84');
+    // What has gone up behind the buttons over the column cannot be pressed through them.
+    click(run, head(1));
+    expect(run.host.params.view.str('wheel')).toBe('84');
+    expect(run.host.params.view.str('ring')).toBe('out150');
+    // The wheel moves the column it is over, and changes the gear anywhere else.
+    run.event('move', ...at(50, 100), 0);
+    run.wheel(1);
+    run.tick(2);
+    expect(run.host.params.view.str('wheel')).toBe('84');
+    run.event('move', 320, 150, 0);
+    run.wheel(1);
+    run.tick(2);
+    expect(run.host.params.view.str('wheel')).not.toBe('84');
   });
 });

@@ -130,6 +130,13 @@ export default defineToy({
     let offY = new Float32Array(0);
     let velX = new Float32Array(0);
     let velY = new Float32Array(0);
+    /**
+     * The sheet as far as the window has ever reached, for the part that is out
+     * of view after it shrinks. By row, counting from the first row of this
+     * sheet through every one fed since: 0 for a whole bubble, or one more than
+     * the way a popped one is creased.
+     */
+    const kept = new Map<number, Uint8Array>();
     let bytes: Uint8Array[] = [];
     let floats: Float32Array[] = [];
 
@@ -398,9 +405,11 @@ export default defineToy({
 
     /**
      * Send a ring out from a point that refills every bubble it reaches.
-     * The delay is per bubble, so the wave survives a feed or a resize.
+     * The delay is per bubble, so the wave survives a feed. A resize finishes it.
      */
     const startWave = (x: number, y: number): void => {
+      // It is a new sheet out of view as well.
+      kept.clear();
       const speed = Math.hypot(ctx.width, ctx.height) / 0.9;
       waveX = x;
       waveY = y;
@@ -434,10 +443,22 @@ export default defineToy({
       // does not say which: on a large window the host lowers the pixel ratio
       // as the window grows, which moves the pitch without the user asking.
       const keep = wantSize === sheetSize && ctx.time > OPENING;
-      const oldState = state;
-      const oldVariant = variant;
-      const oldCols = cols;
-      const oldRows = rows;
+      if (keep && !sameGrid) {
+        for (let row = 0; row < rows; row++) {
+          let stored = kept.get(rowBase + row);
+          if (!stored || stored.length < cols) {
+            const longer = new Uint8Array(cols);
+            if (stored) longer.set(stored);
+            stored = longer;
+            kept.set(rowBase + row, stored);
+          }
+          for (let col = 0; col < cols; col++) {
+            const i = row * cols + col;
+            // One that a wave is on its way to counts as refilled.
+            stored[col] = state[i] === FLAT && delay[i] === 0 ? variant[i] + 1 : 0;
+          }
+        }
+      }
 
       sheetSize = wantSize;
       pitch = wantPitch;
@@ -476,12 +497,13 @@ export default defineToy({
 
       if (keep) {
         grow.fill(1);
-        const sharedRows = Math.min(rows, oldRows);
-        const sharedCols = Math.min(cols, oldCols);
-        for (let row = 0; row < sharedRows; row++) {
-          for (let col = 0; col < sharedCols; col++) {
-            state[row * cols + col] = oldState[row * oldCols + col];
-            variant[row * cols + col] = oldVariant[row * oldCols + col];
+        for (let row = 0; row < rows; row++) {
+          const stored = kept.get(rowBase + row);
+          if (!stored) continue;
+          for (let col = 0; col < Math.min(cols, stored.length); col++) {
+            if (stored[col] === 0) continue;
+            state[row * cols + col] = FLAT;
+            variant[row * cols + col] = stored[col] - 1;
           }
         }
         waveLeft = 0;
@@ -579,6 +601,9 @@ export default defineToy({
           for (const array of floats) array.copyWithin(cols, 0, count - cols);
           freshRow(0);
         }
+        // Neither the row that left nor the fresh one is as it was out of view.
+        kept.delete(direction > 0 ? rowBase : rowBase + rows - 1);
+        kept.delete(direction > 0 ? rowBase + rows : rowBase - 1);
         // The data has jumped a row. Offsetting the drawing by the same row
         // puts every bubble back where it was, and the spring slides it home.
         rowBase += direction;

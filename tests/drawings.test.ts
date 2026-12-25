@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ToyDefinition } from '../src/sdk/types';
 import fallingSand from '../src/toys/falling-sand';
+import bubbleWrap from '../src/toys/bubble-wrap';
+import hourglasses from '../src/toys/hourglasses';
 import zenGarden from '../src/toys/zen-garden';
 import { runToy, type ToyRun } from './toy-harness';
 
@@ -245,7 +247,120 @@ describe('drawings survive a resize', () => {
     run.tick();
     const empty = corner();
     expect(empty).toBeLessThan(40);
+    // Stone painted in the corner since is somebody's own, and no floor.
+    run.host.params.view.set('material', 'stone');
+    run.event('move', run.width - 5, run.height - 3, 0);
+    run.event('down', run.width - 5, run.height - 3, 1);
+    run.tick(2);
+    run.event('up', run.width - 5, run.height - 3, 0);
+    run.event('leave', 0, 0, 0);
+    run.tick();
+    expect(corner()).toBeGreaterThan(40);
     run.resize(1100, 600);
     expect(corner()).toBe(empty);
+  });
+
+  describe('Bubble Wrap', () => {
+    /** Where the popped bubbles in view are: they are drawn from the fourth cell on. */
+    const popped = (run: ToyRun): string[] =>
+      [...run.drawing().matchAll(/drawImage\((.*)\)/g)]
+        .map((match) => match[1].split(',').map(Number))
+        .filter((args) => args[1] / args[3] >= 3)
+        .map((args) => `${Math.round(args[5])},${Math.round(args[6])}`);
+    const opened = (): ToyRun => {
+      const run = runToy(bubbleWrap, { hover: false, size: 56 });
+      run.tick(120);
+      expect(popped(run)).toEqual([]);
+      return run;
+    };
+    const press = (run: ToyRun, x: number, y: number): void => {
+      run.event('move', x, y, 0);
+      run.event('down', x, y, 1);
+      run.tick(2);
+      run.event('up', x, y, 0);
+      run.event('leave', 0, 0, 0);
+      run.tick(90);
+    };
+
+    it('keeps what is popped at the far edges while the controls are shown', () => {
+      const run = opened();
+      press(run, 1040, 336);
+      press(run, 300, 690);
+      const before = popped(run);
+      expect(before).toHaveLength(2);
+      for (let i = 0; i < 3; i++) {
+        run.resize(844, 720);
+        expect(popped(run)).toHaveLength(1);
+        run.resize(1100, 450);
+        expect(popped(run)).toHaveLength(1);
+        run.resize(1100, 720);
+        expect(popped(run)).toEqual(before);
+      }
+    });
+
+    it('feeds a row out of view along with the rest of the sheet', () => {
+      const run = opened();
+      press(run, 1040, 336);
+      const [x, y] = popped(run)[0].split(',').map(Number);
+      run.resize(844, 720);
+      run.wheel(2);
+      run.tick(120);
+      run.resize(1100, 720);
+      run.tick(60);
+      const [after] = popped(run).map((place) => place.split(',').map(Number));
+      expect(after[0]).toBe(x);
+      // Two rows up, each a little under one bubble high.
+      expect(y - after[1]).toBeGreaterThan(90);
+      expect(y - after[1]).toBeLessThan(104);
+      // Fed right off the top and back again, it is fresh.
+      run.resize(844, 720);
+      run.wheel(20);
+      run.tick(60);
+      run.wheel(-20);
+      run.tick(60);
+      run.resize(1100, 720);
+      expect(popped(run)).toEqual([]);
+    });
+
+    it('is a fresh sheet out of view as well, also if the wave is cut short', () => {
+      const run = opened();
+      press(run, 1040, 336);
+      press(run, 40, 40);
+      run.resize(844, 720);
+      run.host.params.trigger('fresh');
+      run.tick(2);
+      run.resize(1100, 720);
+      run.tick(90);
+      expect(popped(run)).toEqual([]);
+    });
+  });
+
+  it('Hourglasses keeps its controls and glasses clear of the bar on a low canvas', () => {
+    for (const [width, height] of [
+      [420, 140],
+      [640, 200],
+      [420, 320],
+    ]) {
+      const run = runToy(hourglasses, {}, { width, height });
+      run.tick(30);
+      const label = (): string => /fillText\(TIME ([^,]*)/.exec(run.drawing())?.[1] ?? 'none';
+      const before = label();
+      expect(before).not.toBe('none');
+      // Look for the dial by dragging down from every place under the bar.
+      let found = false;
+      for (let y = 66; y < height && !found; y += 8) {
+        for (let x = width - 60; x < width && !found; x += 8) {
+          run.event('move', x, y, 0);
+          run.event('down', x, y, 1);
+          run.tick(2);
+          run.event('move', x, y + 60, 1);
+          run.tick(2);
+          run.event('up', x, y + 60, 0);
+          run.tick(20);
+          found = label() !== before;
+        }
+      }
+      expect(found, `${width}x${height}`).toBe(true);
+    }
   });
 });

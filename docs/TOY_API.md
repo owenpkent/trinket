@@ -278,7 +278,11 @@ is the default and suits a long list or a `select` with many options, since it s
 them all; a wide toy with few controls is better off with the others.
 
 So the canvas changes size whenever the panel is shown, hidden or moved. A
-`resize()` that starts the toy afresh would lose what the user has made.
+`resize()` that starts the toy afresh would lose what the user has made, and so
+would one that drops whatever is out of view for the moment. Test it with a size
+smaller and back again, with something made at the far edge: `tests/drawings.test.ts`
+does this for the toys that keep a drawing. In the smallest window, 420 by 320, a
+dock leaves a canvas only 140 high, and the bar at the top covers 60 of that.
 
 ### Guidelines that keep the panel usable
 

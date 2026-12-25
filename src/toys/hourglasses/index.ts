@@ -47,6 +47,10 @@ const EIGHTH = Math.PI / 4;
 
 /* Glass proportions, as fractions of the cap radius R. */
 const BODY = 0.74;
+/** The strip at the top kept clear for the shell's bar, in CSS pixels. */
+const TOOLBAR = 60;
+/** Below this height, in CSS pixels, there is no room for the controls under the glasses. */
+const LOW = 260;
 const CAP_THICK = 0.14;
 const CAP_RY = 0.09;
 const PILLAR_X = 0.86;
@@ -1197,7 +1201,6 @@ export default defineToy({
       const n = Math.round(params.num('glasses'));
       const reseed = n !== count;
       count = n;
-      const W = ctx.width;
       const H = ctx.height;
       placeControls();
 
@@ -1207,12 +1210,15 @@ export default defineToy({
       const gap = 0.14;
       const tallest = Math.min(
         0.66 * H,
-        (0.9 * W) / (0.5 * sum + gap * (n - 1)),
-        2 * (stripTop - 2 * ctx.dpr - 0.1 * H),
+        (0.9 * glassRoom) / (0.5 * sum + gap * (n - 1)),
+        stripTop - (TOOLBAR + 2) * ctx.dpr,
       );
       const total = tallest * (0.5 * sum + gap * (n - 1));
-      let x = (W - total) / 2;
-      const baseY = Math.min(0.52 * H + tallest / 2, stripTop - 2 * ctx.dpr);
+      let x = (glassRoom - total) / 2;
+      const baseY = Math.max(
+        Math.min(0.52 * H + tallest / 2, stripTop - 2 * ctx.dpr),
+        TOOLBAR * ctx.dpr + tallest,
+      );
 
       for (let i = 0; i < n; i++) {
         const g = glasses[i];
@@ -1321,6 +1327,8 @@ export default defineToy({
     };
     let controlFont = '';
     let stripTop = 0;
+    /** The glasses stand in this much of the width, from the left. */
+    let glassRoom = 0;
 
     const timeIndex = (): number => Math.round(dial.norm * (TIMES.length - 1));
     const timeLabel = (seconds: number): string =>
@@ -1558,16 +1566,23 @@ export default defineToy({
      * Where the controls go: the dial at the lower right of the table, the
      * lever to its left with its two engravings beside it. They sit in a strip
      * under the row of glasses, which stays clear of them at every size, beside
-     * the shell's Save picture button, or above it in a narrow window.
+     * the shell's Save picture button, or above it in a narrow window. A canvas
+     * too low for a strip has them at the right of the glasses. That only comes
+     * of controls docked under it, and then the button is not over the canvas.
      */
     const placeControls = (): void => {
       const u = ctx.dpr;
-      const r = clamp(Math.min(ctx.width, ctx.height) * 0.034, 11 * u, 26 * u);
+      const top = TOOLBAR * u;
+      const low = ctx.height < LOW * u;
+      const r = low
+        ? clamp((ctx.height - top) * 0.16, 11 * u, 20 * u)
+        : clamp(Math.min(ctx.width, ctx.height) * 0.034, 11 * u, 26 * u);
       dial.r = r;
       const beside = ctx.width >= 560 * u;
-      dial.x = ctx.width - 10 * u - 1.55 * r - (beside ? SAVE_CORNER.width * u : 0);
+      dial.x = ctx.width - 10 * u - 1.55 * r - (beside && !low ? SAVE_CORNER.width * u : 0);
       dial.y = ctx.height - 2.0 * r - 4 * u - (beside ? 0 : SAVE_CORNER.height * u);
-      stripTop = dial.y - 1.5 * r;
+      if (low) dial.y = (top + ctx.height) / 2 - 0.25 * r;
+      stripTop = low ? ctx.height - 4 * u : dial.y - 1.5 * r;
       controlFont = `600 ${Math.max(9 * u, Math.round(r * 0.4))}px system-ui, sans-serif`;
       c2d.font = controlFont;
       c2d.letterSpacing = `${1.2 * u}px`;
@@ -1581,6 +1596,7 @@ export default defineToy({
       lever.textX = lever.right - labelWidth;
       lever.x = lever.textX - 1.45 * r;
       lever.y = dial.y;
+      glassRoom = low ? lever.x - 1.3 * r : ctx.width;
       paintControls();
     };
 

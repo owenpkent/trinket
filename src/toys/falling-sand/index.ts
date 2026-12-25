@@ -178,6 +178,8 @@ export default defineToy({
       life.fill(0);
       keptCells.length = 0;
       keptLife.length = 0;
+      // What is built here from now on is not the floor.
+      floorRows = 0;
     });
 
     const put = (index: number, material: number): void => {
