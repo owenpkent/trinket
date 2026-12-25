@@ -257,6 +257,7 @@ export interface ToyDefinition<S extends Surface = Surface> {
   /**
    * How the panel looks until the user picks another. Defaults to 'column',
    * which suits long lists; a wide toy is better off with 'bar' or 'dials'.
+   * On a phone the shell starts with whichever there is room for.
    */
   panel?: PanelStyle;
   /**

@@ -12,7 +12,7 @@ import {
   rememberSettings,
   trackToy,
 } from './memory';
-import { createPanel } from './panel';
+import { createPanel, panelForRoom } from './panel';
 import { downloadPicture } from './picture';
 import { routeId } from './route';
 
@@ -61,7 +61,7 @@ export function startApp(root: HTMLElement): void {
     // A toy with nothing to set here gets no panel and no button for one: its
     // controls, if any, are on its own canvas.
     if (definition.controls?.some((control) => !control.onCanvas)) {
-      stage.dataset.panel = recallPanel(definition.id, definition.panel ?? 'column');
+      stage.dataset.panel = recallPanel(definition.id, standardPanel(definition));
       applyPanelState();
     }
 
@@ -140,6 +140,10 @@ export function startApp(root: HTMLElement): void {
   window.addEventListener('hashchange', route);
   route();
 }
+
+/** The panel style a toy has until one is picked for it, in the window as it is now. */
+const standardPanel = (definition: ToyDefinition): PanelStyle =>
+  panelForRoom(definition.panel ?? 'column', window.innerWidth, window.innerHeight);
 
 function renderShelf(): HTMLElement {
   const wrap = document.createElement('div');
@@ -288,7 +292,6 @@ function renderToyChrome(
     stage.style.setProperty('--dock-height', `${panel.offsetHeight}px`);
   };
   const fit = new ResizeObserver(fitToy);
-  const standard = definition.panel ?? 'column';
   let panel: HTMLElement | null = null;
   const showPanel = (style: PanelStyle): void => {
     stage.dataset.panel = style;
@@ -297,7 +300,7 @@ function renderToyChrome(
       intro: definition.blurb,
       style,
       onStyle: (picked) => {
-        rememberPanel(definition.id, picked, standard);
+        rememberPanel(definition.id, picked, standardPanel(definition));
         showPanel(picked);
       },
     });
@@ -309,7 +312,20 @@ function renderToyChrome(
     fitToy();
     fit.observe(next);
   };
-  showPanel(recallPanel(definition.id, standard));
+  showPanel(recallPanel(definition.id, standardPanel(definition)));
+
+  // A phone turned over, or a window dragged small, can leave no room for the
+  // style the toy started with. The chrome is as big as the window and goes
+  // when the toy does, which is when to stop watching.
+  const room = new ResizeObserver(() => {
+    if (!chrome.isConnected) {
+      room.disconnect();
+      return;
+    }
+    const wanted = recallPanel(definition.id, standardPanel(definition));
+    if (wanted !== stage.dataset.panel) showPanel(wanted);
+  });
+  room.observe(chrome);
 
   return chrome;
 }

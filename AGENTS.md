@@ -103,6 +103,13 @@ Ferrofluid is too heavy for software rendering and times out that way. Swap
 `--disable-gpu --enable-unsafe-swiftshader` for `--use-angle=d3d11` (on Windows)
 to render it on the GPU.
 
+That command cannot check a phone layout. Headless Chrome will not lay a page
+out narrower than its smallest window, so `--window-size=390,844` gives a wide
+layout cropped to 390. Start Chrome with `--remote-debugging-port` and emulate
+the phone over the DevTools protocol: `Emulation.setDeviceMetricsOverride` with
+`mobile: true`, and `Emulation.setEmulatedMedia` with `hover: none` and
+`pointer: coarse`, which is what the touch styles in `styles.css` answer to.
+
 Pick the virtual time budget to match what you are checking: a fresh ripple is
 gone in a second, and a lava lamp needs several seconds to circulate.
 

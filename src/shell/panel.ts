@@ -17,6 +17,23 @@ export const PANEL_STYLES: readonly { style: PanelStyle; label: string; help: st
   { style: 'column', label: 'Side', help: 'Controls in a column at the side' },
 ];
 
+/** No wider than this, in CSS pixels, and a column at the side leaves a toy under 300 across. */
+const NARROW = 520;
+/** No taller than this, and a dock along the bottom leaves one about as shallow. Every phone on its side. */
+const SHORT = 440;
+
+/**
+ * The style a toy starts with in a window this size: its own, unless there is
+ * no room for it. A phone held upright has no width to give a column at the
+ * side, and one turned on its side has no height to give a dock. Only the
+ * starting style gives way. A style somebody picked is theirs to keep.
+ */
+export function panelForRoom(own: PanelStyle, width: number, height: number): PanelStyle {
+  if (width <= NARROW) return own === 'column' ? 'bar' : own;
+  if (height <= SHORT) return 'column';
+  return own;
+}
+
 export interface PanelOptions {
   accent: string;
   /** How to play, for a style with room to say it. */

@@ -11,6 +11,7 @@ import {
   rememberSettings,
   trackToy,
 } from '../src/shell/memory';
+import { panelForRoom } from '../src/shell/panel';
 import { nudgeOf, snapToStep } from '../src/shell/range';
 import lavaLamp from '../src/toys/lava-lamp';
 import { runToy } from './toy-harness';
@@ -70,6 +71,30 @@ describe('what is remembered between launches', () => {
     expect(stored.size).toBe(0);
     stored.set('trinket:panel:toy', 'sideways');
     expect(recallPanel('toy', 'column')).toBe('column');
+  });
+
+  it('starts a toy with a panel there is room for, and keeps one that was picked', () => {
+    // A window with room: the toy's own.
+    expect(panelForRoom('column', 1100, 720)).toBe('column');
+    expect(panelForRoom('dials', 1100, 720)).toBe('dials');
+    expect(panelForRoom('column', 600, 700)).toBe('column');
+    // A phone held upright has no width for a column, and a dock is fine as it is.
+    expect(panelForRoom('column', 390, 844)).toBe('bar');
+    expect(panelForRoom('dials', 390, 844)).toBe('dials');
+    // On its side it has no height for a dock.
+    expect(panelForRoom('bar', 844, 390)).toBe('column');
+    expect(panelForRoom('dials', 932, 430)).toBe('column');
+    // The smallest window is both, and a dock at least leaves the toy its width.
+    expect(panelForRoom('column', 420, 320)).toBe('bar');
+
+    // Dials picked on an upright phone are still there when it is turned over.
+    rememberPanel('toy', 'dials', panelForRoom('column', 390, 844));
+    expect(recallPanel('toy', panelForRoom('column', 844, 390))).toBe('dials');
+    // Picking what the room would have given anyway stores nothing, so it
+    // goes on following the room.
+    rememberPanel('toy', 'bar', panelForRoom('column', 390, 844));
+    expect(stored.size).toBe(0);
+    expect(recallPanel('toy', panelForRoom('column', 844, 390))).toBe('column');
   });
 
   beforeEach(() => {
