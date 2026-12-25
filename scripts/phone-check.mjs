@@ -3,21 +3,22 @@
 //
 //   npm run build && node scripts/phone-check.mjs
 //
-// It serves dist/, drives a headless Chrome of its own over the DevTools
+// It serves dist/ itself, drives a headless Chrome of its own over the DevTools
 // protocol with a phone emulated (small screen, touch, no hover), and stops
-// both when it is done. Set CHROME to the browser if it is not found.
+// both when it is done. Set CHROME to the browser if it is not found. It exits
+// with 1 if a check failed and 2 if it could not finish.
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { preview } from 'vite';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SITE_PORT = 4183;
-const DEBUG_PORT = 9334;
-const SITE = `http://localhost:${SITE_PORT}`;
 const UPRIGHT = [390, 844];
 const SIDEWAYS = [844, 390];
+/** Longer than any one command takes, and short enough to notice a hang. */
+const DEADLINE = 20_000;
 
 const chromePath = [
   process.env.CHROME,
@@ -39,52 +40,112 @@ if (!existsSync(path.join(root, 'dist/index.html'))) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function answers(url) {
-  for (let i = 0; i < 60; i++) {
-    try {
-      return await (await fetch(url)).text();
-    } catch {
-      await sleep(250);
-    }
-  }
-  throw new Error(`Nothing answered at ${url}`);
-}
-
-const profile = mkdtempSync(path.join(os.tmpdir(), 'trinket-phone-'));
-const server = spawn(
-  process.execPath,
-  [
-    path.join(root, 'node_modules/vite/bin/vite.js'),
-    'preview',
-    '--port',
-    String(SITE_PORT),
-    '--strictPort',
-  ],
-  { cwd: root, stdio: 'ignore' },
-);
-const chrome = spawn(
-  chromePath,
-  [
-    '--headless',
-    '--disable-gpu',
-    '--enable-unsafe-swiftshader',
-    `--remote-debugging-port=${DEBUG_PORT}`,
-    `--user-data-dir=${profile}`,
-    'about:blank',
-  ],
-  { stdio: 'ignore' },
-);
-
+// Both the site and the browser are this run's own, on ports the system picks.
+// A fixed port would let a preview left running in another checkout answer in
+// place of this build, and the check would pass on the wrong code.
+let site;
+let SITE;
+let chrome;
 let socket;
+let profile;
 let nextId = 1;
 const waiting = new Map();
+// Why nothing more can be asked of the browser, once that is so.
+let lost = null;
+
+/** The browser is gone or deaf: everything still waiting on it fails now. */
+function lose(why) {
+  if (lost) return;
+  lost = new Error(why);
+  for (const { reject, timer } of waiting.values()) {
+    clearTimeout(timer);
+    reject(lost);
+  }
+  waiting.clear();
+}
 
 function send(method, params = {}, sessionId) {
   return new Promise((resolve, reject) => {
+    if (lost) {
+      reject(lost);
+      return;
+    }
     const id = nextId++;
-    waiting.set(id, { resolve, reject });
+    const timer = setTimeout(() => lose(`No answer to ${method} in ${DEADLINE / 1000}s`), DEADLINE);
+    waiting.set(id, { resolve, reject, timer });
     socket.send(JSON.stringify({ id, method, params, sessionId }));
   });
+}
+
+/** Serve dist/ and start a headless Chrome, and connect to it. */
+async function start() {
+  site = await preview({
+    root,
+    logLevel: 'silent',
+    preview: { port: 0, host: '127.0.0.1', open: false },
+  });
+  SITE = `http://127.0.0.1:${site.httpServer.address().port}`;
+
+  profile = mkdtempSync(path.join(os.tmpdir(), 'trinket-phone-'));
+  chrome = spawn(
+    chromePath,
+    [
+      '--headless',
+      '--disable-gpu',
+      '--enable-unsafe-swiftshader',
+      '--remote-debugging-port=0',
+      `--user-data-dir=${profile}`,
+      'about:blank',
+    ],
+    { stdio: 'ignore' },
+  );
+  chrome.on('exit', () => lose('Chrome exited'));
+
+  // Chrome writes the port it was given, and the path to ask on, to its profile.
+  const told = path.join(profile, 'DevToolsActivePort');
+  const since = Date.now();
+  while (!existsSync(told) || readFileSync(told, 'utf8').split('\n').length < 2) {
+    if (lost) throw lost;
+    if (Date.now() - since > DEADLINE) throw new Error('Chrome did not start');
+    await sleep(100);
+  }
+  const [port, where] = readFileSync(told, 'utf8').split('\n');
+  socket = new WebSocket(`ws://127.0.0.1:${port.trim()}${where.trim()}`);
+  socket.onclose = () => lose('The connection to Chrome closed');
+  socket.onmessage = (event) => {
+    const message = JSON.parse(event.data);
+    const asked = waiting.get(message.id);
+    if (!asked) return;
+    waiting.delete(message.id);
+    clearTimeout(asked.timer);
+    if (message.error) asked.reject(new Error(JSON.stringify(message.error)));
+    else asked.resolve(message.result);
+  };
+  await new Promise((resolve, reject) => {
+    socket.onopen = resolve;
+    socket.onerror = () => {
+      lose('The connection to Chrome failed');
+      reject(lost);
+    };
+  });
+  socket.onerror = () => lose('The connection to Chrome broke');
+}
+
+/** Stop what was started here, and only that. */
+async function stop() {
+  if (socket) {
+    socket.onclose = null;
+    socket.close();
+  }
+  chrome?.kill();
+  await site?.close();
+  if (!profile) return;
+  await sleep(500);
+  try {
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch {
+    // Chrome can keep hold of its profile a moment longer than this waits.
+  }
 }
 
 /**
@@ -160,8 +221,8 @@ async function openPhone(toy, [width, height], storage = 'works') {
       await sleep(300);
     },
     /** A fingertip, which is wider than a point and lands on what is nearest. */
-    async tap(x, y) {
-      const finger = { x, y, radiusX: 12, radiusY: 12, force: 1 };
+    async tap(x, y, radius = 12) {
+      const finger = { x, y, radiusX: radius, radiusY: radius, force: 1 };
       await to('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [finger] });
       await to('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       await sleep(500);
@@ -269,39 +330,22 @@ const checks = {
   },
 };
 
+let broke = null;
 try {
-  await answers(SITE);
-  const version = JSON.parse(await answers(`http://127.0.0.1:${DEBUG_PORT}/json/version`));
-  socket = new WebSocket(version.webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => {
-    socket.onopen = resolve;
-    socket.onerror = reject;
-  });
-  socket.onmessage = (event) => {
-    const message = JSON.parse(event.data);
-    const asked = waiting.get(message.id);
-    if (!asked) return;
-    waiting.delete(message.id);
-    if (message.error) asked.reject(new Error(JSON.stringify(message.error)));
-    else asked.resolve(message.result);
-  };
-
+  await start();
   for (const [name, check] of Object.entries(checks)) {
     console.log(name);
     await check();
   }
-  socket.close();
+} catch (error) {
+  broke = error;
 } finally {
-  // Only what was started here.
-  server.kill();
-  chrome.kill();
-  await sleep(500);
-  try {
-    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-  } catch {
-    // Chrome can keep hold of its profile a moment longer than this waits.
-  }
+  await stop();
 }
 
+if (broke) {
+  console.error(`\nStopped: ${broke.message}`);
+  process.exit(2);
+}
 console.log(failures.length ? `\n${failures.length} failed` : '\nAll passed');
 process.exit(failures.length ? 1 : 0);
