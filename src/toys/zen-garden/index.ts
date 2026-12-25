@@ -107,6 +107,7 @@ export default defineToy({
   accent: '#e2c79a',
   surface: '2d',
   tickRate: 60,
+  panel: 'bar',
   controls: [
     {
       id: 'tines',
@@ -164,6 +165,8 @@ export default defineToy({
     let loaded = new Float32Array(0);
     /** The person has done something here, so no resize may start it afresh. */
     let touched = false;
+    /** The garden was last raked and not smoothed, so new ground comes raked too. */
+    let raked = false;
     let grain = new Float32Array(0);
     /** Each grain's own tilt, and the few that catch the light. */
     let bumpX = new Int8Array(0);
@@ -514,6 +517,7 @@ export default defineToy({
     const rakePattern = (): void => {
       h.fill(0);
       forgetKept();
+      raked = true;
       const gap = SPACING * ctx.dpr;
       const lines = Math.ceil(ctx.height / gap);
       for (let k = 0; k < lines; k++) {
@@ -745,9 +749,25 @@ export default defineToy({
       }
     };
 
-    /** Bring the part of the whole garden that is in view into `h`. New sand is flat. */
+    /** Carry the lines on over ground that has not been in view before. */
+    const rakeNewGround = (): void => {
+      const ratio = cell / keptCell;
+      const gap = (SPACING * ctx.dpr) / cell;
+      for (let y = gap / 2; y < gh + gap / 2; y += gap) {
+        // The lower edge of the line, so that one cut off by the old edge is made whole.
+        const row = kept[Math.floor((y + gap / 2) * ratio)];
+        const from = row ? row.length / ratio : 0;
+        if (from < gw) carve(from - REACH * css, y, gw + REACH * css, y, false, false);
+      }
+    };
+
+    /**
+     * Bring the part of the whole garden that is in view into `h`. Ground that
+     * is new keeps what `h` has, and counts as changed, so that it is stored.
+     */
     const loadView = (): void => {
       const ratio = cell / keptCell;
+      loaded.fill(NaN);
       for (let y = 0; y < gh; y++) {
         const v = Math.max(0, (y + 0.5) * ratio - 0.5);
         const j = Math.floor(v);
@@ -761,11 +781,11 @@ export default defineToy({
           const right = i + 1 < row.length ? i + 1 : i;
           const top = lerp(row[i], row[right], u - i);
           // Past the end of a shorter row there is nothing below to blend with.
-          h[y * gw + x] =
-            right < below.length ? lerp(top, lerp(below[i], below[right], u - i), v - j) : top;
+          const k = y * gw + x;
+          h[k] = right < below.length ? lerp(top, lerp(below[i], below[right], u - i), v - j) : top;
+          loaded[k] = h[k];
         }
       }
-      loaded.set(h);
     };
 
     /** Flatten the view from a band behind this column to its right edge. */
@@ -850,6 +870,7 @@ export default defineToy({
       pixels = new Uint32Array(image.data.buffer);
       stroking = false;
       if (keep) {
+        if (raked) rakeNewGround();
         loadView();
         // The grains carry over too, so the sand does not shimmer: each new cell
         // takes those of the old cell under its centre.
@@ -890,6 +911,7 @@ export default defineToy({
       front = 0;
       sweepFrom = 0;
       touched = true;
+      raked = false;
       forgetKept();
     });
     const stopPattern = params.onAction('pattern', () => {

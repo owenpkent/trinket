@@ -1,4 +1,4 @@
-import { allToys, getToy, type ToyDefinition } from '@sdk';
+import { allToys, getToy, type PanelStyle, type ToyDefinition } from '@sdk';
 import markUrl from '../../assets/icon.svg';
 import { isAlwaysOnTop, isDesktop, toggleAlwaysOnTop } from './desktop';
 import { mountToy, type ToyHost } from './host';
@@ -6,11 +6,14 @@ import {
   forgetSettings,
   forgetToy,
   lastToy,
+  recallPanel,
   recallSettings,
+  rememberPanel,
   rememberSettings,
   trackToy,
 } from './memory';
 import { createPanel } from './panel';
+import { downloadPicture } from './picture';
 import { routeId } from './route';
 
 /**
@@ -37,6 +40,8 @@ export function startApp(root: HTMLElement): void {
     stage.innerHTML = '';
     stage.className = 'stage';
     stage.style.removeProperty('--accent');
+    stage.style.removeProperty('--dock-height');
+    delete stage.dataset.panel;
   };
 
   const showShelf = (): void => {
@@ -52,6 +57,13 @@ export function startApp(root: HTMLElement): void {
     document.title = `${definition.name} | Trinket`;
     stage.classList.add('stage-toy');
     stage.style.setProperty('--accent', definition.accent);
+    // Before the toy is mounted, so that its first size is the one it keeps.
+    // A toy with nothing to set here gets no panel and no button for one: its
+    // controls, if any, are on its own canvas.
+    if (definition.controls?.some((control) => !control.onCanvas)) {
+      stage.dataset.panel = recallPanel(definition.id, definition.panel ?? 'column');
+      applyPanelState();
+    }
 
     const surface = document.createElement('div');
     surface.className = 'toy-surface';
@@ -91,8 +103,9 @@ export function startApp(root: HTMLElement): void {
       forgetSettings(definition.id);
       mounted.reset();
     };
-    stage.appendChild(renderToyChrome(definition, host, reset, () => panelOpen, setPanelOpen));
-    applyPanelState();
+    stage.appendChild(
+      renderToyChrome(stage, definition, host, reset, () => panelOpen, setPanelOpen),
+    );
   };
 
   const setPanelOpen = (open: boolean): void => {
@@ -190,6 +203,7 @@ function renderCard(toy: ToyDefinition): HTMLElement {
 }
 
 function renderToyChrome(
+  stage: HTMLElement,
   definition: ToyDefinition,
   host: ToyHost,
   onReset: () => void,
@@ -198,6 +212,8 @@ function renderToyChrome(
 ): HTMLElement {
   const chrome = document.createElement('div');
   chrome.className = 'chrome';
+
+  chrome.appendChild(renderSaveButton(definition, host));
 
   const bar = document.createElement('div');
   bar.className = 'chrome-bar';
@@ -215,6 +231,7 @@ function renderToyChrome(
   const title = document.createElement('span');
   title.className = 'chrome-title';
   title.textContent = definition.name;
+  title.title = definition.blurb;
 
   const spacer = document.createElement('span');
   spacer.className = 'chrome-spacer';
@@ -242,9 +259,7 @@ function renderToyChrome(
     bar.appendChild(pin);
   }
 
-  // A toy with nothing to set gets no panel and no button for one: its
-  // controls, if any, are on its own canvas.
-  if (host.params.controls.length === 0) {
+  if (!stage.dataset.panel) {
     bar.append(reset);
     chrome.appendChild(bar);
     return chrome;
@@ -267,14 +282,79 @@ function renderToyChrome(
   bar.append(reset, toggle);
   chrome.appendChild(bar);
 
-  const panel = createPanel(host.params, definition.accent);
-  const panelHeader = document.createElement('div');
-  panelHeader.className = 'panel-header';
-  panelHeader.textContent = definition.blurb;
-  panel.prepend(panelHeader);
-  chrome.appendChild(panel);
+  // The dock is as tall as its controls need, and the toy ends above it.
+  const fitToy = (): void => {
+    if (!panel || panel.offsetHeight === 0 || stage.dataset.panel === 'column') return;
+    stage.style.setProperty('--dock-height', `${panel.offsetHeight}px`);
+  };
+  const fit = new ResizeObserver(fitToy);
+  const standard = definition.panel ?? 'column';
+  let panel: HTMLElement | null = null;
+  const showPanel = (style: PanelStyle): void => {
+    stage.dataset.panel = style;
+    const next = createPanel(host.params, {
+      accent: definition.accent,
+      intro: definition.blurb,
+      style,
+      onStyle: (picked) => {
+        rememberPanel(definition.id, picked, standard);
+        showPanel(picked);
+      },
+    });
+    fit.disconnect();
+    if (panel) panel.replaceWith(next);
+    else chrome.appendChild(next);
+    panel = next;
+    // At once, and not a frame later: a toy squeezed for one frame is not the same after.
+    fitToy();
+    fit.observe(next);
+  };
+  showPanel(recallPanel(definition.id, standard));
 
   return chrome;
+}
+
+/** How long the save button says what came of it. It takes no clicks until then. */
+const SAVE_NOTE_MS = 1800;
+
+/** In a corner of its own, well away from Reset, which would lose what was to be saved. */
+function renderSaveButton(definition: ToyDefinition, host: ToyHost): HTMLElement {
+  const save = document.createElement('button');
+  save.type = 'button';
+  save.className = 'save-picture';
+  save.innerHTML = `
+    <svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true">
+      <path d="M8 2v7.5M4.8 6.6 8 9.8l3.2-3.2M2.5 12.5v1h11v-1" />
+    </svg>
+  `;
+  const label = document.createElement('span');
+  label.textContent = 'Save picture';
+  save.appendChild(label);
+  save.title = 'Save a picture of this to your downloads';
+  let busy = false;
+  save.addEventListener('click', () => {
+    // A double click is one picture.
+    if (busy) return;
+    busy = true;
+    const say = (note: string): void => {
+      label.textContent = note;
+      setTimeout(() => {
+        label.textContent = 'Save picture';
+        busy = false;
+      }, SAVE_NOTE_MS);
+    };
+    const run = async (): Promise<string> => {
+      const picture = host.picture();
+      if (!picture) return 'Nothing yet';
+      await downloadPicture(picture, definition.id);
+      return 'Downloading';
+    };
+    run().then(say, (error: unknown) => {
+      console.error(error);
+      say('Not saved');
+    });
+  });
+  return save;
 }
 
 function renderFailure(title: string, error: unknown): HTMLElement {

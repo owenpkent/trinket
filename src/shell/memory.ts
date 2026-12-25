@@ -1,9 +1,9 @@
-import type { Control, ParamStore, ParamValue } from '@sdk';
+import type { Control, PanelStyle, ParamStore, ParamValue } from '@sdk';
 import { snapToStep } from './range';
 
 /**
- * What Trinket remembers between launches: the toy that was open, and the
- * controls each toy had moved off their defaults.
+ * What Trinket remembers between launches: the toy that was open, the controls
+ * each toy had moved off their defaults, and how each toy's panel was laid out.
  *
  * It is all in localStorage, which works the same in a browser and in the
  * desktop window. Storage can be switched off, full or edited by hand, so
@@ -29,6 +29,19 @@ function write(key: string, value: string): void {
   } catch {
     // Not remembered, which is no reason to stop anyone playing.
   }
+}
+
+/** Apart from the settings: Reset is for the toy, and how its panel looks is not the toy. */
+const panelOf = (toyId: string): string => `trinket:panel:${toyId}`;
+
+/** The panel style picked for a toy, or `standard` if none was. */
+export function recallPanel(toyId: string, standard: PanelStyle): PanelStyle {
+  const saved = read(panelOf(toyId));
+  return saved === 'column' || saved === 'bar' || saved === 'dials' ? saved : standard;
+}
+
+export function rememberPanel(toyId: string, style: PanelStyle, standard: PanelStyle): void {
+  write(panelOf(toyId), style === standard ? '' : style);
 }
 
 /** The id of the toy that was open last, or '' for the shelf. */

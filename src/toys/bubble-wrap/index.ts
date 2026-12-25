@@ -62,6 +62,7 @@ export default defineToy({
   accent: '#ff8fb0',
   surface: '2d',
   tickRate: 60,
+  panel: 'bar',
   controls: [
     {
       id: 'size',

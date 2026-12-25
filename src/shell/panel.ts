@@ -1,5 +1,5 @@
-import type { Control, ParamStore, ParamValue } from '@sdk';
-import { stepOf } from './range';
+import type { Control, PanelStyle, ParamStore, ParamValue, RangeControl } from '@sdk';
+import { nudgeOf, snapToStep, stepOf } from './range';
 
 /**
  * Renders the control panel for a toy from its declared controls.
@@ -7,18 +7,53 @@ import { stepOf } from './range';
  * This is the payoff of the declarative control schema: a contributor writes a
  * `controls` array and gets a working, styled, two-way-bound panel without
  * writing any DOM. Widgets are pointer-first, with generous hit targets.
+ *
+ * It comes in three styles: a column at the side, or a dock along the bottom
+ * with bars or with dials. The styles sit beside the toy, never over it.
  */
-export function createPanel(params: ParamStore, accent: string): HTMLElement {
+export const PANEL_STYLES: readonly { style: PanelStyle; label: string; help: string }[] = [
+  { style: 'bar', label: 'Bar', help: 'Controls along the bottom' },
+  { style: 'dials', label: 'Dials', help: 'Dials along the bottom' },
+  { style: 'column', label: 'Side', help: 'Controls in a column at the side' },
+];
+
+export interface PanelOptions {
+  accent: string;
+  /** How to play, for a style with room to say it. */
+  intro: string;
+  style: PanelStyle;
+  onStyle: (style: PanelStyle) => void;
+}
+
+/** A widget, and how to show a value on it that came from somewhere else. */
+interface Widget {
+  element: HTMLElement;
+  /** The value in words, to go beside the name. */
+  text?: HTMLElement;
+  show: (value: ParamValue) => void;
+}
+
+export function createPanel(params: ParamStore, options: PanelOptions): HTMLElement {
+  const { accent, intro, style, onStyle } = options;
   const panel = document.createElement('div');
-  panel.className = 'panel';
+  panel.className = `panel panel-${style} ${style === 'column' ? '' : 'panel-dock'}`;
   panel.style.setProperty('--accent', accent);
+  panel.appendChild(buildSwitch(style, onStyle));
+
+  if (style === 'column') {
+    const header = document.createElement('div');
+    header.className = 'panel-header';
+    header.textContent = intro;
+    panel.appendChild(header);
+  }
 
   // Each entry knows how to push a store value back into its widget, so
   // params.set() from inside a toy keeps the UI honest.
   const sync = new Map<string, (value: ParamValue) => void>();
 
   for (const control of params.controls) {
-    panel.appendChild(buildRow(control, params, sync));
+    if (control.onCanvas) continue;
+    panel.appendChild(buildRow(control, params, style, sync));
   }
 
   const unsubscribe = params.subscribe((id, value) => sync.get(id)?.(value));
@@ -33,9 +68,33 @@ export function createPanel(params: ParamStore, accent: string): HTMLElement {
   return panel;
 }
 
+function makeButton(className: string, text: string, onClick: () => void): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = className;
+  button.textContent = text;
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+function buildSwitch(current: PanelStyle, onStyle: (style: PanelStyle) => void): HTMLElement {
+  const group = document.createElement('div');
+  group.className = 'panel-switch';
+  for (const { style, label, help } of PANEL_STYLES) {
+    const button = makeButton('panel-button', label, () => {
+      if (style !== current) onStyle(style);
+    });
+    button.title = help;
+    button.setAttribute('aria-pressed', String(style === current));
+    group.appendChild(button);
+  }
+  return group;
+}
+
 function buildRow(
   control: Control,
   params: ParamStore,
+  style: PanelStyle,
   sync: Map<string, (value: ParamValue) => void>,
 ): HTMLElement {
   const row = document.createElement('div');
@@ -43,109 +102,248 @@ function buildRow(
   if (control.help) row.title = control.help;
 
   if (control.type === 'action') {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'panel-action';
-    button.textContent = control.label;
-    button.addEventListener('click', () => params.trigger(control.id));
-    row.appendChild(button);
+    row.appendChild(
+      makeButton('panel-button panel-action', control.label, () => params.trigger(control.id)),
+    );
     return row;
   }
 
-  const label = document.createElement('label');
-  label.className = 'panel-label';
-  label.textContent = control.label;
-  const inputId = `ctl-${control.id}`;
-  label.htmlFor = inputId;
-  row.appendChild(label);
+  const set = (value: ParamValue): void => params.set(control.id, value);
+  const { element, text, show } = buildWidget(control, style, set, () => params.get(control.id));
 
+  // A toggle in the column says its own name, where there is room for it.
+  if (control.type !== 'toggle' || style !== 'column') {
+    const label = document.createElement('span');
+    label.className = 'panel-label';
+    label.textContent = control.label;
+    if (text) label.append(' ', text);
+    row.appendChild(label);
+  }
+  row.appendChild(element);
+
+  sync.set(control.id, show);
+  show(params.get(control.id));
+  return row;
+}
+
+function buildWidget(
+  control: Exclude<Control, { type: 'action' }>,
+  style: PanelStyle,
+  set: (value: ParamValue) => void,
+  get: () => ParamValue,
+): Widget {
   switch (control.type) {
-    case 'range': {
-      const readout = document.createElement('span');
-      readout.className = 'panel-readout';
-      row.appendChild(readout);
-
-      const input = document.createElement('input');
-      input.type = 'range';
-      input.id = inputId;
-      input.className = 'panel-range';
-      input.min = String(control.min);
-      input.max = String(control.max);
-      input.step = String(stepOf(control));
-      input.value = String(params.get(control.id));
-
-      const show = (value: number): void => {
-        // Match the readout precision to the step so 0.30000000000000004 never shows.
-        const step = Number(input.step);
-        const decimals = step >= 1 ? 0 : Math.min(3, String(step).split('.')[1]?.length ?? 2);
-        readout.textContent = `${value.toFixed(decimals)}${control.unit ?? ''}`;
-      };
-
-      input.addEventListener('input', () => {
-        const value = Number(input.value);
-        params.set(control.id, value);
-        show(value);
-      });
-      sync.set(control.id, (value) => {
-        input.value = String(value);
-        show(Number(value));
-      });
-      show(Number(params.get(control.id)));
-      row.appendChild(input);
-      break;
-    }
+    case 'range':
+      if (style === 'dials') return buildDial(control, set, () => Number(get()));
+      return buildSlider(control, set, () => Number(get()), style === 'column');
 
     case 'toggle': {
-      const input = document.createElement('input');
-      input.type = 'checkbox';
-      input.id = inputId;
-      input.className = 'panel-toggle-input';
-      input.checked = Boolean(params.get(control.id));
-      const track = document.createElement('label');
-      track.className = 'panel-toggle';
-      track.htmlFor = inputId;
-      input.addEventListener('change', () => params.set(control.id, input.checked));
-      sync.set(control.id, (value) => {
-        input.checked = Boolean(value);
-      });
-      row.appendChild(input);
-      row.appendChild(track);
-      break;
+      const button = makeButton('panel-button', '', () => set(!get()));
+      button.setAttribute('aria-label', control.label);
+      return {
+        element: button,
+        show: (value) => {
+          const state = value ? 'On' : 'Off';
+          button.textContent = style === 'column' ? `${control.label}: ${state}` : state;
+          button.setAttribute('aria-pressed', String(Boolean(value)));
+        },
+      };
     }
 
     case 'select': {
-      const select = document.createElement('select');
-      select.id = inputId;
-      select.className = 'panel-select';
-      for (const option of control.options) {
-        const element = document.createElement('option');
-        element.value = option.value;
-        element.textContent = option.label;
-        select.appendChild(element);
-      }
-      select.value = String(params.get(control.id));
-      select.addEventListener('change', () => params.set(control.id, select.value));
-      sync.set(control.id, (value) => {
-        select.value = String(value);
+      if (style !== 'column') return buildSelect(control, set);
+      // Every choice in view, one click away.
+      const grid = document.createElement('div');
+      const long = control.options.some((option) => option.label.length > 8);
+      grid.className = `panel-choices ${long ? 'panel-choices-wide' : ''}`;
+      const buttons = control.options.map((option) => {
+        const button = makeButton('panel-button', option.label, () => set(option.value));
+        grid.appendChild(button);
+        return { button, value: option.value };
       });
-      row.appendChild(select);
-      break;
+      return {
+        element: grid,
+        show: (value) => {
+          for (const each of buttons) {
+            each.button.setAttribute('aria-pressed', String(each.value === value));
+          }
+        },
+      };
     }
 
     case 'color': {
       const input = document.createElement('input');
       input.type = 'color';
-      input.id = inputId;
       input.className = 'panel-color';
-      input.value = String(params.get(control.id));
-      input.addEventListener('input', () => params.set(control.id, input.value));
-      sync.set(control.id, (value) => {
-        input.value = String(value);
-      });
-      row.appendChild(input);
-      break;
+      input.setAttribute('aria-label', control.label);
+      input.addEventListener('input', () => set(input.value));
+      return { element: input, show: (value) => (input.value = String(value)) };
     }
   }
+}
 
-  return row;
+function buildSelect(
+  control: Extract<Control, { type: 'select' }>,
+  set: (value: ParamValue) => void,
+): Widget {
+  const select = document.createElement('select');
+  select.className = 'panel-select';
+  select.setAttribute('aria-label', control.label);
+  for (const option of control.options) {
+    const element = document.createElement('option');
+    element.value = option.value;
+    element.textContent = option.label;
+    select.appendChild(element);
+  }
+  select.addEventListener('change', () => set(select.value));
+  return { element: select, show: (value) => (select.value = String(value)) };
+}
+
+/** A value as the panel writes it: to the step's own precision, so 0.30000000000000004 never shows. */
+function readout(control: RangeControl, value: number): string {
+  const step = stepOf(control);
+  const decimals = step >= 1 ? 0 : Math.min(3, String(step).split('.')[1]?.length ?? 2);
+  return `${value.toFixed(decimals)}${control.unit ?? ''}`;
+}
+
+const shareOf = ({ min, max }: RangeControl, value: number): number =>
+  max > min ? (value - min) / (max - min) : 0;
+
+/** A bar to fill by clicking or dragging anywhere along it, with buttons either side if wanted. */
+function buildSlider(
+  control: RangeControl,
+  set: (value: number) => void,
+  get: () => number,
+  withButtons: boolean,
+): Widget {
+  const slider = document.createElement('div');
+  slider.className = 'panel-slider';
+  const input = document.createElement('input');
+  input.type = 'range';
+  input.min = String(control.min);
+  input.max = String(control.max);
+  input.step = String(stepOf(control));
+  input.setAttribute('aria-label', control.label);
+  input.addEventListener('input', () => set(Number(input.value)));
+  const text = document.createElement('span');
+  text.className = 'panel-readout';
+  slider.appendChild(input);
+
+  const show = (value: ParamValue): void => {
+    input.value = String(value);
+    text.textContent = readout(control, Number(value));
+    slider.style.setProperty('--share', String(shareOf(control, Number(value))));
+  };
+  if (!withButtons) return { element: slider, text, show };
+
+  const nudge = (way: number) => (): void =>
+    set(snapToStep(control, get() + way * nudgeOf(control)));
+  const less = makeButton('panel-button panel-nudge', '\u2212', nudge(-1));
+  less.setAttribute('aria-label', `Less ${control.label}`);
+  const more = makeButton('panel-button panel-nudge', '+', nudge(1));
+  more.setAttribute('aria-label', `More ${control.label}`);
+  const element = document.createElement('div');
+  element.className = 'panel-stepper';
+  element.append(less, slider, more);
+  return { element, text, show };
+}
+
+/** The dial turns through 270 degrees, from the lower left round over the top. */
+const DIAL_FROM = Math.PI * 0.75;
+const DIAL_SWEEP = Math.PI * 1.5;
+/** CSS pixels of drag, up or to the right, from one end of a dial to the other. */
+const DIAL_DRAG = 150;
+/** A press that moves less than this, in CSS pixels, is a click. */
+const DIAL_CLICK = 4;
+
+/**
+ * A dial. Drag it up or right for more and down or left for less, roll the
+ * wheel over it, or click its right or left half for a little more or less.
+ */
+function buildDial(control: RangeControl, set: (value: number) => void, get: () => number): Widget {
+  const at = (angle: number, r: number): string =>
+    `${(32 + r * Math.cos(angle)).toFixed(2)} ${(32 + r * Math.sin(angle)).toFixed(2)}`;
+  const arc = (share: number): string => {
+    const end = DIAL_FROM + DIAL_SWEEP * Math.max(share, 0.004);
+    return `M${at(DIAL_FROM, 28)}A28 28 0 ${share > 2 / 3 ? 1 : 0} 1 ${at(end, 28)}`;
+  };
+
+  const element = document.createElement('div');
+  element.className = 'panel-dial';
+  element.tabIndex = 0;
+  element.setAttribute('role', 'slider');
+  element.setAttribute('aria-label', control.label);
+  element.setAttribute('aria-valuemin', String(control.min));
+  element.setAttribute('aria-valuemax', String(control.max));
+  element.innerHTML = `
+    <svg viewBox="0 0 64 60" width="62" height="58" aria-hidden="true">
+      <path class="panel-dial-track" d="${arc(1)}" />
+      <path class="panel-dial-value" />
+      <circle class="panel-dial-cap" cx="32" cy="32" r="21.5" />
+      <path class="panel-dial-mark" d="M32 24V14" />
+    </svg>
+  `;
+  const text = document.createElement('span');
+  text.className = 'panel-readout';
+  const filled = element.querySelector('.panel-dial-value');
+  const mark = element.querySelector('.panel-dial-mark');
+
+  const nudge = (way: number): void => set(snapToStep(control, get() + way * nudgeOf(control)));
+  let held = -1;
+  let fromX = 0;
+  let fromY = 0;
+  let fromValue = 0;
+  let moved = false;
+  element.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    held = event.pointerId;
+    element.setPointerCapture(held);
+    fromX = event.clientX;
+    fromY = event.clientY;
+    fromValue = get();
+    moved = false;
+  });
+  element.addEventListener('pointermove', (event) => {
+    if (event.pointerId !== held) return;
+    const right = event.clientX - fromX;
+    const up = fromY - event.clientY;
+    if (Math.hypot(right, up) >= DIAL_CLICK) moved = true;
+    if (!moved) return;
+    const range = control.max - control.min;
+    set(snapToStep(control, fromValue + ((right + up) / DIAL_DRAG) * range));
+  });
+  element.addEventListener('pointerup', (event) => {
+    if (event.pointerId !== held) return;
+    held = -1;
+    if (moved) return;
+    const box = element.getBoundingClientRect();
+    nudge(event.clientX < box.left + box.width / 2 ? -1 : 1);
+  });
+  element.addEventListener('pointercancel', () => (held = -1));
+  element.addEventListener(
+    'wheel',
+    (event) => {
+      event.preventDefault();
+      if (event.deltaY !== 0) nudge(event.deltaY < 0 ? 1 : -1);
+    },
+    { passive: false },
+  );
+  element.addEventListener('keydown', (event) => {
+    const way = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[event.key];
+    if (way === undefined) return;
+    event.preventDefault();
+    nudge(way);
+  });
+
+  return {
+    element,
+    text,
+    show: (value) => {
+      const share = shareOf(control, Number(value));
+      text.textContent = readout(control, Number(value));
+      element.setAttribute('aria-valuenow', String(value));
+      filled?.setAttribute('d', arc(share));
+      mark?.setAttribute('transform', `rotate(${(share * 270 - 135).toFixed(1)} 32 32)`);
+    },
+  };
 }

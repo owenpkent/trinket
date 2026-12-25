@@ -102,6 +102,7 @@ export default defineToy({
   accent: '#52e0b6',
   surface: '2d',
   tickRate: 60,
+  panel: 'dials',
   controls: [
     { id: 'arms', type: 'range', label: 'Arms', min: 2, max: 6, step: 1, default: 3 },
     {

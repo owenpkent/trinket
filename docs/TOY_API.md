@@ -38,13 +38,14 @@ toys.
 
 ## Lifecycle
 
-| Hook            | When                                          | Notes                                               |
-| --------------- | --------------------------------------------- | --------------------------------------------------- |
-| `setup(ctx)`    | Once, on activation and after Reset           | Allocate here. The canvas is already sized.         |
-| `update(dt)`    | Zero or more times per frame, at a fixed `dt` | All simulation goes here.                           |
-| `render(alpha)` | Once per animation frame                      | Draw only. `alpha` is the 0..1 blend between ticks. |
-| `resize()`      | After the buffer, CSS size or `dpr` changed   | `ctx.width`, `height`, `dpr` are already updated.   |
-| `dispose()`     | Before the toy is swapped out                 | Free GPU resources and timers.                      |
+| Hook            | When                                          | Notes                                                |
+| --------------- | --------------------------------------------- | ---------------------------------------------------- |
+| `setup(ctx)`    | Once, on activation and after Reset           | Allocate here. The canvas is already sized.          |
+| `update(dt)`    | Zero or more times per frame, at a fixed `dt` | All simulation goes here.                            |
+| `render(alpha)` | Once per animation frame                      | Draw only. `alpha` is the 0..1 blend between ticks.  |
+| `resize()`      | After the buffer, CSS size or `dpr` changed   | `ctx.width`, `height`, `dpr` are already updated.    |
+| `picture()`     | When Save picture is pressed                  | What to save, if not the toy as it looks. See below. |
+| `dispose()`     | Before the toy is swapped out                 | Free GPU resources and timers.                       |
 
 Only `render` is required.
 
@@ -58,6 +59,17 @@ by the shell (unsubscribing in `dispose` is still tidy, but no longer required),
 `ctx.time` counts from zero again, and controls return to their defaults.
 A `tickRate` that is not a finite number above 0 and at most 1000 is rejected
 when the toy is registered.
+
+### Pictures
+
+Every toy has a Save picture button in its bottom right corner. Keep anything to be
+pressed out of there: the SDK's `SAVE_CORNER` is its size in CSS pixels. Beyond that
+a toy need do nothing for it: the shell renders once more and saves the canvas as a PNG. That is one reason
+`render` must only draw. If the canvas has things on it that do not belong in a
+picture, return a canvas from `picture()` with what does, at any size, or null if
+there is nothing to save yet. Drawing Gears leaves out its
+gears and its tray. Sand Table draws itself without its dials, takes a copy with the
+SDK's `copyCanvas(ctx.canvas)`, and draws the dials back at once.
 
 ### Why the split matters
 
@@ -208,6 +220,12 @@ Declare them, and the shell renders a two-way-bound panel. You never write DOM.
 A toy that declares none gets no panel and no Controls button: if it has
 settings, it draws them on its own canvas, as Sand Table does with its dials.
 
+Mark a control `onCanvas: true` when the toy draws it itself but it should still
+be remembered and put back by Reset. The shell leaves it out of the panel, and a
+toy whose controls are all marked gets no panel at all. Read it with `params` as
+usual and write it with `params.set`. `drawing-gears` does this for its whole
+bench.
+
 ```ts
 controls: [
   { id: 'speed', type: 'range', label: 'Speed', min: 0, max: 10, step: 0.1, default: 3, unit: 'x' },
@@ -249,6 +267,18 @@ it next time, so read a control in `setup` and never assume its default. A store
 value that no longer fits is dropped, or for a range moved to the nearest step
 between `min` and `max`. Renaming a control's `id` loses what people had set.
 State you keep outside `controls` is not remembered.
+
+### Where the panel goes
+
+The panel sits beside the toy and never over it, in one of three styles: a column
+at the side, or a dock along the bottom with bars or with dials. The user picks one
+for each toy with the switch on the panel, and the shell remembers it. Say which to
+start with by `panel: 'column'`, `'bar'` or `'dials'` in the definition. The column
+is the default and suits a long list or a `select` with many options, since it shows
+them all; a wide toy with few controls is better off with the others.
+
+So the canvas changes size whenever the panel is shown, hidden or moved. A
+`resize()` that starts the toy afresh would lose what the user has made.
 
 ### Guidelines that keep the panel usable
 

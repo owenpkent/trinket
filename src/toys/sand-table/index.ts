@@ -1,4 +1,15 @@
-import { TAU, clamp, damp, defineToy, lerp, smoothstep, wrap, type ToyInstance } from '@sdk';
+import {
+  SAVE_CORNER,
+  TAU,
+  clamp,
+  copyCanvas,
+  damp,
+  defineToy,
+  lerp,
+  smoothstep,
+  wrap,
+  type ToyInstance,
+} from '@sdk';
 
 /** Sand colours: the flat colour, as 0..255 channels. */
 const SANDS: Record<string, readonly [number, number, number]> = {
@@ -1277,12 +1288,13 @@ export default defineToy({
 
     /**
      * Where the dials go: one column each side of the tray, which is centred
-     * between them and as big as the room between them allows.
+     * between them and as big as the room between them allows. `foot` is how
+     * much of the height to leave free under them.
      */
-    const placeDials = (): void => {
+    const placeDials = (foot = 0): void => {
       const u = ctx.dpr;
       const size = Math.min(ctx.width, ctx.height);
-      const room = ctx.height * (1 - TOOLBAR) - 16 * u;
+      const room = ctx.height * (1 - TOOLBAR) - 16 * u - foot;
       dialR = clamp(Math.min(size * 0.055, room / (COLUMN * 3.4)), 15 * u, 42 * u);
       const reach = dialR * 1.55;
       const edge = 16 * u + reach;
@@ -1291,7 +1303,7 @@ export default defineToy({
       // The columns sit close to the rim when the window is wide.
       const gap = Math.max(edge, cx - trayR - rimW - reach - 26 * u);
       const pitch = dialR * 3.4;
-      const top = cy - (pitch * (COLUMN - 1)) / 2 - dialR * 0.3;
+      const top = cy - foot / 2 - (pitch * (COLUMN - 1)) / 2 - dialR * 0.3;
       for (let i = 0; i < dials.length; i++) {
         const col = i < COLUMN ? 0 : 1;
         dials[i].x = col === 0 ? gap : ctx.width - gap;
@@ -1299,6 +1311,11 @@ export default defineToy({
       }
       wipeButton.x = ctx.width - gap;
       wipeButton.y = top + (COLUMN - 1) * pitch;
+      // Room for the shell's button too, unless the window is wide enough for both.
+      if (foot === 0 && ctx.width - gap + reach > ctx.width - SAVE_CORNER.width * u) {
+        placeDials((SAVE_CORNER.height - 14) * u);
+        return;
+      }
       dialFont = `600 ${Math.max(9, Math.round(dialR * 0.26))}px system-ui, sans-serif`;
     };
 
@@ -2093,7 +2110,7 @@ export default defineToy({
       c2d.globalAlpha = 1;
     };
 
-    const render = (): void => {
+    const drawTable = (): void => {
       c2d.globalAlpha = 1;
       c2d.fillStyle = pool ?? BACKGROUND;
       c2d.fillRect(0, 0, ctx.width, ctx.height);
@@ -2104,15 +2121,30 @@ export default defineToy({
       c2d.drawImage(frame, cx - frame.width / 2, cy - frame.height / 2);
       drawBall();
       drawWiper();
+    };
+
+    const drawControls = (): void => {
       drawReadout();
       for (const dial of dials) drawDial(dial, dial.text());
       drawButton();
+    };
+
+    const render = (): void => {
+      drawTable();
+      drawControls();
     };
 
     const instance: ToyInstance = {
       update,
       render,
       resize: refresh,
+      picture() {
+        drawTable();
+        const picture = copyCanvas(ctx.canvas);
+        // Put back before the next frame, or the dials would blink.
+        drawControls();
+        return picture;
+      },
       dispose() {
         /* Nothing to free: the sprites are plain canvases. */
       },

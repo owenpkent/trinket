@@ -23,6 +23,11 @@ interface ControlBase {
   label: string;
   /** Optional one-liner shown as a tooltip. */
   help?: string;
+  /**
+   * The toy draws this one itself, so the shell leaves it out of the panel. It
+   * is remembered and reset like any other.
+   */
+  onCanvas?: boolean;
 }
 
 export interface RangeControl extends ControlBase {
@@ -58,6 +63,12 @@ export interface ActionControl extends ControlBase {
 }
 
 export type Control = RangeControl | ToggleControl | SelectControl | ColorControl | ActionControl;
+
+/**
+ * How the shell lays out a toy's controls: in a column at the side, or along the
+ * bottom as bars or as dials.
+ */
+export type PanelStyle = 'column' | 'bar' | 'dials';
 
 /* ------------------------------------------------------------------ */
 /* Runtime services handed to a toy                                    */
@@ -219,6 +230,11 @@ export interface ToyInstance {
   render(alpha: number): void;
   /** The canvas was resized. Context width and height are already updated. */
   resize?(): void;
+  /**
+   * What "Save picture" saves, on a canvas of its own, or null if there is
+   * nothing to save yet. Leave it out and the shell saves the toy as it looks.
+   */
+  picture?(): HTMLCanvasElement | null;
   /** Release GPU resources and timers. Always called before the toy is swapped out. */
   dispose?(): void;
 }
@@ -238,6 +254,11 @@ export interface ToyDefinition<S extends Surface = Surface> {
   surface: S;
   /** Declared up front. The shell renders the panel for you. */
   controls?: readonly Control[];
+  /**
+   * How the panel looks until the user picks another. Defaults to 'column',
+   * which suits long lists; a wide toy is better off with 'bar' or 'dials'.
+   */
+  panel?: PanelStyle;
   /**
    * Fixed simulation rate in ticks per second. Defaults to 60. Lower it for
    * expensive sims: the shell still renders every frame.

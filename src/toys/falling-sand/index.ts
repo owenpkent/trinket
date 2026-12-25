@@ -110,6 +110,8 @@ export default defineToy({
     // so a wide window and then a tall one do not add up to a huge square.
     const keptCells: Uint8Array[] = [];
     const keptLife: Uint8Array[] = [];
+    /** How many rows deep the stone floor was laid. */
+    let floorRows = 0;
 
     /** Put the cells in view back in the whole picture. */
     const keep = (): void => {
@@ -156,6 +158,11 @@ export default defineToy({
         const at = (height - 1 - up) * width;
         cells.set(keptCells[up].subarray(0, width), at);
         life.set(keptLife[up].subarray(0, width), at);
+        // A floor that reached the old edge reaches the new one.
+        const known = keptCells[up].length;
+        if (up < floorRows && known < width && keptCells[up][known - 1] === STONE) {
+          cells.fill(STONE, at + known, at + width);
+        }
       }
 
       buffer.width = width;
@@ -215,7 +222,8 @@ export default defineToy({
         }
       };
 
-      const floor = gridH - Math.max(2, Math.round(gridH * 0.02));
+      floorRows = Math.max(2, Math.round(gridH * 0.02));
+      const floor = gridH - floorRows;
       fill(0, floor, gridW - 1, gridH - 1, STONE);
 
       // Basin on the left, two thirds full of water.

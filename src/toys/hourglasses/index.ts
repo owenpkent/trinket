@@ -1,4 +1,4 @@
-import { TAU, clamp, damp, defineToy, lerp, type ToyInstance } from '@sdk';
+import { SAVE_CORNER, TAU, clamp, copyCanvas, damp, defineToy, lerp, type ToyInstance } from '@sdk';
 
 /** Sand colours: the flat colour, as 0..255 channels. Same six as the Sand Table. */
 const SANDS: Record<string, readonly [number, number, number]> = {
@@ -352,6 +352,7 @@ export default defineToy({
   accent: ACCENT,
   surface: '2d',
   tickRate: 60,
+  panel: 'dials',
   controls: [
     {
       id: 'glasses',
@@ -1556,14 +1557,16 @@ export default defineToy({
     /**
      * Where the controls go: the dial at the lower right of the table, the
      * lever to its left with its two engravings beside it. They sit in a strip
-     * under the row of glasses, which stays clear of them at every size.
+     * under the row of glasses, which stays clear of them at every size, beside
+     * the shell's Save picture button, or above it in a narrow window.
      */
     const placeControls = (): void => {
       const u = ctx.dpr;
       const r = clamp(Math.min(ctx.width, ctx.height) * 0.034, 11 * u, 26 * u);
       dial.r = r;
-      dial.x = ctx.width - 10 * u - 1.55 * r;
-      dial.y = ctx.height - 2.0 * r - 4 * u;
+      const beside = ctx.width >= 560 * u;
+      dial.x = ctx.width - 10 * u - 1.55 * r - (beside ? SAVE_CORNER.width * u : 0);
+      dial.y = ctx.height - 2.0 * r - 4 * u - (beside ? 0 : SAVE_CORNER.height * u);
       stripTop = dial.y - 1.5 * r;
       controlFont = `600 ${Math.max(9 * u, Math.round(r * 0.4))}px system-ui, sans-serif`;
       c2d.font = controlFont;
@@ -2604,7 +2607,7 @@ export default defineToy({
       c2d.fillText('ONE AT A TIME', lever.textX, lever.y + 0.72 * r);
     };
 
-    const render = (alpha: number): void => {
+    const drawTable = (alpha: number): void => {
       c2d.globalAlpha = 1;
       c2d.drawImage(tableSprite, 0, 0);
       // In One at a time the running glass stands in a warm pool of light on the table.
@@ -2628,6 +2631,10 @@ export default defineToy({
           if (moving === (pass === 1)) drawGlass(g, alpha);
         }
       }
+    };
+
+    const render = (alpha: number): void => {
+      drawTable(alpha);
       drawControls();
     };
 
@@ -2635,6 +2642,13 @@ export default defineToy({
       update,
       render,
       resize: layout,
+      picture() {
+        drawTable(1);
+        const picture = copyCanvas(ctx.canvas);
+        // Put back before the next frame, or the dial would blink.
+        drawControls();
+        return picture;
+      },
       dispose: stopFlip,
     };
     return instance;

@@ -190,4 +190,62 @@ describe('drawings survive a resize', () => {
       expect([action, differing(pictures[0], pictures[1])]).toEqual([action, 0]);
     }
   });
+
+  /** How much the rows of this part of the picture differ in brightness. */
+  const lines = (run: ToyRun, x0: number, x1: number, y0: number, y1: number): number => {
+    const { width, data } = run.picture();
+    const rows: number[] = [];
+    for (let y = y0; y < y1; y++) {
+      let sum = 0;
+      for (let x = x0; x < x1; x++) sum += data[(y * width + x) * 4];
+      rows.push(sum / (x1 - x0));
+    }
+    const mean = rows.reduce((a, b) => a + b, 0) / rows.length;
+    return Math.sqrt(rows.reduce((a, b) => a + (b - mean) ** 2, 0) / rows.length);
+  };
+
+  it('Zen Garden comes raked where the controls uncover it, unless it was smoothed', () => {
+    const run = runToy(zenGarden, { stones: 0 }, { width: 600, height: 400 });
+    run.tick(45);
+    const old = lines(run, 50, 550, 50, 350);
+    expect(old).toBeGreaterThan(5);
+    const grown = (): number[] => [
+      lines(run, 650, 850, 50, 350),
+      lines(run, 50, 550, 420, 560),
+      // Across the old edge, where a line was cut through.
+      lines(run, 50, 550, 385, 415),
+    ];
+    run.resize(900, 600);
+    for (const part of grown()) expect(part / old).toBeGreaterThan(0.8);
+    for (const part of grown()) expect(part / old).toBeLessThan(1.25);
+    // Hidden and shown again, it is still there.
+    run.resize(600, 400);
+    run.resize(900, 600);
+    for (const part of grown()) expect(part / old).toBeGreaterThan(0.8);
+
+    run.resize(600, 400);
+    run.host.params.trigger('smooth');
+    run.tick(120);
+    run.resize(900, 600);
+    for (const part of grown()) expect(part / old).toBeLessThan(0.3);
+  });
+
+  it('Falling Sand carries its floor on to a new edge, and not once it is cleared', () => {
+    const run = runToy(fallingSand, {}, { width: 600, height: 400 });
+    run.tick(45);
+    const corner = (): number => {
+      const { width, height, data } = run.picture();
+      return data[((height - 3) * width + width - 5) * 4];
+    };
+    const stone = corner();
+    expect(stone).toBeGreaterThan(40);
+    run.resize(900, 600);
+    expect(corner()).toBeGreaterThan(40);
+    run.host.params.trigger('clear');
+    run.tick();
+    const empty = corner();
+    expect(empty).toBeLessThan(40);
+    run.resize(1100, 600);
+    expect(corner()).toBe(empty);
+  });
 });

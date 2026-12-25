@@ -40,6 +40,9 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
     <td width="50%"><img src="docs/media/sand-table.png" alt="Sand Table" /></td>
     <td width="50%"><img src="docs/media/hourglasses.png" alt="Hourglasses" /></td>
   </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/drawing-gears.png" alt="Drawing Gears" /></td>
+  </tr>
 </table>
 
 ## What is on the shelf
@@ -56,6 +59,7 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
 | **Zen Garden**      | Raked sand over a height field. Drag to rake, wheel for width, right-drag to smooth, move the stones.    |
 | **Sand Table**      | A steel ball drifts and morphs through sand, forever. Drag to steer it, click for a new figure.          |
 | **Hourglasses**     | Brass hourglasses that turn themselves over. Set the time on a dial, click to flip, drag to turn it.     |
+| **Drawing Gears**   | Toothed gears of any shape roll round a ring and draw. Drag one in, pick a pen, click a line to edit it. |
 
 Every toy is one file plus, at most, one shader. That is on purpose: the interesting
 part of this project is that adding the next toy should take an afternoon.
@@ -98,6 +102,12 @@ above a toy, returns it to its defaults and forgets how you had it. To
 forget everything, clear the site data for Trinket's address in your browser. The
 app window that `run.py` opens has a temporary browser profile, so it starts
 afresh each time.
+
+The controls sit beside the toy, as a column, a bar or a row of dials. Pick one with
+the switch on the panel: each toy remembers its own.
+
+Save picture, at the bottom right of every toy, saves it as a PNG with your other
+downloads.
 
 If Trinket does not start and the error names a missing file or module, delete
 the `node_modules` folder and run it again for a clean install. `run.py` repairs
