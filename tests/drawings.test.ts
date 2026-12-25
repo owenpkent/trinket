@@ -370,6 +370,58 @@ describe('drawings survive a resize', () => {
       }
     });
 
+    it('refills only what is in view, and only when a pop finishes it', () => {
+      const [OPEN, SHUT] = [
+        [420, 140],
+        [420, 320],
+      ] as const;
+      const sweep = (run: ToyRun, y: number): void => {
+        run.event('move', 3, y, 0);
+        run.event('down', 3, y, 1);
+        run.tick(2);
+        for (let x = 13; x <= 417; x += 10) {
+          run.event('move', x, y, 1);
+          run.tick();
+        }
+        run.event('up', 417, y, 0);
+        run.event('leave', 0, 0, 0);
+        run.tick(30);
+      };
+      const run = runToy(
+        bubbleWrap,
+        { hover: false, size: 96 },
+        { width: SHUT[0], height: SHUT[1] },
+      );
+      run.tick(120);
+      for (const y of [4, 77, 160]) sweep(run, y);
+      press(run, 138, 243);
+      const before = popped(run);
+      expect(before.length).toBeGreaterThan(12);
+      // Nothing whole is left in view, but nobody has finished anything.
+      run.resize(...OPEN);
+      run.tick(180);
+      run.resize(...SHUT);
+      run.tick(180);
+      expect(popped(run)).toEqual(before);
+
+      // With the controls shown, refill one bubble by hand and pop it: that does.
+      run.resize(...OPEN);
+      const below = (place: string): boolean => Number(place.split(',')[1]) > OPEN[1];
+      const hidden = before.filter(below);
+      expect(hidden.length).toBeGreaterThan(0);
+      run.event('move', 200, 77, 0);
+      run.event('down', 200, 77, 2);
+      run.tick(2);
+      run.event('up', 200, 77, 0);
+      run.tick(60);
+      press(run, 200, 77);
+      run.tick(120);
+      expect(popped(run).filter((place) => !below(place))).toEqual([]);
+      run.resize(...SHUT);
+      run.tick(60);
+      expect(popped(run)).toEqual(hidden);
+    });
+
     it('is a fresh sheet out of view as well, also if the wave is cut short', () => {
       const run = opened();
       press(run, 1040, 336);

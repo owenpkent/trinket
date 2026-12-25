@@ -149,6 +149,8 @@ export default defineToy({
     let waveY = 0;
     let waveLeft = 0;
     let refillIn = -1;
+    /** A bubble has been popped since the last time any in view was whole. */
+    let spent = false;
     let lastPopX = 0;
     let lastPopY = 0;
     let hoverIndex = -1;
@@ -407,9 +409,10 @@ export default defineToy({
 
     /**
      * Send a ring out from a point that refills every bubble it reaches.
-     * The delay is per bubble, so the wave survives a feed or a resize.
+     * The delay is per bubble, so the wave survives a feed or a resize. One that
+     * nobody asked for is `inView` only, and leaves the rest of the sheet as it is.
      */
-    const startWave = (x: number, y: number): void => {
+    const startWave = (x: number, y: number, inView = false): void => {
       const speed = Math.hypot(ctx.width, ctx.height) / 0.9;
       waveX = x;
       waveY = y;
@@ -417,8 +420,10 @@ export default defineToy({
       for (let row = 0; row < rows; row++) {
         const shift = stagger(row);
         const dy = rowY(row) - y;
+        if (inView && (y + dy < -radius || y + dy > ctx.height + radius)) continue;
         for (let col = 0; col < cols; col++) {
           const dx = originX + col * pitch + shift - x;
+          if (inView && x + dx > ctx.width + radius) break;
           const wait = 0.02 + Math.hypot(dx, dy) / speed;
           delay[row * cols + col] = wait;
           if (wait > longest) longest = wait;
@@ -445,7 +450,6 @@ export default defineToy({
       const nextCols = keep ? Math.max(cols, viewCols) : viewCols;
       const nextRows = keep ? Math.max(rows, viewRows) : viewRows;
       const sameGrid = nextCols === cols && nextRows === rows;
-      const old = [...bytes, ...floats];
       const oldCols = cols;
       const oldRows = rows;
 
@@ -465,6 +469,7 @@ export default defineToy({
         return;
       }
 
+      const old = [...bytes, ...floats];
       state = new Uint8Array(count);
       variant = new Uint8Array(count);
       committed = new Uint8Array(count);
@@ -557,6 +562,7 @@ export default defineToy({
       committed[index] = 0;
       press[index] = 0;
       popAge[index] = 0;
+      spent = true;
       lastPopX = originX + (index - row * cols) * pitch + stagger(row);
       lastPopY = rowY(row);
       jolt(index, pitch * 4);
@@ -724,18 +730,22 @@ export default defineToy({
       }
 
       // A finished sheet would be a dead toy, so it refills itself, starting
-      // from the last bubble to go.
+      // from the last bubble to go. It takes a pop to finish one: when showing
+      // the controls leaves only popped bubbles in view, nothing happens.
+      if (whole > 0) {
+        spent = false;
+        refillIn = -1;
+      }
       if (waveLeft > 0) {
         waveLeft -= dt;
-      } else if (whole > 0) {
-        refillIn = -1;
       } else if (refillIn < 0) {
-        refillIn = 0.7;
+        if (spent) refillIn = 0.7;
       } else {
         refillIn -= dt;
         if (refillIn <= 0) {
           refillIn = -1;
-          startWave(lastPopX, lastPopY);
+          spent = false;
+          startWave(lastPopX, lastPopY, true);
         }
       }
     };
