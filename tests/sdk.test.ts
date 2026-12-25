@@ -251,8 +251,8 @@ describe('pointer tracker', () => {
       releasePointerCapture: () => {},
     };
     const tracker = createPointerTracker(canvas as unknown as HTMLCanvasElement);
-    const pointer = (type: string, x: number, y: number, buttons: number) =>
-      listeners.get(type)?.({ clientX: x, clientY: y, buttons, pointerId: 1 });
+    const pointer = (type: string, x: number, y: number, buttons: number, pointerId = 1) =>
+      listeners.get(type)?.({ clientX: x, clientY: y, buttons, pointerId });
     const wheel = (deltaY: number, deltaMode = 0) =>
       listeners.get('wheel')?.({ deltaY, deltaMode, preventDefault: () => {} });
     return { tracker, pointer, wheel, listeners };
@@ -546,6 +546,45 @@ describe('pointer tracker', () => {
     pointer('pointermove', 210, 200, 1);
     tracker.commit(TICK);
     expect([state.pressed, state.down, state.stroke.active]).toEqual([false, false, false]);
+  });
+
+  it('keeps to the finger that pressed when a second one lands', () => {
+    const { tracker, pointer } = fakeCanvas();
+    const { state } = tracker;
+    pointer('pointerdown', 100, 100, 1, 1);
+    tracker.commit(TICK);
+    // Each finger is its own pointer and reports the one button.
+    pointer('pointerdown', 500, 400, 1, 2);
+    pointer('pointermove', 510, 410, 1, 2);
+    pointer('pointermove', 120, 100, 1, 1);
+    tracker.commit(TICK);
+    expect([state.x, state.y, state.primary, state.pressed]).toEqual([120, 100, true, false]);
+    expect([state.stroke.fromX, state.stroke.toX]).toEqual([100, 120]);
+    // The second finger lifting reports no buttons, and is not the release.
+    pointer('pointerup', 510, 410, 0, 2);
+    tracker.commit(TICK);
+    expect([state.x, state.primary, state.released]).toEqual([120, true, false]);
+    pointer('pointerup', 120, 100, 0, 1);
+    tracker.commit(TICK);
+    expect([state.primary, state.released]).toEqual([false, true]);
+  });
+
+  it('does not make a press of a finger left down when the pressing one lifts', () => {
+    const { tracker, pointer } = fakeCanvas();
+    const { state } = tracker;
+    pointer('pointerdown', 100, 100, 1, 1);
+    pointer('pointerdown', 500, 400, 1, 2);
+    tracker.commit(TICK);
+    pointer('pointerup', 100, 100, 0, 1);
+    tracker.commit(TICK);
+    expect(state.released).toBe(true);
+    pointer('pointermove', 520, 400, 1, 2);
+    tracker.commit(TICK);
+    expect([state.pressed, state.down, state.stroke.active]).toEqual([false, false, false]);
+    // A finger that lands now is a press of its own.
+    pointer('pointerdown', 300, 300, 1, 3);
+    tracker.commit(TICK);
+    expect([state.pressed, state.pressX, state.pressY]).toEqual([true, 300, 300]);
   });
 
   it('places a left press that joins a right-drag, which arrives as a move', () => {

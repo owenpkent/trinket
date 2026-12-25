@@ -161,6 +161,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A second finger on a toy no longer drags the pointer across the canvas when it
+  lands, or ends the first finger's press when it lifts. The pointer tracker
+  keeps to the pointer that made the press until it lets go.
 - A toy whose controls start along the bottom was built at one size and resized
   a frame later, once the dock had been measured. The controls are now made and
   measured first, and the same is done when the window changes size and when

@@ -98,6 +98,11 @@ export function createPointerTracker(canvas: HTMLCanvasElement): PointerTracker 
   // True while a press that began on the canvas is still down. A button that
   // went down elsewhere and is dragged in is not a press on the toy.
   let engaged = false;
+  // The pointer that made that press. Every finger is a pointer of its own and
+  // each reports the one button, so a second finger would otherwise drag the
+  // position across the canvas when it landed and end the press when it lifted.
+  let owner = -1;
+  const stray = (event: PointerEvent): boolean => engaged && event.pointerId !== owner;
 
   /**
    * Take the held buttons from an event, after its position. Only the first
@@ -141,14 +146,17 @@ export function createPointerTracker(canvas: HTMLCanvasElement): PointerTracker 
   };
 
   const onMove = (event: PointerEvent): void => {
+    if (stray(event)) return;
     toBuffer(event);
     state.inside = true;
     setButtons(engaged ? event.buttons : 0);
   };
 
   const onDown = (event: PointerEvent): void => {
+    if (stray(event)) return;
     toBuffer(event);
     engaged = true;
+    owner = event.pointerId;
     setButtons(event.buttons);
     state.inside = true;
     // Keep receiving moves if the drag wanders off the canvas.
@@ -162,6 +170,7 @@ export function createPointerTracker(canvas: HTMLCanvasElement): PointerTracker 
   };
 
   const onUp = (event: PointerEvent): void => {
+    if (stray(event)) return;
     toBuffer(event);
     setButtons(engaged ? event.buttons : 0);
     release(event);
@@ -169,6 +178,7 @@ export function createPointerTracker(canvas: HTMLCanvasElement): PointerTracker 
 
   // A cancelled press carries no useful position, so it ends where it last was.
   const onCancel = (event: PointerEvent): void => {
+    if (stray(event)) return;
     setButtons(0);
     release(event);
   };
@@ -177,6 +187,7 @@ export function createPointerTracker(canvas: HTMLCanvasElement): PointerTracker 
     // A stationary cursor can enter with no move event at all, for instance
     // when a toy mounts under it, so take the position from the enter itself.
     // Otherwise x, y stay at the origin and a toy would act on a corner.
+    if (stray(event)) return;
     toBuffer(event);
     setButtons(engaged ? event.buttons : 0);
     state.inside = true;
