@@ -11,6 +11,7 @@
   --accent: #5cc4ee;
   --radius: 14px;
   --bar-height: 46px;
+  --bar-top: 12px;
   --panel-width: 232px;
   /* Measured once there is one. */
   --dock-height: 94px;
@@ -208,6 +209,12 @@ a {
 .toy-surface {
   position: absolute;
   inset: 0;
+  /*
+   * The canvas has a size of its own in pixels, and for a moment after the
+   * window shrinks it is the old one. Spilling out, it would make a phone zoom
+   * the whole page out to fit it.
+   */
+  overflow: hidden;
 }
 
 /* The controls go beside the toy and never over it, so it makes room for them. */
@@ -238,7 +245,7 @@ a {
 
 .chrome-bar {
   position: absolute;
-  top: 12px;
+  top: var(--bar-top);
   left: 12px;
   right: 12px;
   display: flex;
@@ -384,7 +391,7 @@ a {
 
 /* Between the bar and the Save picture button. */
 .panel-column {
-  top: calc(var(--bar-height) + 24px);
+  top: calc(var(--bar-top) + var(--bar-height) + 12px);
   right: 12px;
   bottom: 66px;
   flex-direction: column;
@@ -704,10 +711,16 @@ a {
 /*
  * A fingertip is wider than a cursor, so on a touch screen everything that
  * sets something is 44px tall. The style switch is used once and stays smaller.
+ *
+ * The bar gets its taller buttons by moving up, not by reaching down. A toy
+ * with buttons of its own keeps the top 60px clear for the bar and starts its
+ * first row right under that (see docs/TOY_API.md), and a fingertip on that row
+ * lands on whatever is nearest: with the bar any lower, on Shelf.
  */
 @media (pointer: coarse) {
   :root {
-    --bar-height: 58px;
+    --bar-height: 48px;
+    --bar-top: 4px;
   }
 
   .chrome-button {

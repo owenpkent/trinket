@@ -1,0 +1,307 @@
+// Checks what only a browser can show about Trinket on a phone: where a finger
+// lands, and what size a toy is told it is while the phone is being turned.
+//
+//   npm run build && node scripts/phone-check.mjs
+//
+// It serves dist/, drives a headless Chrome of its own over the DevTools
+// protocol with a phone emulated (small screen, touch, no hover), and stops
+// both when it is done. Set CHROME to the browser if it is not found.
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SITE_PORT = 4183;
+const DEBUG_PORT = 9334;
+const SITE = `http://localhost:${SITE_PORT}`;
+const UPRIGHT = [390, 844];
+const SIDEWAYS = [844, 390];
+
+const chromePath = [
+  process.env.CHROME,
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/usr/bin/google-chrome',
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
+].find((candidate) => candidate && existsSync(candidate));
+if (!chromePath) {
+  console.error('No Chrome found. Set CHROME to its path.');
+  process.exit(2);
+}
+if (!existsSync(path.join(root, 'dist/index.html'))) {
+  console.error('Nothing in dist/. Run npm run build first.');
+  process.exit(2);
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function answers(url) {
+  for (let i = 0; i < 60; i++) {
+    try {
+      return await (await fetch(url)).text();
+    } catch {
+      await sleep(250);
+    }
+  }
+  throw new Error(`Nothing answered at ${url}`);
+}
+
+const profile = mkdtempSync(path.join(os.tmpdir(), 'trinket-phone-'));
+const server = spawn(
+  process.execPath,
+  [
+    path.join(root, 'node_modules/vite/bin/vite.js'),
+    'preview',
+    '--port',
+    String(SITE_PORT),
+    '--strictPort',
+  ],
+  { cwd: root, stdio: 'ignore' },
+);
+const chrome = spawn(
+  chromePath,
+  [
+    '--headless',
+    '--disable-gpu',
+    '--enable-unsafe-swiftshader',
+    `--remote-debugging-port=${DEBUG_PORT}`,
+    `--user-data-dir=${profile}`,
+    'about:blank',
+  ],
+  { stdio: 'ignore' },
+);
+
+let socket;
+let nextId = 1;
+const waiting = new Map();
+
+function send(method, params = {}, sessionId) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    waiting.set(id, { resolve, reject });
+    socket.send(JSON.stringify({ id, method, params, sessionId }));
+  });
+}
+
+/**
+ * Runs in the page before anything of Trinket's. Each tab starts from empty
+ * storage, and every size the canvas is ever given is written down.
+ */
+const beforeThePage = (storage) => `
+  if (!sessionStorage.getItem('phone-check')) {
+    sessionStorage.setItem('phone-check', '1');
+    localStorage.clear();
+  }
+  ${storage === 'refuses' ? "Storage.prototype.setItem = () => { throw new Error('full'); };" : ''}
+  ${storage === 'blocked' ? "Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } });" : ''}
+  window.sizes = [];
+  let last = '';
+  new MutationObserver(() => {
+    const canvas = document.querySelector('canvas');
+    if (!canvas) return;
+    const size = canvas.width + 'x' + canvas.height;
+    if (size !== last) window.sizes.push(size);
+    last = size;
+  }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['width', 'height'] });
+`;
+
+/** A phone with one toy open. */
+async function openPhone(toy, [width, height], storage = 'works') {
+  const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
+  const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
+  const to = (method, params) => send(method, params, sessionId);
+  const size = (w, h) =>
+    to('Emulation.setDeviceMetricsOverride', {
+      width: w,
+      height: h,
+      deviceScaleFactor: 1,
+      mobile: true,
+    });
+  const evaluate = async (expression) => {
+    const { result, exceptionDetails } = await to('Runtime.evaluate', {
+      expression,
+      returnByValue: true,
+    });
+    if (exceptionDetails) throw new Error(`${expression}: ${exceptionDetails.text}`);
+    return result.value;
+  };
+
+  await to('Page.enable');
+  await size(width, height);
+  await to('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await to('Emulation.setEmulatedMedia', {
+    features: [
+      { name: 'hover', value: 'none' },
+      { name: 'pointer', value: 'coarse' },
+    ],
+  });
+  await to('Page.addScriptToEvaluateOnNewDocument', { source: beforeThePage(storage) });
+  await to('Page.navigate', { url: `${SITE}/#/${toy}` });
+  await sleep(1500);
+
+  return {
+    evaluate,
+    panel: () => evaluate("document.querySelector('.stage').dataset.panel"),
+    route: () => evaluate('location.hash'),
+    /** The sizes the canvas has been given since this was last asked. */
+    sizes: () => evaluate('window.sizes.splice(0)'),
+    async turn([w, h]) {
+      await size(w, h);
+      await sleep(700);
+    },
+    async pick(label) {
+      await evaluate(
+        `[...document.querySelectorAll('.panel-switch button')].find((b) => b.textContent === '${label}').click()`,
+      );
+      await sleep(300);
+    },
+    /** A fingertip, which is wider than a point and lands on what is nearest. */
+    async tap(x, y) {
+      const finger = { x, y, radiusX: 12, radiusY: 12, force: 1 };
+      await to('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [finger] });
+      await to('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await sleep(500);
+    },
+    async reload() {
+      await to('Page.reload');
+      await sleep(1500);
+    },
+    close: () => send('Target.closeTarget', { targetId }),
+  };
+}
+
+const failures = [];
+function expect(what, got, wanted) {
+  const ok = JSON.stringify(got) === JSON.stringify(wanted);
+  console.log(
+    `${ok ? '  ok  ' : '  FAIL'} ${what}${ok ? '' : `: got ${JSON.stringify(got)}, wanted ${JSON.stringify(wanted)}`}`,
+  );
+  if (!ok) failures.push(what);
+}
+
+const checks = {
+  // Toys with buttons of their own keep the top 60px clear for the bar (see
+  // docs/TOY_API.md). Drawing Gears has its first row right under that, and a
+  // fingertip that reaches the bar from there goes to the shelf and loses the
+  // drawing.
+  async 'a tap on a toy button under the bar stays with the toy'() {
+    for (const [name, screen] of [
+      ['upright', UPRIGHT],
+      ['sideways', SIDEWAYS],
+    ]) {
+      const phone = await openPhone('drawing-gears', screen);
+      const bar = await phone.evaluate(
+        "Math.round(document.querySelector('.chrome-bar').getBoundingClientRect().bottom)",
+      );
+      expect(`${name}: the bar ends inside the 60px the toys leave it`, bar <= 60, true);
+      await phone.tap(32, 72);
+      expect(
+        `${name}: tapping Gears at 32, 72 leaves the toy open`,
+        await phone.route(),
+        '#/drawing-gears',
+      );
+      await phone.close();
+    }
+  },
+
+  // A toy told a size it will not keep can be changed by it for good: Lava
+  // Lamp squeezed into a strip comes back with every blob the same size.
+  async 'a toy is given one new size for a turn, and no size in between'() {
+    for (const [toy, upright, sideways] of [
+      ['lava-lamp', '390x498', '588x390'],
+      ['spinner', '390x596', '588x390'],
+    ]) {
+      const phone = await openPhone(toy, UPRIGHT);
+      expect(`${toy}: opens upright`, await phone.sizes(), [upright]);
+      await phone.turn(SIDEWAYS);
+      expect(`${toy}: turned over`, await phone.sizes(), [sideways]);
+      await phone.turn(UPRIGHT);
+      expect(`${toy}: and back`, await phone.sizes(), [upright]);
+      await phone.close();
+    }
+    // A dock both ways up, which is as tall as its controls need at each width.
+    const phone = await openPhone('zen-garden', UPRIGHT);
+    await phone.turn(SIDEWAYS);
+    await phone.pick('Bar');
+    await phone.sizes();
+    await phone.turn(UPRIGHT);
+    expect('zen-garden: a dock to a dock, upright', (await phone.sizes()).length, 1);
+    await phone.turn(SIDEWAYS);
+    expect('zen-garden: a dock to a dock, sideways', (await phone.sizes()).length, 1);
+    await phone.close();
+  },
+
+  async 'a style picked one way up is kept for that way up'() {
+    const phone = await openPhone('lava-lamp', UPRIGHT);
+    await phone.pick('Dials');
+    await phone.pick('Bar');
+    expect('upright, Dials then Bar', await phone.panel(), 'bar');
+    await phone.turn(SIDEWAYS);
+    expect('sideways, with nothing picked there', await phone.panel(), 'column');
+    await phone.pick('Dials');
+    await phone.turn(UPRIGHT);
+    expect('upright again: Bar, as picked', await phone.panel(), 'bar');
+    await phone.turn(SIDEWAYS);
+    expect('sideways again: Dials, as picked', await phone.panel(), 'dials');
+    await phone.reload();
+    expect('sideways after a reload', await phone.panel(), 'dials');
+    await phone.turn(UPRIGHT);
+    await phone.reload();
+    expect('upright after a reload', await phone.panel(), 'bar');
+    await phone.close();
+  },
+
+  async 'a pick holds while the toy is open, whatever storage does'() {
+    for (const storage of ['refuses', 'blocked']) {
+      const phone = await openPhone('spinner', UPRIGHT, storage);
+      await phone.pick('Bar');
+      await phone.turn([390, 843]);
+      expect(`storage ${storage}: a resize the same way up`, await phone.panel(), 'bar');
+      await phone.turn(SIDEWAYS);
+      await phone.turn(UPRIGHT);
+      expect(`storage ${storage}: turned over and back`, await phone.panel(), 'bar');
+      await phone.close();
+    }
+  },
+};
+
+try {
+  await answers(SITE);
+  const version = JSON.parse(await answers(`http://127.0.0.1:${DEBUG_PORT}/json/version`));
+  socket = new WebSocket(version.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => {
+    socket.onopen = resolve;
+    socket.onerror = reject;
+  });
+  socket.onmessage = (event) => {
+    const message = JSON.parse(event.data);
+    const asked = waiting.get(message.id);
+    if (!asked) return;
+    waiting.delete(message.id);
+    if (message.error) asked.reject(new Error(JSON.stringify(message.error)));
+    else asked.resolve(message.result);
+  };
+
+  for (const [name, check] of Object.entries(checks)) {
+    console.log(name);
+    await check();
+  }
+  socket.close();
+} finally {
+  // Only what was started here.
+  server.kill();
+  chrome.kill();
+  await sleep(500);
+  try {
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch {
+    // Chrome can keep hold of its profile a moment longer than this waits.
+  }
+}
+
+console.log(failures.length ? `\n${failures.length} failed` : '\nAll passed');
+process.exit(failures.length ? 1 : 0);

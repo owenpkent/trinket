@@ -1,4 +1,11 @@
-import { allToys, getToy, type PanelStyle, type ToyDefinition } from '@sdk';
+import {
+  allToys,
+  createParamStore,
+  getToy,
+  type PanelStyle,
+  type ParamStore,
+  type ToyDefinition,
+} from '@sdk';
 import markUrl from '../../assets/icon.svg';
 import { isAlwaysOnTop, isDesktop, toggleAlwaysOnTop } from './desktop';
 import { mountToy, type ToyHost } from './host';
@@ -12,7 +19,7 @@ import {
   rememberSettings,
   trackToy,
 } from './memory';
-import { createPanel, panelForRoom } from './panel';
+import { createPanel, panelForRoom, roomOf, type Room } from './panel';
 import { downloadPicture } from './picture';
 import { routeId } from './route';
 
@@ -32,11 +39,14 @@ export function startApp(root: HTMLElement): void {
 
   let host: ToyHost | null = null;
   let panelOpen = true;
+  // Puts the open toy's controls right for the window as it is now.
+  let settlePanel: (() => void) | null = null;
   const nowOpen = trackToy();
 
   const teardown = (): void => {
     host?.dispose();
     host = null;
+    settlePanel = null;
     stage.innerHTML = '';
     stage.className = 'stage';
     stage.style.removeProperty('--accent');
@@ -57,55 +67,59 @@ export function startApp(root: HTMLElement): void {
     document.title = `${definition.name} | Trinket`;
     stage.classList.add('stage-toy');
     stage.style.setProperty('--accent', definition.accent);
-    // Before the toy is mounted, so that its first size is the one it keeps.
-    // A toy with nothing to set here gets no panel and no button for one: its
-    // controls, if any, are on its own canvas.
-    if (definition.controls?.some((control) => !control.onCanvas)) {
-      stage.dataset.panel = recallPanel(definition.id, standardPanel(definition));
-      applyPanelState();
-    }
+    applyPanelState();
 
     const surface = document.createElement('div');
     surface.className = 'toy-surface';
     stage.appendChild(surface);
 
     // A toy that breaks must not break again at every launch, and the setting
-    // that did it may be one of its own, so both are forgotten.
+    // that did it may be one of its own, so both are forgotten. Whether it
+    // broke starting or running, nothing has hold of it now and its controls
+    // would do nothing, so the whole stage goes.
     const giveUp = (title: string, error: unknown): void => {
+      teardown();
+      stage.classList.add('stage-toy');
+      stage.style.setProperty('--accent', definition.accent);
       nowOpen('');
       forgetToy(definition.id);
       forgetSettings(definition.id);
       stage.appendChild(renderFailure(title, error));
     };
 
-    const onFailure = (error: unknown): void => {
-      // The toy broke while running, and the host has already let go of it.
-      // Its controls would do nothing now, so the whole stage goes.
-      teardown();
-      stage.classList.add('stage-toy');
-      stage.style.setProperty('--accent', definition.accent);
-      giveUp(`${definition.name} stopped working`, error);
+    const reset = (): void => {
+      // Not left to the change events: a control already at its default sends none.
+      forgetSettings(definition.id);
+      host?.reset();
     };
 
+    let params: ParamStore;
     try {
-      const settings = recallSettings(definition.id, definition.controls);
-      host = mountToy(surface, definition, onFailure, settings);
+      params = createParamStore(definition.controls ?? []);
+      for (const [id, value] of recallSettings(definition.id, definition.controls)) {
+        params.set(id, value);
+      }
+      // The controls go in first and are measured, and only then is there a
+      // toy to give a size to. A toy told a size it will not keep can be
+      // changed by it for good, so it is only ever told one it will.
+      settlePanel = renderToyChrome(stage, definition, params, {
+        picture: () => host?.picture() ?? null,
+        reset,
+        isPanelOpen: () => panelOpen,
+        setPanelOpen,
+      });
+      host = mountToy(
+        surface,
+        definition,
+        (error) => giveUp(`${definition.name} stopped working`, error),
+        params,
+      );
     } catch (error) {
       giveUp(`${definition.name} could not start`, error);
       return;
     }
     nowOpen(definition.id);
-    rememberSettings(definition.id, host.params);
-
-    const mounted = host;
-    const reset = (): void => {
-      // Not left to the change events: a control already at its default sends none.
-      forgetSettings(definition.id);
-      mounted.reset();
-    };
-    stage.appendChild(
-      renderToyChrome(stage, definition, host, reset, () => panelOpen, setPanelOpen),
-    );
+    rememberSettings(definition.id, params);
   };
 
   const setPanelOpen = (open: boolean): void => {
@@ -138,12 +152,31 @@ export function startApp(root: HTMLElement): void {
     window.history.replaceState(null, '', `#/${lastToy()}`);
   }
   window.addEventListener('hashchange', route);
+  // A window that changes size says so here before any ResizeObserver hears of
+  // it, and the toy's host is one of those. So the controls are settled for
+  // the new window by the time the toy measures what is left for it.
+  window.addEventListener('resize', () => settlePanel?.());
   route();
 }
 
-/** The panel style a toy has until one is picked for it, in the window as it is now. */
-const standardPanel = (definition: ToyDefinition): PanelStyle =>
-  panelForRoom(definition.panel ?? 'column', window.innerWidth, window.innerHeight);
+/**
+ * The room there is now, by the viewport the page is laid out in, which is the
+ * one the stylesheet's media queries go by. Not `innerWidth`: on a phone that
+ * is how much of the page is in view, and for the moment after a turn, while
+ * the canvas is still as wide as the screen was, the phone zooms out to show
+ * it all and reports a screen 588 wide where it is 390.
+ */
+const roomNow = (): Room =>
+  roomOf(document.documentElement.clientWidth, document.documentElement.clientHeight);
+
+/** What the bar and the buttons of a toy's chrome need from the shell around them. */
+interface ChromeNeeds {
+  /** What Save picture saves. */
+  picture: () => HTMLCanvasElement | null;
+  reset: () => void;
+  isPanelOpen: () => boolean;
+  setPanelOpen: (open: boolean) => void;
+}
 
 function renderShelf(): HTMLElement {
   const wrap = document.createElement('div');
@@ -206,18 +239,23 @@ function renderCard(toy: ToyDefinition): HTMLElement {
   return card;
 }
 
+/**
+ * Puts the bar, the Save picture button and the controls on the stage, before
+ * the toy is mounted beside them. Returns what to call when the window has
+ * changed size, to put the controls right for it.
+ */
 function renderToyChrome(
   stage: HTMLElement,
   definition: ToyDefinition,
-  host: ToyHost,
-  onReset: () => void,
-  isPanelOpen: () => boolean,
-  setPanelOpen: (open: boolean) => void,
-): HTMLElement {
+  params: ParamStore,
+  { picture, reset: onReset, isPanelOpen, setPanelOpen }: ChromeNeeds,
+): () => void {
   const chrome = document.createElement('div');
   chrome.className = 'chrome';
+  // On the stage from the start, so that the controls can be measured as they are made.
+  stage.appendChild(chrome);
 
-  chrome.appendChild(renderSaveButton(definition, host));
+  chrome.appendChild(renderSaveButton(definition, picture));
 
   const bar = document.createElement('div');
   bar.className = 'chrome-bar';
@@ -263,10 +301,12 @@ function renderToyChrome(
     bar.appendChild(pin);
   }
 
-  if (!stage.dataset.panel) {
+  // A toy with nothing to set here gets no panel and no button for one: its
+  // controls, if any, are on its own canvas.
+  if (!params.controls.some((control) => !control.onCanvas)) {
     bar.append(reset);
     chrome.appendChild(bar);
-    return chrome;
+    return () => undefined;
   }
 
   const toggle = document.createElement('button');
@@ -279,6 +319,9 @@ function renderToyChrome(
   };
   toggle.addEventListener('click', () => {
     setPanelOpen(!isPanelOpen());
+    // A dock that was hidden could not be measured, and the window may have
+    // changed since it last was.
+    fitToy();
     paintToggle();
   });
   paintToggle();
@@ -291,17 +334,28 @@ function renderToyChrome(
     if (!panel || panel.offsetHeight === 0 || stage.dataset.panel === 'column') return;
     stage.style.setProperty('--dock-height', `${panel.offsetHeight}px`);
   };
+  // For what changes a dock's height with the window as it is, such as a
+  // readout growing a digit and a row wrapping. The window itself is seen to
+  // first, by what this returns.
   const fit = new ResizeObserver(fitToy);
+  const own = definition.panel ?? 'column';
+  let room = roomNow();
+  // What has been picked since this toy was opened. Storage can be full or
+  // switched off, and a pick still stands for as long as the toy is open.
+  const picked = new Map<Room, PanelStyle>();
+  const styleFor = (where: Room): PanelStyle =>
+    picked.get(where) ?? recallPanel(definition.id, panelForRoom(own, where), where);
   let panel: HTMLElement | null = null;
   const showPanel = (style: PanelStyle): void => {
     stage.dataset.panel = style;
-    const next = createPanel(host.params, {
+    const next = createPanel(params, {
       accent: definition.accent,
       intro: definition.blurb,
       style,
-      onStyle: (picked) => {
-        rememberPanel(definition.id, picked, standardPanel(definition));
-        showPanel(picked);
+      onStyle: (pick) => {
+        picked.set(room, pick);
+        rememberPanel(definition.id, pick, room);
+        showPanel(pick);
       },
     });
     fit.disconnect();
@@ -312,29 +366,29 @@ function renderToyChrome(
     fitToy();
     fit.observe(next);
   };
-  showPanel(recallPanel(definition.id, standardPanel(definition)));
+  showPanel(styleFor(room));
 
-  // A phone turned over, or a window dragged small, can leave no room for the
-  // style the toy started with. The chrome is as big as the window and goes
-  // when the toy does, which is when to stop watching.
-  const room = new ResizeObserver(() => {
-    if (!chrome.isConnected) {
-      room.disconnect();
+  return () => {
+    const now = roomNow();
+    if (now === room) {
+      // The same style, but a dock is as tall as its rows, and they wrap.
+      fitToy();
       return;
     }
-    const wanted = recallPanel(definition.id, standardPanel(definition));
-    if (wanted !== stage.dataset.panel) showPanel(wanted);
-  });
-  room.observe(chrome);
-
-  return chrome;
+    // A phone turned over. Each way up has its own pick, or what there is room for.
+    room = now;
+    showPanel(styleFor(room));
+  };
 }
 
 /** How long the save button says what came of it. It takes no clicks until then. */
 const SAVE_NOTE_MS = 1800;
 
 /** In a corner of its own, well away from Reset, which would lose what was to be saved. */
-function renderSaveButton(definition: ToyDefinition, host: ToyHost): HTMLElement {
+function renderSaveButton(
+  definition: ToyDefinition,
+  takePicture: () => HTMLCanvasElement | null,
+): HTMLElement {
   const save = document.createElement('button');
   save.type = 'button';
   save.className = 'save-picture';
@@ -360,7 +414,7 @@ function renderSaveButton(definition: ToyDefinition, host: ToyHost): HTMLElement
       }, SAVE_NOTE_MS);
     };
     const run = async (): Promise<string> => {
-      const picture = host.picture();
+      const picture = takePicture();
       if (!picture) return 'Nothing yet';
       await downloadPicture(picture, definition.id);
       return 'Downloading';
