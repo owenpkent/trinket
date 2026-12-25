@@ -1434,7 +1434,7 @@ export default defineToy({
       text: () =>
         chosen
           ? `${SHAPES[chosen.shape].label} ${chosen.teeth}, ${chosen.hoopKey === NO_HOOP ? '' : `hoop ${chosen.hoopKey}, `}${chosen.figure.ring.outside ? 'outside' : 'inside'} ${pieceOf(chosen.ringKey).label}`
-          : isBlank(current()) && lines.length > MAX_LINES
+          : lines.length - (isBlank(current()) ? 1 : 0) >= MAX_LINES
             ? 'Full: the next line replaces the first'
             : 'Lines: click one to change it',
     });

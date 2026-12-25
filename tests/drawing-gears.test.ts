@@ -635,6 +635,8 @@ describe('the toy', () => {
       click(run, BENCH.tooth);
     }
     const full = run.saved();
+    // Said while the last line is still in the pen: Play begins the next at once.
+    expect(benchText(run, BENCH.undo)).toContain('Full: the next line replaces the first');
     expect(colours(full, 'strokeStyle')).toEqual([FIRST, ...Array<string>(23).fill(SIXTH)]);
     // A pen that has yet to draw takes no line's place, however it is picked.
     click(run, BENCH.inSixth);

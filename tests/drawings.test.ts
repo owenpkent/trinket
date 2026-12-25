@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createRng } from '../src/sdk/rng';
 import type { ToyDefinition } from '../src/sdk/types';
 import fallingSand from '../src/toys/falling-sand';
 import bubbleWrap from '../src/toys/bubble-wrap';
@@ -320,6 +321,53 @@ describe('drawings survive a resize', () => {
       run.tick(60);
       run.resize(1100, 720);
       expect(popped(run)).toEqual([]);
+    });
+
+    it('ends up the same whether or not the controls were shown in between', () => {
+      const [WIDE, SIDE, BAR] = [
+        [1100, 720],
+        [844, 720],
+        [1100, 602],
+      ] as const;
+      /** Pops, notches of the wheel and changes of size, one after another. */
+      const play = (steps: readonly (readonly number[])[], shown: boolean): string[] => {
+        const run = runToy(bubbleWrap, { hover: false, size: 32 });
+        run.tick(120);
+        for (const step of steps) {
+          if (step.length === 1) run.wheel(step[0]);
+          else if (step[1] > 600 && step[0] > 840) {
+            if (shown) run.resize(step[0], step[1]);
+          } else press(run, step[0], step[1]);
+          run.tick(90);
+        }
+        run.resize(...WIDE);
+        run.tick(60);
+        return popped(run);
+      };
+      const same = (steps: readonly (readonly number[])[]): void => {
+        const note = JSON.stringify(steps);
+        const closed = play(steps, false);
+        expect(closed.length, note).toBeGreaterThan(0);
+        expect(play(steps, true), note).toEqual(closed);
+      };
+      for (const notches of [1, 3, -1, -2]) {
+        same([[302, 693], [302, 640], [820, 590], BAR, [notches]]);
+        same([[302, 693], [302, 640], [820, 590], SIDE, [notches], BAR, [-notches]]);
+      }
+      // And with more of everything, in any order.
+      const rng = createRng(11);
+      for (let k = 0; k < 8; k++) {
+        same([
+          [420, 330],
+          ...Array.from({ length: 10 }, () =>
+            rng.pick([
+              [rng.range(30, 820), rng.range(80, 580)],
+              [rng.int(-3, 4)],
+              rng.pick([WIDE, SIDE, BAR]),
+            ]),
+          ),
+        ]);
+      }
     });
 
     it('is a fresh sheet out of view as well, also if the wave is cut short', () => {
