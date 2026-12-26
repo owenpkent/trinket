@@ -6,7 +6,6 @@ import {
   createRng,
   type Loop,
   type ParamStore,
-  type ParamValue,
   type ToyContext,
   type ToyDefinition,
   type ToyInstance,
@@ -40,21 +39,22 @@ const MAX_BUFFER_PIXELS = 2_600_000;
  * later, from any hook or action, is disposed and reported once to `onFailure`.
  * Either way nothing it held is left behind.
  *
- * `settings` are values its controls start at in place of their defaults.
+ * `store` is the store behind its controls, from a caller that made one first:
+ * the shell builds the controls from it and measures them before there is a toy
+ * to give a size to. Left out, the host makes its own, with every default.
  */
 export function mountToy(
   container: HTMLElement,
   definition: ToyDefinition,
   onFailure?: (error: unknown) => void,
-  settings?: ReadonlyMap<string, ParamValue>,
+  store?: ParamStore,
   seed = 0x5eed1e,
 ): ToyHost {
   const canvas = document.createElement('canvas');
   canvas.className = 'toy-canvas';
   container.appendChild(canvas);
 
-  const params = createParamStore(definition.controls ?? []);
-  for (const [id, value] of settings ?? []) params.set(id, value);
+  const params = store ?? createParamStore(definition.controls ?? []);
   const pointer = createPointerTracker(canvas);
   // Restarted by every build, so a toy's `time` always counts from its own setup.
   let started = performance.now();

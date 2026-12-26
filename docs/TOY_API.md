@@ -277,6 +277,20 @@ start with by `panel: 'column'`, `'bar'` or `'dials'` in the definition. The col
 is the default and suits a long list or a `select` with many options, since it shows
 them all; a wide toy with few controls is better off with the others.
 
+Where there is no room for the style a toy starts with, the shell starts with
+another. In a window no more than 520 wide, which is a phone held upright, a column
+becomes the bar. In one no more than 440 high, a phone on its side, a dock becomes
+the column. A style the user picks is kept for the kind of window it was picked in:
+upright, on its side, or roomier than either. So a phone has one for each way up,
+and neither touches what a desktop window has.
+
+On a touch screen the controls are 44px tall, so a dock is taller there than the
+same dock under a mouse. The bar at the top keeps to its 60 pixels there too.
+
+The shell settles the panel before it gives the toy a size: when the toy opens,
+when the window changes and when the controls are shown or hidden. A toy is never
+told a size that is about to be replaced.
+
 So the canvas changes size whenever the panel is shown, hidden or moved. A
 `resize()` that starts the toy afresh would lose what the user has made, and so
 would one that drops whatever is out of view for the moment. Test it with a size

@@ -18,6 +18,7 @@ python run.py toy <id>   # straight into one toy
 npm run verify           # types, lint, tests. Run this before you finish.
 npm run format           # prettier
 npm run build            # static site into dist/
+npm run phone            # the shell on an emulated phone, in headless Chrome
 npm run fuzz -- <target> [seconds]  # route or color; nightly in CI, see CONTRIBUTING.md
 ```
 
@@ -41,7 +42,8 @@ fuzz/         Jazzer.js targets, seeds and dictionaries (nightly, not a PR gate)
 docs/         TOY_API.md is the reference for everything a toy can do; BRAND.md
               covers the mark, its colours and how to regenerate it;
               SPIROGRAPHS.md is the research behind Drawing Gears, and
-              LIQUID_LIGHT.md the research behind Liquid Light
+              LIQUID_LIGHT.md the research behind Liquid Light;
+              DEPLOYMENT.md is where the site is hosted and the plan for it
 public/       files served as they are, such as the social preview card
 assets/       the source mark, icon.svg, that every icon is generated from
 ```
@@ -103,6 +105,16 @@ chrome --headless --disable-gpu --enable-unsafe-swiftshader \
 Ferrofluid is too heavy for software rendering and times out that way. Swap
 `--disable-gpu --enable-unsafe-swiftshader` for `--use-angle=d3d11` (on Windows)
 to render it on the GPU.
+
+That command cannot check a phone layout. Headless Chrome will not lay a page
+out narrower than its smallest window, so `--window-size=390,844` gives a wide
+layout cropped to 390. `npm run phone` emulates one properly, over the DevTools
+protocol, and checks what has gone wrong on a phone before: a tap that landed
+on the bar, a toy given a size it did not keep while the phone was turned, and
+a picked panel that was lost. It starts a headless Chrome of its own and is
+not part of `npm run verify` or CI, so run it after changing `src/shell`.
+`scripts/phone-check.mjs` is also the recipe for looking at a phone layout
+yourself.
 
 Pick the virtual time budget to match what you are checking: a fresh ripple is
 gone in a second, and a lava lamp needs several seconds to circulate.

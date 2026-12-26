@@ -17,6 +17,35 @@ export const PANEL_STYLES: readonly { style: PanelStyle; label: string; help: st
   { style: 'column', label: 'Side', help: 'Controls in a column at the side' },
 ];
 
+/**
+ * The shape of a window, as far as a panel cares: room for any style, too
+ * narrow for a column at the side, which is a phone held upright, or too short
+ * for a dock along the bottom, which is a phone on its side.
+ */
+export type Room = 'roomy' | 'upright' | 'sideways';
+
+/** No wider than this, in CSS pixels, and a column at the side leaves a toy under 300 across. */
+const NARROW = 520;
+/** No taller than this, and a dock along the bottom leaves one about as shallow. Every phone on its side. */
+const SHORT = 440;
+
+export function roomOf(width: number, height: number): Room {
+  if (width <= NARROW) return 'upright';
+  if (height <= SHORT) return 'sideways';
+  return 'roomy';
+}
+
+/**
+ * The style a toy starts with in a room: its own, unless there is no room for
+ * it. Only the starting style gives way. A style somebody picked is theirs,
+ * and is kept for the room they picked it in (see memory.ts).
+ */
+export function panelForRoom(own: PanelStyle, room: Room): PanelStyle {
+  if (room === 'upright') return own === 'column' ? 'bar' : own;
+  if (room === 'sideways') return 'column';
+  return own;
+}
+
 export interface PanelOptions {
   accent: string;
   /** How to play, for a style with room to say it. */

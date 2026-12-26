@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
 import { mountToy, type ToyHost } from '../src/shell/host';
 import type { ToyDefinition } from '../src/sdk/types';
+import { createParamStore } from '../src/sdk/params';
 
 /**
  * Runs a real toy in the real host, with the browser faked under it: events go
@@ -148,6 +149,9 @@ export function runToy(
     },
   );
 
+  // As the shell does it: the store comes first, with what was remembered in it.
+  const store = createParamStore(toy.controls ?? []);
+  for (const [id, value] of remembered ?? []) store.set(id, value);
   const host = mountToy(
     {
       appendChild: () => {},
@@ -155,7 +159,7 @@ export function runToy(
     } as unknown as HTMLElement,
     toy,
     undefined,
-    remembered,
+    store,
   );
   for (const [id, value] of Object.entries(settings)) host.params.view.set(id, value);
 

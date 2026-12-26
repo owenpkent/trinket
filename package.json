@@ -45,7 +45,8 @@
     "desktop:build": "tauri build",
     "fuzz": "node fuzz/run.mjs",
     "fuzz:merge": "node fuzz/run.mjs merge",
-    "verify": "npm run check-types && npm run lint && npm run test"
+    "verify": "npm run check-types && npm run lint && npm run test",
+    "phone": "npm run build && node scripts/phone-check.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
