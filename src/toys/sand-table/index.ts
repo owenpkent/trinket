@@ -215,6 +215,7 @@ export default defineToy({
   tags: ['2d', 'tactile', 'calm'],
   accent: BRASS,
   surface: '2d',
+  mouse: { right: 'Smooth', wheel: { label: 'Shape' } },
   tickRate: 60,
   // Every setting is a brass dial on the canvas, so the shell shows no panel.
   controls: [],

@@ -170,8 +170,8 @@ const beforeThePage = (storage) => `
   }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['width', 'height'] });
 `;
 
-/** A phone with one toy open. */
-async function openPhone(toy, [width, height], storage = 'works') {
+/** A phone with one toy open, or with `mouse`, a small window on a desk. */
+async function openPhone(toy, [width, height], storage = 'works', mouse = false) {
   const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
   const to = (method, params) => send(method, params, sessionId);
@@ -180,7 +180,7 @@ async function openPhone(toy, [width, height], storage = 'works') {
       width: w,
       height: h,
       deviceScaleFactor: 1,
-      mobile: true,
+      mobile: !mouse,
     });
   const evaluate = async (expression) => {
     const { result, exceptionDetails } = await to('Runtime.evaluate', {
@@ -193,13 +193,15 @@ async function openPhone(toy, [width, height], storage = 'works') {
 
   await to('Page.enable');
   await size(width, height);
-  await to('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-  await to('Emulation.setEmulatedMedia', {
-    features: [
-      { name: 'hover', value: 'none' },
-      { name: 'pointer', value: 'coarse' },
-    ],
-  });
+  if (!mouse) {
+    await to('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    await to('Emulation.setEmulatedMedia', {
+      features: [
+        { name: 'hover', value: 'none' },
+        { name: 'pointer', value: 'coarse' },
+      ],
+    });
+  }
   await to('Page.addScriptToEvaluateOnNewDocument', { source: beforeThePage(storage) });
   await to('Page.navigate', { url: `${SITE}/#/${toy}` });
   await sleep(1500);
@@ -227,6 +229,55 @@ async function openPhone(toy, [width, height], storage = 'works') {
       await to('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       await sleep(500);
     },
+    /** Tap the middle of whatever the selector finds. */
+    async tapOn(selector) {
+      const [x, y] = await evaluate(
+        `(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`,
+      );
+      await this.tap(x, y);
+    },
+    /**
+     * Fingers moved in step from where each starts to where each ends. One
+     * list of [fromX, fromY, toX, toY] for each finger, down in that order.
+     */
+    async fingers(...paths) {
+      const at = (t) =>
+        paths.map(([fromX, fromY, toX, toY], id) => ({
+          id,
+          x: fromX + (toX - fromX) * t,
+          y: fromY + (toY - fromY) * t,
+          radiusX: 12,
+          radiusY: 12,
+          force: 1,
+        }));
+      for (let down = 1; down <= paths.length; down++) {
+        await to('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          touchPoints: at(0).slice(0, down),
+        });
+        await sleep(40);
+      }
+      const STEPS = 12;
+      for (let step = 1; step <= STEPS; step++) {
+        await to('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(step / STEPS) });
+        await sleep(30);
+      }
+      await to('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await sleep(300);
+    },
+    /** What the panel shows for a control, as a number. */
+    reading: (label) =>
+      evaluate(
+        `(() => { const row = [...document.querySelectorAll('.panel-row, .panel-dial, .panel *')].find((e) => e.children.length < 4 && e.textContent.trim().startsWith(${JSON.stringify(label)})); return row ? Number(row.textContent.replace(/[^0-9.]/g, '')) : null; })()`,
+      ),
+    /**
+     * How rough the picture is in a small square, as the spread of its
+     * brightness: raked sand is ridged, and smoothed sand is nearly flat.
+     */
+    rough: (x, y) =>
+      evaluate(
+        `(() => { const c = document.querySelector('canvas'); const k = c.width / c.getBoundingClientRect().width; const d = c.getContext('2d').getImageData((${x} - 15) * k, (${y} - 15) * k, 30 * k, 30 * k).data; let n = 0, sum = 0, squares = 0; for (let i = 0; i < d.length; i += 4) { const v = d[i] + d[i + 1] + d[i + 2]; n++; sum += v; squares += v * v; } return Math.round(Math.sqrt(squares / n - (sum / n) ** 2)); })()`,
+      ),
     async reload() {
       await to('Page.reload');
       await sleep(1500);
@@ -267,6 +318,58 @@ const checks = {
       );
       await phone.close();
     }
+  },
+
+  // A finger has no right button and no wheel. A toy says what it does with
+  // them, and then the shell's buttons and two fingers on the toy both stand in.
+  async 'a finger has the wheel and the right button'() {
+    const phone = await openPhone('zen-garden', UPRIGHT);
+    const shown = "getComputedStyle(document.querySelector('.finger-keys')).display";
+    expect('the keys are shown on a touch screen', await phone.evaluate(shown), 'flex');
+
+    const width = await phone.reading('Rake width');
+    await phone.tapOn('.finger-wheel .finger-key:first-child');
+    expect('the top key is a notch of the wheel', await phone.reading('Rake width'), width + 1);
+    await phone.tapOn('.finger-wheel .finger-key:last-child');
+    await phone.tapOn('.finger-wheel .finger-key:last-child');
+    expect('and the bottom one a notch back', await phone.reading('Rake width'), width - 1);
+    await phone.fingers([170, 150, 120, 150], [230, 150, 320, 150]);
+    expect(
+      'two fingers moved apart roll the wheel',
+      (await phone.reading('Rake width')) > width - 1,
+      true,
+    );
+
+    // The garden starts raked in lines. Each of these goes through a square of
+    // it that is clear of the stones and that nothing else has touched.
+    const ridged = await phone.rough(90, 100);
+    await phone.fingers([30, 100, 150, 100]);
+    expect(
+      'one finger rakes, and leaves the sand ridged',
+      (await phone.rough(90, 100)) > ridged / 2,
+      true,
+    );
+    await phone.tapOn('.finger-swap');
+    await phone.fingers([30, 170, 150, 170]);
+    expect(
+      'with the switch on, one finger smooths',
+      (await phone.rough(90, 170)) < ridged / 2,
+      true,
+    );
+    await phone.tapOn('.finger-swap');
+    const before = await phone.reading('Rake width');
+    await phone.fingers([130, 500, 360, 500], [130, 540, 360, 540]);
+    expect(
+      'with it off, two fingers together smooth',
+      (await phone.rough(250, 500)) < ridged / 2,
+      true,
+    );
+    expect('and roll no wheel doing it', await phone.reading('Rake width'), before);
+    await phone.close();
+
+    const desk = await openPhone('zen-garden', [900, 700], 'works', true);
+    expect('with a mouse there are no keys', await desk.evaluate(shown), 'none');
+    await desk.close();
   },
 
   // A toy told a size it will not keep can be changed by it for good: Lava

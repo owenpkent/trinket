@@ -20,6 +20,7 @@ export default defineToy({
   accent: '#9ad5c0', // tints the card and the control panel
   surface: '2d', // or 'webgl'
   tickRate: 60, // optional, simulation ticks per second (above 0, at most 1000)
+  mouse: { right: 'Erase' }, // optional, what the right button and wheel do: see Fingers
   controls: [], // optional, see below
   setup(ctx) {
     return {
@@ -213,6 +214,54 @@ notch.
   a whole number: one click of a detented wheel is 1, and a trackpad's stream of
   small deltas adds up to one every 100 pixels. Map one notch to one step of
   something and the wheel's own detent becomes the toy's haptics.
+
+### Fingers
+
+A finger is a left button and nothing more: it has no right button and no wheel.
+A toy that uses either says what for, and the shell and the pointer do the rest.
+
+```ts
+mouse: {
+  right: 'Erase', // what the right button does, in a word
+  wheel: { label: 'Brush' }, // what the wheel changes, in a word
+},
+```
+
+On a touch screen each one named becomes a button on the stage, in the bottom left
+corner of the toy:
+
+- **`right`** is a switch with your word on it. While it is on, one finger is the
+  right button: `secondary` and `stroke.secondary`, with no `pressed`.
+- **`wheel`** is a pair of buttons with the label between them. The top one is a
+  notch rolled away from the user, `notches` of -1, and the bottom one a notch
+  toward. They show a plus and a minus sign unless you give `up` and `down`, as
+  `spinner` does with a pair of arrows. A notch from these buttons counts as
+  turned where the finger last was, and `inside` is true for that tick, so a toy
+  that asks for the cursor to be over something still hears it.
+
+Two fingers on the toy do the same with no button. Moved together they are the
+right button, held where the first finger is. Moved apart they are the wheel
+rolled away, a notch for every 40 pixels, and moved together, rolled toward.
+Turned round each other they are a notch for every 15 degrees, clockwise being
+toward. Down and up again without moving, they are a right click. In a toy that
+names only `right`, two fingers are the right button the moment the second one
+lands, so it can be held still.
+
+What this asks of a toy:
+
+- **Make rolling away mean more.** Every toy here does, which is why the top
+  button is a plus and spreading two fingers makes things bigger.
+- **Read `notches`, not `wheel`.** A pinch sends a little wheel on every tick,
+  and only `notches` adds it up into steps.
+- **Expect a short left press first.** The first finger of two lands alone, and
+  is a left press until the second arrives, a few ticks later.
+- **Leave out what the toy does not use**, and what it has buttons of its own
+  for, as `drawing-gears` and `hourglasses` do. With nothing named, a second
+  finger is ignored and the first carries on.
+
+Hovering has no finger: `inside` is false once the finger lifts.
+
+With a mouse none of this is shown, and the pointer is exactly as it was.
 
 ## Controls
 

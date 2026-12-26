@@ -70,6 +70,30 @@ export type Control = RangeControl | ToggleControl | SelectControl | ColorContro
  */
 export type PanelStyle = 'column' | 'bar' | 'dials';
 
+/** What the wheel does in a toy, in words short enough for a button. */
+export interface WheelUse {
+  /** What it changes, in a word, such as Brush. */
+  label: string;
+  /**
+   * What goes on the button for one notch rolled away from the user, which a
+   * toy reads as `notches` of -1. Left out, it is a plus sign.
+   */
+  up?: string;
+  /** The same for one notch rolled toward the user. Left out, a minus sign. */
+  down?: string;
+}
+
+/**
+ * What a toy does with the mouse beyond its left button. A finger has no right
+ * button and no wheel, so on a touch screen the shell puts a button on the
+ * stage for each one named here, and two fingers do the same without one.
+ */
+export interface MouseUse {
+  /** What the right button does, in a word, such as Erase. */
+  right?: string;
+  wheel?: WheelUse;
+}
+
 /* ------------------------------------------------------------------ */
 /* Runtime services handed to a toy                                    */
 /* ------------------------------------------------------------------ */
@@ -260,6 +284,12 @@ export interface ToyDefinition<S extends Surface = Surface> {
    * On a phone the shell starts with whichever there is room for.
    */
   panel?: PanelStyle;
+  /**
+   * What the right button and the wheel do here, if anything. Leave either out
+   * when it does nothing, or nothing that cannot be done another way, and a
+   * second finger on the toy is then simply ignored. See docs/TOY_API.md.
+   */
+  mouse?: MouseUse;
   /**
    * Fixed simulation rate in ticks per second. Defaults to 60. Lower it for
    * expensive sims: the shell still renders every frame.

@@ -106,6 +106,7 @@ export default defineToy({
   tags: ['2d', 'tactile', 'calm'],
   accent: '#e2c79a',
   surface: '2d',
+  mouse: { right: 'Smooth', wheel: { label: 'Rake' } },
   tickRate: 60,
   panel: 'bar',
   controls: [

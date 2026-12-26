@@ -6,10 +6,23 @@ import type { Pointer } from './types';
  *
  * Trinket toys are mouse-driven by design: everything a toy can do must be
  * reachable with the pointer alone, so nothing here depends on the keyboard.
- * Pointer Events give us pen and touch for free.
+ * Pointer Events give us pen and touch for free, as far as the left button
+ * goes. A finger has no right button and no wheel, so a toy that uses either
+ * says so, and then two fingers stand in for them: moved together they are the
+ * right button, and moved apart, together or round each other they are the
+ * wheel. The shell's buttons for the same things come in through `finger` and
+ * `turn`.
  */
 export interface PointerTracker {
   readonly state: Pointer;
+  /** Whether one finger alone is the right button, and not the left. */
+  finger(right: boolean): void;
+  /**
+   * Turn the wheel by whole notches, signed like `notches`. It counts as turned
+   * where the pointer last was, and over the canvas, since the finger that
+   * asked for it is on a button somewhere else by now.
+   */
+  turn(notches: number): void;
   /**
    * Roll dx/dy/speed forward, work out this tick's edges and clear the per-tick
    * accumulators. Called by the loop with the fixed step, in seconds.
@@ -31,6 +44,30 @@ const NOTCH_EVENT_PIXELS = 50;
 const VELOCITY_RATE = 25;
 
 const PRIMARY = 1;
+const SECONDARY = 2;
+
+/** What a toy does with a mouse beyond its left button. */
+export interface MouseUses {
+  right?: boolean;
+  wheel?: boolean;
+}
+
+/**
+ * How far two fingers move, in CSS pixels, before it is known what they are
+ * doing. Under it, two fingers down and up again are a right click.
+ */
+const GESTURE_SLOP = 12;
+/** Wheel pixels for each CSS pixel two fingers move apart: a notch every 40. */
+const PINCH_PIXELS = NOTCH_PIXELS / 40;
+/** Wheel pixels for each radian two fingers turn: a notch every 15 degrees. */
+const TWIST_PIXELS = NOTCH_PIXELS / (Math.PI / 12);
+
+/** A finger on the glass, in CSS pixels. */
+interface Finger {
+  id: number;
+  x: number;
+  y: number;
+}
 
 /**
  * Changes of button kept waiting for a tick. No hand gets near this unless the
@@ -48,7 +85,10 @@ interface Span {
   toY: number;
 }
 
-export function createPointerTracker(canvas: HTMLCanvasElement): PointerTracker {
+export function createPointerTracker(
+  canvas: HTMLCanvasElement,
+  uses: MouseUses = {},
+): PointerTracker {
   const state: Pointer = {
     x: 0,
     y: 0,
@@ -104,15 +144,46 @@ export function createPointerTracker(canvas: HTMLCanvasElement): PointerTracker 
   let owner = -1;
   const stray = (event: PointerEvent): boolean => engaged && event.pointerId !== owner;
 
+  // The finger that made the press, when it was a finger, and the one that
+  // joined it. What two fingers mean is not known until they move: `waiting`
+  // until then, and `over` once the second has lifted, when the first is left
+  // holding nothing, or it would press again as the hand came away.
+  let first: Finger | null = null;
+  let second: Finger | null = null;
+  let gesture: 'none' | 'waiting' | 'drag' | 'wheel' | 'over' = 'none';
+  // Where each finger was when the second came down, and how far apart and
+  // which way round they were when last measured.
+  const began = { ax: 0, ay: 0, bx: 0, by: 0 };
+  const were = { apart: 0, round: 0 };
+  let fingerButton = PRIMARY;
+  // True while the pointer is over the canvas, and for the tick of a turn asked
+  // for by `turn`, which is made from a button the finger had to leave it for.
+  let over = false;
+  let turned = false;
+  let lent = false;
+  const setOver = (is: boolean): void => {
+    over = is;
+    state.inside = is || lent;
+  };
+
+  const letGo = (): void => {
+    engaged = false;
+    first = null;
+    second = null;
+    gesture = 'none';
+  };
+
   /**
    * Take the held buttons from an event, after its position. Only the first
    * button down and the last one up get events of their own; any other change
    * arrives as a move, so every event comes through here.
    */
-  const setButtons = (buttons: number): void => {
+  const setButtons = (buttons: number, fingerStays = false): void => {
     const last = spans[spans.length - 1];
-    const next = spans.length > MAX_WAITING ? 0 : buttons;
-    if (next === 0) engaged = false;
+    const stalled = spans.length > MAX_WAITING;
+    const next = stalled ? 0 : buttons;
+    // A finger part of the way through a gesture holds nothing and is still down.
+    if (next === 0 && (stalled || !fingerStays)) letGo();
     if (next === last.buttons) return;
     const { toX: x, toY: y } = last;
     const begin = (held: number): number =>
@@ -145,20 +216,131 @@ export function createPointerTracker(canvas: HTMLCanvasElement): PointerTracker 
     }
   };
 
+  /** Small wheel movements, added up into notches. */
+  const creep = (travel: number): void => {
+    // Turning back drops the partial notch, or the first notch of the new
+    // direction would be spent undoing it.
+    if (travel * notchTravel < 0) notchTravel = 0;
+    notchTravel += travel;
+    const whole = Math.trunc(notchTravel / NOTCH_PIXELS);
+    notchAccum += whole;
+    notchTravel -= whole * NOTCH_PIXELS;
+  };
+
+  /** What the finger that pressed is holding, which depends on the other one. */
+  const fingerHolds = (): number =>
+    gesture === 'none' ? fingerButton : gesture === 'drag' ? SECONDARY : 0;
+
+  /** What a pointer that may act on the toy is holding now. */
+  const holds = (event: PointerEvent): number =>
+    !engaged ? 0 : first ? fingerHolds() : event.buttons;
+
+  const measure = (a: Finger, b: Finger): typeof were => ({
+    apart: Math.hypot(b.x - a.x, b.y - a.y),
+    round: Math.atan2(b.y - a.y, b.x - a.x),
+  });
+
+  /** One of two fingers has moved: find out what they are doing, or do it. */
+  const twoFingersMoved = (): void => {
+    if (!first || !second) return;
+    const now = measure(first, second);
+    // The short way round, so that passing 180 degrees is not a full turn back.
+    let turn = now.round - were.round;
+    if (turn > Math.PI) turn -= 2 * Math.PI;
+    if (turn < -Math.PI) turn += 2 * Math.PI;
+    if (gesture === 'waiting') {
+      // How far each finger has come, and how far they have come apart. Going
+      // the same way they are the right button, and otherwise the wheel.
+      const ax = first.x - began.ax;
+      const ay = first.y - began.ay;
+      const bx = second.x - began.bx;
+      const by = second.y - began.by;
+      const less = Math.min(Math.hypot(ax, ay), Math.hypot(bx, by));
+      const parted = Math.hypot(bx - ax, by - ay);
+      // One finger still and one moving is a pinch against a thumb, and it is
+      // also every drag for the moment before the second finger's news comes
+      // in. So that one waits longer than the rest to be believed.
+      const sure = less > GESTURE_SLOP / 2 || parted > GESTURE_SLOP * 2.5 || !uses.right;
+      if (uses.right && less > GESTURE_SLOP && parted <= less) {
+        gesture = 'drag';
+        setButtons(SECONDARY, true);
+      } else if (uses.wheel && parted > GESTURE_SLOP && sure) {
+        gesture = 'wheel';
+        // From here, so the slop is not spent as a notch the moment it is passed.
+        Object.assign(were, now);
+      }
+      return;
+    }
+    if (gesture !== 'wheel') return;
+    // Apart is the wheel rolled away, which makes more of things in every toy
+    // here, and clockwise is the wheel rolled toward, which turns them that way.
+    const travel = (were.apart - now.apart) * PINCH_PIXELS + turn * TWIST_PIXELS;
+    Object.assign(were, now);
+    wheelAccum += travel;
+    creep(travel);
+  };
+
+  /** A second finger has come down beside the one that pressed. */
+  const secondDown = (event: PointerEvent): void => {
+    if (!first || second || event.pointerType !== 'touch') return;
+    if (!uses.right && !uses.wheel) return;
+    second = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    Object.assign(were, measure(first, second));
+    Object.assign(began, { ax: first.x, ay: first.y, bx: second.x, by: second.y });
+    if (uses.wheel) {
+      // Either, until they move. The first finger's press is over meanwhile.
+      gesture = 'waiting';
+      setButtons(0, true);
+    } else {
+      // Nothing else it could be, and held still it is a right button held still.
+      gesture = 'drag';
+      setButtons(SECONDARY, true);
+    }
+  };
+
+  /** The second finger has lifted, and the first is still down. */
+  const secondUp = (): void => {
+    // Down and up without going anywhere: a right click, where the first one is.
+    if (gesture === 'waiting' && uses.right) setButtons(SECONDARY, true);
+    second = null;
+    gesture = 'over';
+    setButtons(0, true);
+  };
+
   const onMove = (event: PointerEvent): void => {
-    if (stray(event)) return;
+    if (stray(event)) {
+      if (second?.id !== event.pointerId) return;
+      second.x = event.clientX;
+      second.y = event.clientY;
+      twoFingersMoved();
+      return;
+    }
     toBuffer(event);
-    state.inside = true;
-    setButtons(engaged ? event.buttons : 0);
+    setOver(true);
+    if (first) {
+      first.x = event.clientX;
+      first.y = event.clientY;
+    }
+    setButtons(holds(event), first !== null);
+    twoFingersMoved();
   };
 
   const onDown = (event: PointerEvent): void => {
-    if (stray(event)) return;
+    if (stray(event)) {
+      secondDown(event);
+      return;
+    }
     toBuffer(event);
     engaged = true;
     owner = event.pointerId;
-    setButtons(event.buttons);
-    state.inside = true;
+    first =
+      event.pointerType === 'touch'
+        ? { id: event.pointerId, x: event.clientX, y: event.clientY }
+        : null;
+    second = null;
+    gesture = 'none';
+    setButtons(holds(event));
+    setOver(true);
     // Keep receiving moves if the drag wanders off the canvas.
     canvas.setPointerCapture(event.pointerId);
   };
@@ -170,15 +352,32 @@ export function createPointerTracker(canvas: HTMLCanvasElement): PointerTracker 
   };
 
   const onUp = (event: PointerEvent): void => {
-    if (stray(event)) return;
+    if (stray(event)) {
+      if (second?.id === event.pointerId) secondUp();
+      return;
+    }
     toBuffer(event);
-    setButtons(engaged ? event.buttons : 0);
+    if (first) {
+      // Both fingers lifting from where they came down is a right click too,
+      // whichever of them leaves first.
+      if (gesture === 'waiting' && uses.right) setButtons(SECONDARY, true);
+      setButtons(0);
+    } else {
+      setButtons(engaged ? event.buttons : 0);
+    }
     release(event);
   };
 
   // A cancelled press carries no useful position, so it ends where it last was.
   const onCancel = (event: PointerEvent): void => {
-    if (stray(event)) return;
+    if (stray(event)) {
+      if (second?.id === event.pointerId) {
+        // Taken away, not lifted, so it is no click.
+        gesture = 'over';
+        secondUp();
+      }
+      return;
+    }
     setButtons(0);
     release(event);
   };
@@ -189,13 +388,14 @@ export function createPointerTracker(canvas: HTMLCanvasElement): PointerTracker 
     // Otherwise x, y stay at the origin and a toy would act on a corner.
     if (stray(event)) return;
     toBuffer(event);
-    setButtons(engaged ? event.buttons : 0);
-    state.inside = true;
+    setButtons(holds(event), first !== null);
+    setOver(true);
   };
 
   const onLeave = (): void => {
-    // A captured drag still counts as inside; only a genuine hover exit clears it.
-    if (spans[spans.length - 1].buttons === 0) state.inside = false;
+    // A captured drag still counts as inside; only a genuine hover exit clears
+    // it. Fingers in a gesture hold no button and have not left either.
+    if (spans[spans.length - 1].buttons === 0 && !first) setOver(false);
   };
 
   const onWheel = (event: WheelEvent): void => {
@@ -214,13 +414,7 @@ export function createPointerTracker(canvas: HTMLCanvasElement): PointerTracker 
       notchTravel = 0;
     } else {
       // A trackpad or a free-spinning wheel sends a stream of small deltas.
-      // Turning back drops the partial notch, or the first notch of the new
-      // direction would be spent undoing it.
-      if (travel * notchTravel < 0) notchTravel = 0;
-      notchTravel += travel;
-      const whole = Math.trunc(notchTravel / NOTCH_PIXELS);
-      notchAccum += whole;
-      notchTravel -= whole * NOTCH_PIXELS;
+      creep(travel);
     }
   };
 
@@ -326,6 +520,18 @@ export function createPointerTracker(canvas: HTMLCanvasElement): PointerTracker 
       wheelAccum = 0;
       state.notches = notchAccum;
       notchAccum = 0;
+      lent = turned;
+      turned = false;
+      state.inside = over || lent;
+    },
+    finger(right: boolean): void {
+      fingerButton = right ? SECONDARY : PRIMARY;
+    },
+    turn(notches: number): void {
+      wheelAccum += notches * NOTCH_PIXELS;
+      notchAccum += notches;
+      notchTravel = 0;
+      turned = true;
     },
     dispose(): void {
       canvas.removeEventListener('pointermove', onMove);

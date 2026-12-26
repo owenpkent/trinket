@@ -108,9 +108,12 @@ the switch on the panel: each toy remembers its own.
 
 The site also opens on a phone or a tablet. The shelf and the controls fit the
 screen and a finger, and the panel starts along the bottom when the phone is
-upright and at the side when it is turned over. The toys themselves are still made
-for a mouse: anything a toy does with the right button, the wheel or a cursor that
-is only passing over has no finger equivalent yet.
+upright and at the side when it is turned over. Where a toy uses the right button
+or the wheel, buttons for them sit in the bottom left corner of the toy: a switch
+that makes your finger the right button, and a pair that turn the wheel a notch.
+Two fingers do the same without them: drag with two for the right button, and
+pinch or twist for the wheel. What a toy does with a cursor that is only passing
+over has no finger equivalent.
 
 Save picture, at the bottom right of every toy, saves it as a PNG with your other
 downloads.
