@@ -7,6 +7,7 @@ import ferrofluid from './ferrofluid';
 import hourglasses from './hourglasses';
 import kaleidoscope from './kaleidoscope';
 import lavaLamp from './lava-lamp';
+import liquidLight from './liquid-light';
 import newtonsCradle from './newtons-cradle';
 import ripplePool from './ripple-pool';
 import spinner from './spinner';
@@ -32,6 +33,7 @@ for (const toy of [
   hourglasses,
   drawingGears,
   kaleidoscope,
+  liquidLight,
 ]) {
   registerToy(toy);
 }

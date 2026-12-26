@@ -92,6 +92,17 @@ All notable changes to this project are documented here. The format follows
   so the pattern opens and folds; right-drag turns it by hand. The wheel sets how
   many points there are, from 3 to 16. Six sets of colours. It opens with a figure
   and draws on by itself while nobody does, which "Draw by itself" turns off.
+- **Liquid Light**: dyed oil and dyed water in a dish on a lamp, as projected behind
+  bands in the 1960s. The two never mix: the oil keeps its round, dark edges while
+  the dyes in the water marble into each other. Move to stir, hold the left button to
+  pour, and hold the right one to press the glass, which spreads the liquid until you
+  let go. The wheel picks one of eight bottles. Three dishes: backlit, a warm
+  projector full of round drops, and two dishes shining on one wall. Left alone, the
+  lamp keeps it moving, a drop falls in now and then, and colour seeps in where the
+  dish has been stirred flat.
+- **Render targets** in the SDK: `createRenderTarget()` and `createRenderPair()`,
+  textures of floating-point numbers to draw into and read back, for toys that
+  simulate on the graphics chip.
 - **Three panel styles**: a toy's controls are a column at the side, a bar along
   the bottom, or a row of dials, and a switch on the panel picks one for each toy,
   which is remembered. The panel used to lie over the toy; now the toy makes room
