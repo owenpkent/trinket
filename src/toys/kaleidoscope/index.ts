@@ -59,6 +59,8 @@ const PALETTE_RUN = 5;
 const HASTE = 900;
 /** The least that haste leaves of a mark. */
 const LEAST = 0.22;
+/** The widest a line can be set to. */
+const WIDEST = 24;
 /** What holding the button does for a line. */
 const HELD_WIDTH = 2;
 const HELD_LIFE = 2.5;
@@ -121,7 +123,7 @@ export default defineToy({
       unit: 's',
       help: 'How long a slow line stays. A quick one is gone sooner.',
     },
-    { id: 'line', type: 'range', label: 'Line', min: 2, max: 24, step: 1, default: 16 },
+    { id: 'line', type: 'range', label: 'Line', min: 2, max: WIDEST, step: 1, default: 16 },
     {
       id: 'turning',
       type: 'range',
@@ -211,6 +213,8 @@ export default defineToy({
     /** Canvas pixels to one length. */
     let unit = 1;
     let reach = 1;
+    /** Further from the middle than this, not even the widest line shows. */
+    let sight = 1;
     let builtFor = 0;
     let ground: CanvasGradient | string = BACKGROUND;
 
@@ -262,20 +266,28 @@ export default defineToy({
     /** Draw from one place to another. The line goes on if the last one ended there. */
     const draw = (x0: number, y0: number, x1: number, y1: number, held: boolean, dt: number) => {
       const long = Math.hypot(x1 - x0, y1 - y0);
-      const goesOn = down && held === heldPen && Math.hypot(x0 - penX, y0 - penY) < 0.5 * ctx.dpr;
+      // While a hand rests, the end of its line can fade, and then there is nothing to go on with.
+      down &&= count >= 2 && held === heldPen && Math.hypot(x0 - penX, y0 - penY) < 0.5 * ctx.dpr;
       // A line starts as fast as the hand is, or each one would start with a blot.
-      haste = goesOn ? damp(haste, long / dt, 14, dt) : long / dt;
+      haste = down ? damp(haste, long / dt, 14, dt) : long / dt;
       heldPen = held;
-      if (!goesOn) {
-        addPoint(x0, y0, true);
-        addPoint(x0, y0, false);
-      }
-      down = true;
       const steps = Math.max(1, Math.ceil(long / (SPACING * unit)));
+      const stepX = (x1 - x0) / steps;
+      const stepY = (y1 - y0) / steps;
       for (let i = 1; i <= steps; i++) {
-        const x = x0 + ((x1 - x0) * i) / steps;
-        const y = y0 + ((y1 - y0) * i) / steps;
+        const x = x0 + stepX * i;
+        const y = y0 + stepY * i;
         run += long / steps / radius / PALETTE_RUN;
+        // A held line can go far out of the window. There it would only use up the ring.
+        if (Math.hypot(x - cx, y - cy) > sight) {
+          down = false;
+          continue;
+        }
+        if (!down) {
+          addPoint(x - stepX, y - stepY, true);
+          addPoint(x - stepX, y - stepY, false);
+          down = true;
+        }
         // The last point goes along with the pen until it is far enough from the one before.
         const before = slot(count - 2);
         const last = slot(count - 1);
@@ -307,6 +319,7 @@ export default defineToy({
       radius = Math.max(1, Math.min(cx, ctx.height - cy));
       unit = radius / DRAWN_FOR;
       reach = Math.ceil(Math.hypot(cx, cy)) + 1;
+      sight = reach + (WIDEST * HELD_WIDTH + EDGE + SPACING) * unit;
       builtFor = 0;
       near.width = Math.max(1, Math.round(ctx.width / 4));
       near.height = Math.max(1, Math.round(ctx.height / 4));

@@ -98,6 +98,40 @@ describe('Kaleidoscope', () => {
     expect(widest(run)).toBeGreaterThan(10);
   });
 
+  it('draws again from the first small movement after a rest that outlasted the line', () => {
+    const run = empty({ lasts: 2 });
+    run.event('move', 400, 200, 0);
+    run.tick(2);
+    run.event('move', 402, 200, 0);
+    run.tick();
+    expect(widest(run)).toBeGreaterThan(0);
+    run.tick(150);
+    expect(widths(run)).toEqual([]);
+    run.event('move', 404, 200, 0);
+    run.tick();
+    expect(widest(run)).toBeGreaterThan(0);
+  });
+
+  it('keeps the figure when a held line goes far out of the window and back', () => {
+    const run = empty({ lasts: 30 });
+    run.resize(420, 320);
+    stroke(run, -3, 60);
+    const before = widths(run).length;
+    expect(before).toBeGreaterThan(20);
+    run.event('move', 380, 200, 0);
+    run.tick(2);
+    run.event('down', 380, 200, LEFT);
+    for (const x of [3000, 380, 3000, 380, 3000]) {
+      run.event('move', x, 200, LEFT);
+      run.tick();
+    }
+    // Every bit that is still drawn at full width is one the ring did not have to drop.
+    const after = widths(run);
+    expect(after.length).toBeGreaterThan(before);
+    expect(after.slice(0, before).every((width) => width > 1)).toBe(true);
+    run.event('up', 3000, 200, 0);
+  });
+
   it('does not join where the cursor left to where it comes back', () => {
     const run = empty();
     run.event('move', 300, 200, 0);
