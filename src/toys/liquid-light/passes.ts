@@ -102,7 +102,7 @@ vec3 waterDye(vec2 p) {
   float blue = 0.22 + 1.9 * smoothstep(0.32, 0.62, m) * (0.55 + 0.9 * fine);
   blue *= 1.0 - 0.6 * smoothstep(0.55, 0.68, n);
   float yellow = 1.25 * smoothstep(0.46, 0.60, n) * (0.35 + 1.1 * fine)
-               + 0.7 * smoothstep(0.42, 0.3, m) * smoothstep(0.4, 0.6, fbm(q * 0.8 + 21.0));
+               + 0.7 * (1.0 - smoothstep(0.3, 0.42, m)) * smoothstep(0.4, 0.6, fbm(q * 0.8 + 21.0));
   return blue * vec3(2.21, 0.64, 0.03) + yellow * vec3(0.0, 0.12, 2.6);
 }
 vec3 oilDye(vec2 p) {
@@ -273,8 +273,8 @@ export const MOVE_DYES =
   `uniform sampler2D uVel, uWater, uOil, uSmall, uSmallOil, uFreshWater, uFreshOil;
 layout(location = 0) out vec4 water;
 layout(location = 1) out vec4 oil;
-// Stirred for long enough, any colours become one. Where a dish has gone flat, new
-// colour seeps in. Where there is still something to see it is left alone.
+// Stirred for long enough, any colours become one. So new colour seeps in: quickly where
+// a dish has gone flat, and everywhere else so slowly that it takes minutes to show.
 vec3 seep(vec3 v, vec3 mean, vec3 fresh) {
   float dull = 1.0 - smoothstep(0.2, 1.0, length(v - mean));
   return mix(v, fresh, uDt * (dull / 14.0 + 0.002));
@@ -389,7 +389,7 @@ vec3 dish(vec2 u, float blur) {
   // One liquid lies a little over the other, and there both dyes take their light away.
   float under = smoothstep(0.06, 0.5, around) * (1.0 - oil) * (0.12 + 0.88 * side * side)
               * (0.35 + 1.1 * noise(u * wide * 3.0 + uSeed));
-  float over = smoothstep(0.88, 0.5, around) * (1.0 - water) * 0.18;
+  float over = (1.0 - smoothstep(0.5, 0.88, around)) * (1.0 - water) * 0.18;
   vec3 dye = l * max(oil, under) + w * max(water, over) + vec3(0.9, 0.7, 0.35) * under * under;
   // Pressed thin, it lets more light through.
   float p = length(u * wide - uPressed.xy) / 0.24;

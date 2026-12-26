@@ -129,7 +129,7 @@ export interface RenderPair {
   /** Draw into this one, and then `swap()`. */
   readonly to: RenderTarget;
   swap(): void;
-  /** Change the size and keep what is in it, stretched to fit. */
+  /** Change the size and keep what is in it, stretched to fit. If it throws, nothing changed. */
   resize(width: number, height: number): void;
   dispose(): void;
 }
@@ -149,6 +149,7 @@ export function createRenderTarget(
   const height = Math.max(1, Math.round(options.height));
   const internal = { r16f: gl.R16F, rg16f: gl.RG16F, rgba16f: gl.RGBA16F, rgba32f: gl.RGBA32F };
   const between = filter === 'linear' ? gl.LINEAR : gl.NEAREST;
+  const betweenSmaller = filter === 'linear' ? gl.LINEAR_MIPMAP_NEAREST : gl.NEAREST_MIPMAP_NEAREST;
   const levels = mipmaps ? 1 + Math.floor(Math.log2(Math.max(width, height))) : 1;
 
   const framebuffer = gl.createFramebuffer();
@@ -157,7 +158,7 @@ export function createRenderTarget(
     const texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.texStorage2D(gl.TEXTURE_2D, levels, internal[format], width, height);
-    const smaller = mipmaps ? gl.LINEAR_MIPMAP_NEAREST : between;
+    const smaller = mipmaps ? betweenSmaller : between;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, smaller);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, between);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -205,8 +206,17 @@ export function createRenderTarget(
 }
 
 export function createRenderPair(gl: WebGL2RenderingContext, options: TargetOptions): RenderPair {
-  let from = createRenderTarget(gl, options);
-  let to = createRenderTarget(gl, options);
+  /** Both or neither: a pair that throws has given back what it made. */
+  const makeBoth = (size: TargetOptions): [RenderTarget, RenderTarget] => {
+    const one = createRenderTarget(gl, size);
+    try {
+      return [one, createRenderTarget(gl, size)];
+    } catch (error) {
+      one.dispose();
+      throw error;
+    }
+  };
+  let [from, to] = makeBoth(options);
   return {
     get from() {
       return from;
@@ -218,13 +228,11 @@ export function createRenderPair(gl: WebGL2RenderingContext, options: TargetOpti
       [from, to] = [to, from];
     },
     resize(width, height) {
-      const size = { ...options, width, height };
-      const next = createRenderTarget(gl, size);
-      next.copy(from);
+      const next = makeBoth({ ...options, width, height });
+      next[0].copy(from);
       from.dispose();
       to.dispose();
-      from = next;
-      to = createRenderTarget(gl, size);
+      [from, to] = next;
     },
     dispose() {
       from.dispose();

@@ -115,8 +115,9 @@ flow already opens like that.
   graphics chip was rounding every stored number down, sixty times a second. Rounding
   up or down by chance in the shader cured it.
 - **Then came the mud**, as in the real ones: three minutes of stirring made one flat
-  green. Now fresh colour seeps in, and only where the dish has gone flat, so what was
-  just poured is left alone.
+  green. Now fresh colour seeps in. Where the dish has gone flat, most of it is
+  new within fifteen seconds. Everywhere else, also in what was just poured, it is a
+  fifth of a percent a second: too slow to see, but half of it is new after six minutes.
 - **Oil that is nearly pure breaks into speckle** when it is only squeezed apart. It
   also needs a small push to become wholly oil or wholly water.
 - **The dish does not follow the window.** It is always 16 by 9, and the window shows as

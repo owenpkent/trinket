@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { createRenderPair, createRenderTarget } from '../src/sdk/gl';
 
-/** A WebGL2 context that notes what is asked of it. */
-function fakeGl({ floats = true, complete = true } = {}) {
+/** A WebGL2 context that notes what is asked of it, and can refuse the nth target. */
+function fakeGl({ floats = true, complete = true, refuse = 0 } = {}) {
   const calls: string[] = [];
   let made = 0;
+  let checks = 0;
   const gl = new Proxy({} as Record<string, unknown>, {
     get: (_, key: string) => {
       if (key === 'COLOR_ATTACHMENT0') return 100;
@@ -12,7 +13,10 @@ function fakeGl({ floats = true, complete = true } = {}) {
       return (...args: unknown[]) => {
         calls.push(`${key}(${args.map((arg) => (arg as { name?: string })?.name ?? arg).join()})`);
         if (key === 'getExtension') return floats ? {} : null;
-        if (key === 'checkFramebufferStatus') return complete ? 'FRAMEBUFFER_COMPLETE' : 'BAD';
+        if (key === 'checkFramebufferStatus') {
+          checks++;
+          return complete && checks !== refuse ? 'FRAMEBUFFER_COMPLETE' : 'BAD';
+        }
         if (key.startsWith('create')) return { name: `${key.slice(6)}${made++}` };
         return null;
       };
@@ -42,6 +46,43 @@ describe('render targets', () => {
     expect(createRenderTarget(gl, { ...options, mipmaps: true }).textures).toHaveLength(2);
     expect(calls).toContain('texStorage2D(TEXTURE_2D,4,RGBA16F,8,4)');
     expect(calls).toContain('texStorage2D(TEXTURE_2D,4,R16F,8,4)');
+  });
+
+  it('reads only at the pixels of the smaller copies too, when asked to', () => {
+    const smaller = (filter: 'linear' | 'nearest'): string | undefined => {
+      const { gl, calls } = fakeGl();
+      createRenderTarget(gl, { ...options, filter, mipmaps: true });
+      return calls.find((c) => c.includes('TEXTURE_MIN_FILTER'));
+    };
+    expect(smaller('nearest')).toBe(
+      'texParameteri(TEXTURE_2D,TEXTURE_MIN_FILTER,NEAREST_MIPMAP_NEAREST)',
+    );
+    expect(smaller('linear')).toBe(
+      'texParameteri(TEXTURE_2D,TEXTURE_MIN_FILTER,LINEAR_MIPMAP_NEAREST)',
+    );
+  });
+
+  it('gives the first of a pair back when the second is refused', () => {
+    const { gl, count } = fakeGl({ refuse: 2 });
+    expect(() => createRenderPair(gl, options)).toThrow(/could not draw/);
+    expect(count('createTexture')).toBe(4);
+    expect(count('deleteTexture')).toBe(4);
+    expect(count('deleteFramebuffer')).toBe(2);
+  });
+
+  it.each([3, 4])('keeps the pair it had when a resize is refused at target %i', (refuse) => {
+    const { gl, calls, count } = fakeGl({ refuse });
+    const pair = createRenderPair(gl, options);
+    const { from, to } = pair;
+    expect(() => pair.resize(16, 10)).toThrow(/could not draw/);
+    expect(pair.from).toBe(from);
+    expect(pair.to).toBe(to);
+    for (const { name } of [...from.textures, ...to.textures] as { name: string }[]) {
+      expect(calls).not.toContain(`deleteTexture(${name})`);
+    }
+    pair.dispose();
+    expect(count('deleteTexture')).toBe(count('createTexture'));
+    expect(count('deleteFramebuffer')).toBe(count('createFramebuffer'));
   });
 
   it('swaps what is read and what is drawn', () => {

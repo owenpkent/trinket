@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import liquidLight, { fitDish } from '../src/toys/liquid-light';
+import * as passes from '../src/toys/liquid-light/passes';
 import { runToy, type ToyRun } from './toy-harness';
 
 const LEFT = 1;
@@ -32,6 +33,18 @@ describe('the dish behind the canvas', () => {
       expect(fit.y(h)).toBeGreaterThanOrEqual(-1e-9);
       expect(fit.y(0)).toBeGreaterThan(fit.y(h));
     }
+  });
+});
+
+describe('the shaders', () => {
+  it('never give smoothstep its edges the wrong way round, which GLSL leaves undefined', () => {
+    const number = String.raw`\s*(-?[\d.]+)\s*`;
+    const ramp = new RegExp(String.raw`smoothstep\(${number},${number},`, 'g');
+    const ramps = Object.values(passes).flatMap((source) =>
+      typeof source === 'string' ? [...source.matchAll(ramp)] : [],
+    );
+    expect(ramps.length).toBeGreaterThan(10);
+    expect(ramps.filter(([, low, high]) => Number(low) >= Number(high)).map(String)).toEqual([]);
   });
 });
 
