@@ -5,6 +5,7 @@ import drawingGears from '../src/toys/drawing-gears';
 import fallingSand from '../src/toys/falling-sand';
 import ferrofluid from '../src/toys/ferrofluid';
 import hourglasses from '../src/toys/hourglasses';
+import kaleidoscope from '../src/toys/kaleidoscope';
 import lavaLamp from '../src/toys/lava-lamp';
 import newtonsCradle from '../src/toys/newtons-cradle';
 import ripplePool from '../src/toys/ripple-pool';
@@ -75,6 +76,13 @@ const cases: Case[] = [
   },
   { name: 'Drawing Gears', toy: drawingGears, at: [700, 250], way: [40, 60], buttons: [LEFT] },
   { name: 'Bubble Wrap', toy: bubbleWrap, at: [500, 300], way: [200, 0], buttons: [LEFT] },
+  {
+    name: 'Kaleidoscope',
+    toy: kaleidoscope,
+    at: [500, 300],
+    way: [200, 0],
+    buttons: [LEFT, RIGHT],
+  },
   { name: 'Lava Lamp', toy: lavaLamp, at: [550, 560], way: [60, 0], buttons: [LEFT, RIGHT] },
   { name: 'Ferrofluid', toy: ferrofluid, at: [480, 330], way: [60, 0], buttons: [LEFT, RIGHT] },
   { name: 'Ripple Pool', toy: ripplePool, at: [500, 300], way: [60, 0], buttons: [LEFT, RIGHT] },

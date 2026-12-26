@@ -42,6 +42,7 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
   </tr>
   <tr>
     <td width="50%"><img src="docs/media/drawing-gears.png" alt="Drawing Gears" /></td>
+    <td width="50%"><img src="docs/media/kaleidoscope.png" alt="Kaleidoscope" /></td>
   </tr>
 </table>
 
@@ -60,6 +61,7 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
 | **Sand Table**      | A steel ball drifts and morphs through sand, forever. Drag to steer it, click for a new figure.          |
 | **Hourglasses**     | Brass hourglasses that turn themselves over. Set the time on a dial, click to flip, drag to turn it.     |
 | **Drawing Gears**   | Toothed gears of any shape roll round a ring and draw. Drag one in, pick a pen, click a line to edit it. |
+| **Kaleidoscope**    | Woven ribbons between mirrors. Move to draw, hold for bolder, right-drag to turn it, wheel for points.   |
 
 Every toy is one file plus, at most, one shader. That is on purpose: the interesting
 part of this project is that adding the next toy should take an afternoon.

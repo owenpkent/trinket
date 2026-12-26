@@ -85,6 +85,13 @@ All notable changes to this project are documented here. The format follows
   lines, and the next one drawn after that replaces the first. A small window
   shows one side of the bench at a time, at a size that can be read and pressed.
   The research behind it is in `docs/SPIROGRAPHS.md`.
+- **Kaleidoscope**: ribbons of colour woven between mirrors. Move to draw, with no
+  button at all, or hold the left button for a line that is bolder and lasts
+  longer. A line thins to a hair as it goes, and a quick flick leaves a thinner
+  mark that is gone sooner. The mirrors stand still while what is inside turns,
+  so the pattern opens and folds; right-drag turns it by hand. The wheel sets how
+  many points there are, from 3 to 16. Six sets of colours. It opens with a figure
+  and draws on by itself while nobody does, which "Draw by itself" turns off.
 - **Three panel styles**: a toy's controls are a column at the side, a bar along
   the bottom, or a row of dials, and a switch on the panel picks one for each toy,
   which is remembered. The panel used to lie over the toy; now the toy makes room

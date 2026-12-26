@@ -16,10 +16,6 @@ file against [the toy API](docs/TOY_API.md).
 
 Small, well-understood, and you can see it working within an hour.
 
-**Kaleidoscope** `2d`
-Mirror the pointer trail into six or twelve wedges. Trivially simple and
-disproportionately satisfying. The interesting decision is how the trail fades.
-
 **Gravity Wells** `2d`
 Particles orbiting a cursor that attracts them. Everyone has written this; the
 version worth having is the one where the trails are beautiful and the particles
@@ -100,7 +96,5 @@ and `shell` labels.
 
 - **Render targets in the SDK.** Three toys on this list need ping-pong
   framebuffers. Right now each would hand-roll it.
-- **A screenshot button.** Save the canvas to a PNG. Awkward in the desktop
-  build, which is exactly why it belongs in the shell rather than in a toy.
 - **A shelf that is not one flat grid** once there are more than about a dozen
   toys.
