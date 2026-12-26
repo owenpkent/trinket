@@ -145,6 +145,17 @@ export function createRenderTarget(
     );
   }
   const { formats, filter = 'linear', mipmaps = false } = options;
+  // The driver calls a framebuffer complete in both of these cases, and then leaves
+  // textures undrawn or reads them as black.
+  const most = gl.getParameter(gl.MAX_DRAW_BUFFERS) as number;
+  if (formats.length > most) {
+    throw new Error(
+      `Trinket: this pass draws to ${formats.length} textures at once, and this graphics driver can do ${most}.`,
+    );
+  }
+  if (filter === 'linear' && formats.includes('rgba32f')) {
+    throw new Error("Trinket: an 'rgba32f' texture can only be read with filter: 'nearest'.");
+  }
   const width = Math.max(1, Math.round(options.width));
   const height = Math.max(1, Math.round(options.height));
   const internal = { r16f: gl.R16F, rg16f: gl.RG16F, rgba16f: gl.RGBA16F, rgba32f: gl.RGBA32F };

@@ -75,6 +75,8 @@ export function runToy(
         if (/^[A-Z][A-Z0-9_]*$/.test(key)) return key;
         if (/^get\w+Parameter$/.test(key)) return () => true;
         if (key === 'getExtension') return () => ({ loseContext: () => {} });
+        if (key === 'getParameter')
+          return (name: string) => (name === 'MAX_DRAW_BUFFERS' ? 8 : null);
         if (key === 'checkFramebufferStatus') return () => 'FRAMEBUFFER_COMPLETE';
         if (key.startsWith('create')) return () => ({ addColorStop: () => {} });
         return (...args: unknown[]) => {

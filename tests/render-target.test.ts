@@ -12,6 +12,7 @@ function fakeGl({ floats = true, complete = true, refuse = 0 } = {}) {
       if (/^[A-Z][A-Z0-9_]*$/.test(key)) return key;
       return (...args: unknown[]) => {
         calls.push(`${key}(${args.map((arg) => (arg as { name?: string })?.name ?? arg).join()})`);
+        if (key === 'getParameter') return args[0] === 'MAX_DRAW_BUFFERS' ? 8 : null;
         if (key === 'getExtension') return floats ? {} : null;
         if (key === 'checkFramebufferStatus') {
           checks++;
@@ -39,6 +40,22 @@ describe('render targets', () => {
     expect(() => createRenderTarget(gl, options)).toThrow(/rgba16f, r16f at 8 by 4 \(BAD\)/);
     expect(count('deleteTexture')).toBe(2);
     expect(count('deleteFramebuffer')).toBe(1);
+  });
+
+  it('makes as many textures as the driver can draw to at once, and refuses one more', () => {
+    const some = (n: number) => ({ width: 8, height: 4, formats: Array(n).fill('rgba16f') });
+    expect(createRenderTarget(fakeGl().gl, some(8)).textures).toHaveLength(8);
+    const { gl, count } = fakeGl();
+    expect(() => createRenderTarget(gl, some(9))).toThrow(/9 textures at once.* 8/);
+    expect(count('createTexture') + count('createFramebuffer')).toBe(0);
+  });
+
+  it('refuses to read between the pixels of a 32-bit texture', () => {
+    const { gl, count } = fakeGl();
+    const big = { width: 8, height: 4, formats: ['rgba32f'] as const };
+    expect(() => createRenderTarget(gl, big)).toThrow(/rgba32f.*'nearest'/);
+    expect(count('createTexture')).toBe(0);
+    expect(createRenderTarget(gl, { ...big, filter: 'nearest' }).textures).toHaveLength(1);
   });
 
   it('makes a texture for each format, with room for smaller copies when asked', () => {

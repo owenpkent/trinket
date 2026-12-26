@@ -443,7 +443,9 @@ field.dispose();
 - `createRenderTarget` makes one, for what is drawn and read within a tick. Both throw a
   clear message when the driver cannot do it.
 - More than one format gives as many textures, drawn to at once with
-  `layout(location = 1) out vec4`. `mipmaps: true` leaves room for `gl.generateMipmap`.
+  `layout(location = 1) out vec4`. Every driver can do four, and asking for more than this
+  one can do throws. `mipmaps: true` leaves room for `gl.generateMipmap`.
+- `rgba32f` needs `filter: 'nearest'`, and throws without it.
 - `pair.resize(width, height)` keeps what is in it, stretched to fit. If the driver refuses
   the new size it throws, and the pair is still the old one. A grid that does not depend
   on the window needs no resize at all: Liquid Light shows as much of its dish as covers
