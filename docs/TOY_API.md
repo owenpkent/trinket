@@ -284,6 +284,11 @@ the column. A style the user picks is kept for the kind of window it was picked 
 upright, on its side, or roomier than either. So a phone has one for each way up,
 and neither touches what a desktop window has.
 
+A dial marks the positions it snaps to. A range with 21 positions or fewer gets a mark
+for each, and one click or wheel notch moves it by one. A range with more gets one mark,
+at its default, and the dial catches there as it is turned past. So a coarser `step` is
+the way to give a control clear positions.
+
 On a touch screen the controls are 44px tall, so a dock is taller there than the
 same dock under a mouse. The bar at the top keeps to its 60 pixels there too.
 

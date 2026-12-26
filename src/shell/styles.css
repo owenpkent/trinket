@@ -629,6 +629,17 @@ a {
   stroke: var(--accent);
 }
 
+.panel-dial-tick {
+  fill: none;
+  stroke: color-mix(in srgb, var(--text) 45%, var(--bg-raised));
+  stroke-width: 1.2;
+}
+
+.panel-dial-home {
+  stroke: var(--text);
+  stroke-width: 2;
+}
+
 .panel-dial-cap {
   fill: color-mix(in srgb, var(--text) 17%, var(--bg-raised));
   stroke: color-mix(in srgb, var(--text) 30%, var(--bg-raised));

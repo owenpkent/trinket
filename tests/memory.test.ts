@@ -12,7 +12,7 @@ import {
   trackToy,
 } from '../src/shell/memory';
 import { panelForRoom, roomOf } from '../src/shell/panel';
-import { nudgeOf, snapToStep } from '../src/shell/range';
+import { marksOf, nudged, nudgeOf, snapToStep, turned } from '../src/shell/range';
 import lavaLamp from '../src/toys/lava-lamp';
 import { runToy } from './toy-harness';
 
@@ -297,5 +297,38 @@ describe('one click on a control', () => {
     let value = heat.min;
     for (let i = 0; i < 25; i++) value = snapToStep(heat, value + nudgeOf(heat));
     expect(value).toBe(2.2);
+  });
+});
+
+describe('what a dial snaps to', () => {
+  const range = (min: number, max: number, step: number, home: number) =>
+    ({ id: 'r', type: 'range', label: 'R', min, max, step, default: home }) as const;
+  const few = range(3, 7, 1, 5);
+  const many = range(0, 100, 1, 42);
+
+  it('marks every position where there are few, and only the default where there are many', () => {
+    expect(marksOf(few)).toEqual([3, 4, 5, 6, 7]);
+    expect(marksOf(range(0, 1, 0.05, 0.15))).toHaveLength(21);
+    expect(marksOf(many)).toEqual([42]);
+  });
+
+  it('stops a click at the default, and goes on with the next one', () => {
+    expect(nudged(many, 40, 1)).toBe(42);
+    expect(nudged(many, 42, 1)).toBe(47);
+    expect(nudged(many, 44, -1)).toBe(42);
+    expect(nudged(few, 4, 1)).toBe(5);
+    expect(nudged(few, 7, 1)).toBe(7);
+  });
+
+  it('catches on the default as it is turned past, with every value still in reach', () => {
+    expect(turned(many, 30, 0.12)).toBe(42);
+    expect(turned(many, 30, 0.17)).toBe(42);
+    expect(turned(many, 30, 0.19)).toBe(43);
+    expect(turned(many, 60, -0.2)).toBe(42);
+    const reached = new Set<number>();
+    for (let share = 0; share <= 1.1; share += 0.002) reached.add(turned(many, 0, share));
+    expect(reached.size).toBe(101);
+    // Nothing to catch on where every position has its own mark.
+    expect(turned(few, 3, 0.75)).toBe(6);
   });
 });

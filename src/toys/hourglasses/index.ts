@@ -1308,7 +1308,10 @@ export default defineToy({
       x: 0,
       y: 0,
       r: 1,
+      /** Its setting, 0 to 1 along the scale, and always on one of the times. */
       norm: DEFAULT_TIME / (TIMES.length - 1),
+      /** Where the hand has turned it to, which can be between two of them. */
+      turn: 0,
       shown: DEFAULT_TIME / (TIMES.length - 1),
       held: false,
       hover: 0,
@@ -1882,18 +1885,19 @@ export default defineToy({
       const over = pointer.inside && overDial(pointer.x, pointer.y);
       // A press lands where the button went down, not where the hand is by now.
       const grabbed = pointer.pressed && overDial(pointer.pressX, pointer.pressY);
-      if (grabbed) dial.held = true;
+      if (grabbed) {
+        dial.held = true;
+        dial.turn = dial.norm;
+      }
       const thrown = pointer.pressed && overLever(pointer.pressX, pointer.pressY);
       if (thrown) setRelay(!lever.relay);
       const onLever = pointer.inside && overLever(pointer.x, pointer.y);
       if (dial.held) {
-        // Drag up to turn it up and down to turn it down.
+        // Drag up to turn it up and down to turn it down, from click to click.
         const dy = pointer.stroke.toY - pointer.stroke.fromY;
-        dial.norm = clamp(dial.norm - dy / (DIAL_DRAG * ctx.dpr), 0, 1);
-        if (!pointer.primary) {
-          dial.held = false;
-          dial.norm = timeIndex() / (TIMES.length - 1);
-        }
+        dial.turn = clamp(dial.turn - dy / (DIAL_DRAG * ctx.dpr), 0, 1);
+        dial.norm = Math.round(dial.turn * (TIMES.length - 1)) / (TIMES.length - 1);
+        if (!pointer.primary) dial.held = false;
       }
       if (pointer.notches !== 0 && over) {
         // The wheel clicks the dial round one detent at a time.
@@ -1904,8 +1908,7 @@ export default defineToy({
       dial.hover = damp(dial.hover, over ? 1 : 0, 18, dt);
       dial.press = damp(dial.press, dial.held ? 1 : 0, 26, dt);
       dial.flash = damp(dial.flash, 0, 8, dt);
-      const target = dial.held ? dial.norm : timeIndex() / (TIMES.length - 1);
-      dial.shown = damp(dial.shown, target, 30, dt);
+      dial.shown = damp(dial.shown, dial.norm, 30, dt);
       lever.hover = damp(lever.hover, onLever ? 1 : 0, 18, dt);
       const goal = lever.relay ? 1 : 0;
       lever.shown += clamp(goal - lever.shown, -dt / THROW, dt / THROW);

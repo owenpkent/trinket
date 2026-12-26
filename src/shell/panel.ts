@@ -1,5 +1,5 @@
 import type { Control, PanelStyle, ParamStore, ParamValue, RangeControl } from '@sdk';
-import { nudgeOf, snapToStep, stepOf } from './range';
+import { marksOf, nudged, snapToStep, stepOf, turned } from './range';
 
 /**
  * Renders the control panel for a toy from its declared controls.
@@ -265,8 +265,7 @@ function buildSlider(
   };
   if (!withButtons) return { element: slider, text, show };
 
-  const nudge = (way: number) => (): void =>
-    set(snapToStep(control, get() + way * nudgeOf(control)));
+  const nudge = (way: number) => (): void => set(nudged(control, get(), way));
   const less = makeButton('panel-button panel-nudge', '\u2212', nudge(-1));
   less.setAttribute('aria-label', `Less ${control.label}`);
   const more = makeButton('panel-button panel-nudge', '+', nudge(1));
@@ -287,7 +286,8 @@ const DIAL_CLICK = 4;
 
 /**
  * A dial. Drag it up or right for more and down or left for less, roll the
- * wheel over it, or click its right or left half for a little more or less.
+ * wheel over it, or click its right or left half for a little more or less. The
+ * marks inside the arc are the positions it snaps to; the default's is brighter.
  */
 function buildDial(control: RangeControl, set: (value: number) => void, get: () => number): Widget {
   const at = (angle: number, r: number): string =>
@@ -296,6 +296,13 @@ function buildDial(control: RangeControl, set: (value: number) => void, get: () 
     const end = DIAL_FROM + DIAL_SWEEP * Math.max(share, 0.004);
     return `M${at(DIAL_FROM, 28)}A28 28 0 ${share > 2 / 3 ? 1 : 0} 1 ${at(end, 28)}`;
   };
+
+  const home = snapToStep(control, control.default);
+  const marks = marksOf(control).map((value) => {
+    const angle = DIAL_FROM + DIAL_SWEEP * shareOf(control, value);
+    const kind = value === home ? 'panel-dial-tick panel-dial-home' : 'panel-dial-tick';
+    return `<path class="${kind}" d="M${at(angle, 23)}L${at(angle, 25.4)}" />`;
+  });
 
   const element = document.createElement('div');
   element.className = 'panel-dial';
@@ -308,6 +315,7 @@ function buildDial(control: RangeControl, set: (value: number) => void, get: () 
     <svg viewBox="0 0 64 60" width="62" height="58" aria-hidden="true">
       <path class="panel-dial-track" d="${arc(1)}" />
       <path class="panel-dial-value" />
+      ${marks.join('')}
       <circle class="panel-dial-cap" cx="32" cy="32" r="21.5" />
       <path class="panel-dial-mark" d="M32 24V14" />
     </svg>
@@ -317,7 +325,7 @@ function buildDial(control: RangeControl, set: (value: number) => void, get: () 
   const filled = element.querySelector('.panel-dial-value');
   const mark = element.querySelector('.panel-dial-mark');
 
-  const nudge = (way: number): void => set(snapToStep(control, get() + way * nudgeOf(control)));
+  const nudge = (way: number): void => set(nudged(control, get(), way));
   let held = -1;
   let fromX = 0;
   let fromY = 0;
@@ -338,8 +346,7 @@ function buildDial(control: RangeControl, set: (value: number) => void, get: () 
     const up = fromY - event.clientY;
     if (Math.hypot(right, up) >= DIAL_CLICK) moved = true;
     if (!moved) return;
-    const range = control.max - control.min;
-    set(snapToStep(control, fromValue + ((right + up) / DIAL_DRAG) * range));
+    set(turned(control, fromValue, (right + up) / DIAL_DRAG));
   });
   element.addEventListener('pointerup', (event) => {
     if (event.pointerId !== held) return;

@@ -181,15 +181,18 @@ function tri(s: number): number {
   return (2 / Math.PI) * Math.asin(0.985 * Math.sin(s));
 }
 
-/** A brass dial beside the tray. `norm` is its setting, 0 to 1 along the scale. */
+/**
+ * A brass dial beside the tray. `norm` is its setting, 0 to 1 along the scale,
+ * and always on one of its detents.
+ */
 interface Dial {
   label: string;
   norm: number;
+  /** Where the hand has turned it to, which can be between two detents. */
+  turn: number;
   /** The setting as drawn: it eases after the real one, so a click settles. */
   shown: number;
   detents: number;
-  /** Whether it rests only on its detents. */
-  snap: boolean;
   x: number;
   y: number;
   held: boolean;
@@ -314,19 +317,13 @@ export default defineToy({
     let seenPetals = 0;
 
     /** The dials, top to bottom: Speed, Petals, Drift. */
-    const makeDial = (
-      label: string,
-      norm: number,
-      detents: number,
-      snap: boolean,
-      text: () => string,
-    ): Dial => ({
+    const makeDial = (label: string, norm: number, detents: number, text: () => string): Dial => ({
       text,
       label,
       norm,
+      turn: norm,
       shown: norm,
       detents,
-      snap,
       x: 0,
       y: 0,
       held: false,
@@ -335,36 +332,37 @@ export default defineToy({
       flash: 0,
       scale: document.createElement('canvas'),
     });
-    const at = (dial: Dial): number => Math.round(dial.shown * dial.detents);
-    const speedDial = makeDial('SPEED', 0.5, 16, false, () => {
-      const v = MIN_PACE * (MAX_PACE / MIN_PACE) ** speedDial.shown;
+    const at = (dial: Dial): number => Math.round(dial.norm * dial.detents);
+    const speedDial = makeDial('SPEED', 0.5, 16, () => {
+      const v = MIN_PACE * (MAX_PACE / MIN_PACE) ** speedDial.norm;
       return `${v < 1 ? v.toFixed(2) : v.toFixed(1)}x`;
     });
-    const petalDial = makeDial('PETALS', 0, 12, true, () => {
+    const petalDial = makeDial('PETALS', 0, 12, () => {
       const k = at(petalDial);
       return k === 0 ? 'AUTO' : `${k}`;
     });
-    const figureDial = makeDial('FIGURES', 0, 3, true, () => FIGURE_NAMES[at(figureDial)]);
-    const driftDial = makeDial('DRIFT', 0.5, 20, false, () => {
-      return `${Math.round(driftDial.shown * 100)}%`;
+    const figureDial = makeDial('FIGURES', 0, 3, () => FIGURE_NAMES[at(figureDial)]);
+    const driftDial = makeDial('DRIFT', 0.5, 20, () => {
+      return `${Math.round(driftDial.norm * 100)}%`;
     });
-    // 40 seconds, on a scale from 2 to 90 that runs evenly in ratio.
-    const morphDial = makeDial('MORPH', Math.log(20) / Math.log(45), 20, false, () => {
-      return `${Math.round(2 * 45 ** morphDial.shown)}s`;
+    // 40 seconds, on a scale from 2 to 90 that runs evenly in ratio. Fourteen
+    // detents are what puts one there.
+    const morphDial = makeDial('MORPH', 11 / 14, 14, () => {
+      return `${Math.round(2 * 45 ** morphDial.norm)}s`;
     });
     // Six minutes, on a scale from off to ten minutes in quarter minutes.
-    const everyDial = makeDial('EVERY', 24 / 40, 40, true, () => {
+    const everyDial = makeDial('EVERY', 24 / 40, 40, () => {
       const v = at(everyDial) * 15;
       if (v === 0) return 'OFF';
       return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`;
     });
-    const fadeDial = makeDial('FADE', 0.4, 20, false, () => {
-      return `${Math.round(fadeDial.shown * 100)}%`;
+    const fadeDial = makeDial('FADE', 0.4, 20, () => {
+      return `${Math.round(fadeDial.norm * 100)}%`;
     });
-    const ballDial = makeDial('BALL', (BALL - MIN_BALL) / (MAX_BALL - MIN_BALL), 18, false, () => {
-      return (MIN_BALL + (MAX_BALL - MIN_BALL) * ballDial.shown).toFixed(1);
+    const ballDial = makeDial('BALL', (BALL - MIN_BALL) / (MAX_BALL - MIN_BALL), 18, () => {
+      return (MIN_BALL + (MAX_BALL - MIN_BALL) * ballDial.norm).toFixed(1);
     });
-    const sandDial = makeDial('SAND', 0, 5, true, () => SAND_KEYS[at(sandDial)].toUpperCase());
+    const sandDial = makeDial('SAND', 0, 5, () => SAND_KEYS[at(sandDial)].toUpperCase());
     /** Two columns: how it moves on the left, the rest beside it. */
     const dials: readonly Dial[] = [
       speedDial,
@@ -1347,7 +1345,10 @@ export default defineToy({
       const over = pointer.inside ? dialAt(pointer.x, pointer.y) : null;
       // A press lands where the button went down, not where the hand is by now.
       const grabbed = pointer.pressed ? dialAt(pointer.pressX, pointer.pressY) : null;
-      if (grabbed) grabbed.held = true;
+      if (grabbed) {
+        grabbed.held = true;
+        grabbed.turn = grabbed.norm;
+      }
       const { stroke } = pointer;
       const overButton = (x: number, y: number): boolean =>
         Math.hypot(x - wipeButton.x, y - wipeButton.y) < dialR * 1.1;
@@ -1371,22 +1372,17 @@ export default defineToy({
           // Drag up to turn it up and down to turn it down, as dials on a
           // screen usually do. Sideways does nothing, so the hand can wander.
           // The whole scale is DIAL_DRAG pixels of travel, fine enough to set
-          // carefully.
+          // carefully, and it clicks from detent to detent on the way.
           const travel = (stroke.fromY - stroke.toY) / (DIAL_DRAG * ctx.dpr);
-          dial.norm = clamp(dial.norm + travel, 0, 1);
-          if (!pointer.primary) {
-            dial.held = false;
-            // A detented dial settles on its nearest click when let go.
-            if (dial.snap) dial.norm = Math.round(dial.norm * dial.detents) / dial.detents;
-          }
+          dial.turn = clamp(dial.turn + travel, 0, 1);
+          dial.norm = Math.round(dial.turn * dial.detents) / dial.detents;
+          if (!pointer.primary) dial.held = false;
           dialMoved(dial);
         }
         dial.hover = damp(dial.hover, dial === over ? 1 : 0, 18, dt);
         dial.press = damp(dial.press, dial.held ? 1 : 0, 26, dt);
         dial.flash = damp(dial.flash, 0, 8, dt);
-        const target =
-          dial.snap && !dial.held ? Math.round(dial.norm * dial.detents) / dial.detents : dial.norm;
-        dial.shown = damp(dial.shown, target, 30, dt);
+        dial.shown = damp(dial.shown, dial.norm, 30, dt);
       }
       if (pointer.notches !== 0 && over) {
         // The wheel clicks a dial round one detent at a time.
