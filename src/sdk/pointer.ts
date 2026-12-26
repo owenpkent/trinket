@@ -216,6 +216,12 @@ export function createPointerTracker(canvas: HTMLCanvasElement): PointerTracker 
   // Right-drag is a real input in several toys, so suppress the browser menu.
   const onContextMenu = (event: Event): void => event.preventDefault();
 
+  // Does nothing, and has to be here. A browser sends a fingertip to the
+  // nearest thing that answers a click, and a canvas that only listens for
+  // pointers is not one to it. So a tap on the top edge of a toy went to the
+  // Shelf button above it, and the toy was gone.
+  const onClick = (): void => undefined;
+
   canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerdown', onDown);
   canvas.addEventListener('pointerup', onUp);
@@ -224,6 +230,7 @@ export function createPointerTracker(canvas: HTMLCanvasElement): PointerTracker 
   canvas.addEventListener('pointerleave', onLeave);
   canvas.addEventListener('wheel', onWheel, { passive: false });
   canvas.addEventListener('contextmenu', onContextMenu);
+  canvas.addEventListener('click', onClick);
 
   return {
     state,
@@ -325,6 +332,7 @@ export function createPointerTracker(canvas: HTMLCanvasElement): PointerTracker 
       canvas.removeEventListener('pointerleave', onLeave);
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('contextmenu', onContextMenu);
+      canvas.removeEventListener('click', onClick);
     },
   };
 }
