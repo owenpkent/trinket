@@ -1,4 +1,16 @@
-import { SAVE_CORNER, TAU, clamp, copyCanvas, damp, defineToy, lerp, type ToyInstance } from '@sdk';
+import {
+  SAVE_CORNER,
+  TAU,
+  clamp,
+  copyCanvas,
+  damp,
+  defineToy,
+  lerp,
+  clickOver,
+  createDetent,
+  knobClick,
+  type ToyInstance,
+} from '@sdk';
 
 /** Sand colours: the flat colour, as 0..255 channels. Same six as the Sand Table. */
 const SANDS: Record<string, readonly [number, number, number]> = {
@@ -1312,7 +1324,8 @@ export default defineToy({
       norm: DEFAULT_TIME / (TIMES.length - 1),
       /** Where the hand has turned it to, which can be between two of them. */
       turn: 0,
-      shown: DEFAULT_TIME / (TIMES.length - 1),
+      /** How it moves as drawn: it gives under the hand, and springs from click to click. */
+      feel: createDetent(DEFAULT_TIME / (TIMES.length - 1), TIMES.length - 1),
       held: false,
       hover: 0,
       press: 0,
@@ -1880,6 +1893,14 @@ export default defineToy({
     let autoWas = true;
     let idleFor = 0;
 
+    /** The hand has turned the dial to one of the times, perhaps the one it was on. */
+    const turnTo = (index: number): void => {
+      const from = timeIndex();
+      if (index === from) return;
+      knobClick(index > from);
+      dial.norm = index / (TIMES.length - 1);
+    };
+
     /** Hands and the wheel on the dial and the lever. Returns true if the pointer is on either. */
     const handleControls = (dt: number): boolean => {
       const over = pointer.inside && overDial(pointer.x, pointer.y);
@@ -1896,19 +1917,19 @@ export default defineToy({
         // Drag up to turn it up and down to turn it down, from click to click.
         const dy = pointer.stroke.toY - pointer.stroke.fromY;
         dial.turn = clamp(dial.turn - dy / (DIAL_DRAG * ctx.dpr), 0, 1);
-        dial.norm = Math.round(dial.turn * (TIMES.length - 1)) / (TIMES.length - 1);
+        turnTo(clickOver(dial.turn * (TIMES.length - 1), timeIndex()));
         if (!pointer.primary) dial.held = false;
       }
       if (pointer.notches !== 0 && over) {
         // The wheel clicks the dial round one detent at a time.
         const at = timeIndex() - pointer.notches;
-        dial.norm = clamp(at, 0, TIMES.length - 1) / (TIMES.length - 1);
+        turnTo(clamp(at, 0, TIMES.length - 1));
         dial.flash = 1;
       }
       dial.hover = damp(dial.hover, over ? 1 : 0, 18, dt);
       dial.press = damp(dial.press, dial.held ? 1 : 0, 26, dt);
       dial.flash = damp(dial.flash, 0, 8, dt);
-      dial.shown = damp(dial.shown, dial.norm, 30, dt);
+      dial.feel.update(dt, dial.norm, dial.held ? dial.turn : dial.norm);
       lever.hover = damp(lever.hover, onLever ? 1 : 0, 18, dt);
       const goal = lever.relay ? 1 : 0;
       lever.shown += clamp(goal - lever.shown, -dt / THROW, dt / THROW);
@@ -2556,7 +2577,18 @@ export default defineToy({
       c2d.drawImage(dialBase, dial.x - mid, dial.y - mid);
       c2d.drawImage(dialScale, dial.x - mid, dial.y - mid);
       // The run of the scale that is turned on, in lit brass.
-      const a = dialAngle(dial.shown);
+      const a = dialAngle(dial.feel.shown);
+      if (dial.feel.glint > 0.02) {
+        // The mark it has just clicked to catches the light for a moment.
+        const to = dialAngle(dial.norm);
+        c2d.strokeStyle = `rgba(255, 226, 160, ${dial.feel.glint})`;
+        c2d.lineWidth = 2.6 * u;
+        c2d.lineCap = 'round';
+        c2d.beginPath();
+        c2d.moveTo(dial.x + Math.cos(to) * r * 1.27, dial.y + Math.sin(to) * r * 1.27);
+        c2d.lineTo(dial.x + Math.cos(to) * r * 1.44, dial.y + Math.sin(to) * r * 1.44);
+        c2d.stroke();
+      }
       const lit = Math.max(dial.hover, dial.press, dial.flash);
       c2d.strokeStyle = `rgba(240,200,120,${0.55 + 0.35 * lit})`;
       c2d.lineWidth = 2 * u;

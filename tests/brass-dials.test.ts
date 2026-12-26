@@ -37,9 +37,9 @@ describe('the brass dials click from mark to mark under the hand', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('Sand Table', () => {
-    expect(drag(sandTable, 'DRIFT', 40)).toEqual(['50%', '55%', '60%', '65%', '70%']);
+    expect(drag(sandTable, 'DRIFT', 40)).toEqual(['50%', '60%', '70%']);
     vi.unstubAllGlobals();
-    expect(drag(sandTable, 'MORPH', 40)).toEqual(['40s', '52s', '69s', '90s']);
+    expect(drag(sandTable, 'MORPH', 40)).toEqual(['40s', '57s', '80s']);
   });
 
   it('Hourglasses', () => {

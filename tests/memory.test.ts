@@ -12,9 +12,15 @@ import {
   trackToy,
 } from '../src/shell/memory';
 import { panelForRoom, roomOf } from '../src/shell/panel';
-import { marksOf, nudged, nudgeOf, snapToStep, turned } from '../src/shell/range';
+import { marksOf, nudged, nudgeOf, placeOf, snapToStep } from '../src/shell/range';
+import ferrofluid from '../src/toys/ferrofluid';
 import lavaLamp from '../src/toys/lava-lamp';
+import liquidLight from '../src/toys/liquid-light';
+import ripplePool from '../src/toys/ripple-pool';
 import { runToy } from './toy-harness';
+
+/** Toys with ranges of many steps. */
+const allRanges = [ferrofluid, lavaLamp, liquidLight, ripplePool];
 
 const controls: Control[] = [
   { id: 'speed', type: 'range', label: 'Speed', min: 0, max: 10, default: 4 },
@@ -285,50 +291,50 @@ it('a toy starts with its settings in place', () => {
   vi.unstubAllGlobals();
 });
 
-describe('one click on a control', () => {
-  it('moves it a twentieth of the way, in whole steps, and at least one', () => {
-    const range = (min: number, max: number, step?: number) =>
-      ({ id: 'r', type: 'range', label: 'R', min, max, step, default: min }) as const;
-    expect(nudgeOf(range(0, 100, 1))).toBe(5);
-    expect(nudgeOf(range(2, 6, 1))).toBe(1);
-    expect(nudgeOf(range(0, 10))).toBeCloseTo(0.5, 9);
-    // Twenty clicks go from one end to the other and no further.
-    const heat = range(0.2, 2.2, 0.05);
-    let value = heat.min;
-    for (let i = 0; i < 25; i++) value = snapToStep(heat, value + nudgeOf(heat));
-    expect(value).toBe(2.2);
-  });
-});
-
 describe('what a dial snaps to', () => {
   const range = (min: number, max: number, step: number, home: number) =>
     ({ id: 'r', type: 'range', label: 'R', min, max, step, default: home }) as const;
   const few = range(3, 7, 1, 5);
   const many = range(0, 100, 1, 42);
 
-  it('marks every position where there are few, and only the default where there are many', () => {
+  it('is every position where there are few', () => {
     expect(marksOf(few)).toEqual([3, 4, 5, 6, 7]);
-    expect(marksOf(range(0, 1, 0.05, 0.15))).toHaveLength(21);
-    expect(marksOf(many)).toEqual([42]);
+    // Things that are counted one by one keep every one, up to sixteen.
+    expect(marksOf(range(3, 16, 1, 8))).toHaveLength(14);
   });
 
-  it('stops a click at the default, and goes on with the next one', () => {
-    expect(nudged(many, 40, 1)).toBe(42);
-    expect(nudged(many, 42, 1)).toBe(47);
+  it('is about ten where there are many, with both ends and the default', () => {
+    expect(marksOf(many)).toEqual([0, 12, 22, 32, 42, 52, 62, 72, 82, 92, 100]);
+    // Nothing crowds an end.
+    expect(marksOf(range(0, 1, 0.05, 0.15))).toEqual([
+      0, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 1,
+    ]);
+    for (const { controls = [] } of allRanges) {
+      for (const control of controls) {
+        if (control.type !== 'range') continue;
+        const each = marksOf(control);
+        expect(each.length, control.id).toBeLessThanOrEqual(16);
+        expect(each, control.id).toContain(snapToStep(control, control.default));
+      }
+    }
+  });
+
+  it('moves a click to the next mark, also from between two', () => {
+    expect(nudged(many, 42, 1)).toBe(52);
+    expect(nudged(many, 44, 1)).toBe(52);
     expect(nudged(many, 44, -1)).toBe(42);
-    expect(nudged(few, 4, 1)).toBe(5);
     expect(nudged(few, 7, 1)).toBe(7);
+    expect(nudged(few, 3, -1)).toBe(3);
   });
 
-  it('catches on the default as it is turned past, with every value still in reach', () => {
-    expect(turned(many, 30, 0.12)).toBe(42);
-    expect(turned(many, 30, 0.17)).toBe(42);
-    expect(turned(many, 30, 0.19)).toBe(43);
-    expect(turned(many, 60, -0.2)).toBe(42);
-    const reached = new Set<number>();
-    for (let share = 0; share <= 1.1; share += 0.002) reached.add(turned(many, 0, share));
-    expect(reached.size).toBe(101);
-    // Nothing to catch on where every position has its own mark.
-    expect(turned(few, 3, 0.75)).toBe(6);
+  it('leaves minus and plus finer: a twentieth, in whole steps, and at least one', () => {
+    expect(nudgeOf(many)).toBe(5);
+    expect(nudgeOf(few)).toBe(1);
+  });
+
+  it('knows which mark a value is on, or how far between', () => {
+    expect(placeOf([0, 2, 7], 2)).toBe(1);
+    expect(placeOf([0, 2, 7], 4.5)).toBe(1.5);
+    expect(placeOf([0, 2, 7], 9)).toBe(2);
   });
 });

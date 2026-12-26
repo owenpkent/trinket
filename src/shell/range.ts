@@ -4,7 +4,7 @@ import type { RangeControl } from '@sdk';
 export const stepOf = (control: RangeControl): number =>
   control.step ?? (control.max - control.min) / 100;
 
-/** How far one click moves a control: a twentieth of the range, in whole steps. */
+/** How far minus and plus move a control: a twentieth of the range, in whole steps. */
 export const nudgeOf = (control: RangeControl): number => {
   const step = stepOf(control);
   return Math.max(1, Math.round((control.max - control.min) / 20 / step)) * step;
@@ -32,46 +32,50 @@ export function snapToStep(control: RangeControl, value: number): number {
   return Number((min + steps * step).toFixed(places));
 }
 
-/** The most positions that still have room for a mark each, and a click each, on a dial. */
-const MOST_MARKS = 21;
-/** How much of a dial's travel is spent sitting on its default, as a share of the whole. */
-const CATCH = 0.06;
+/** The most positions a dial has, unless it counts things. More is a rattle, and not a choice. */
+const MOST_MARKS = 11;
+/** The most it has when it does count things, one by one: none of those can be left out. */
+const MOST_COUNTED = 16;
 
 /**
- * Where a dial has a mark. With few positions that is all of them. With many it
- * is the default alone, which is the one worth finding again.
+ * The positions a dial clicks between, from one end to the other. With few steps
+ * that is all of them. With many it is about ten, spaced from the default so that
+ * it is one of them. The bar and the column still reach the steps between.
  */
 export function marksOf(control: RangeControl): number[] {
   const { min, max } = control;
   const step = stepOf(control);
-  const count = step > 0 ? Math.floor((max - min) / step + 1e-9) + 1 : 1;
-  if (count > MOST_MARKS) return [snapToStep(control, control.default)];
-  return Array.from({ length: count }, (_, i) => snapToStep(control, min + i * step));
-}
-
-/** One click on from here. It stops at the default and never jumps over it. */
-export function nudged(control: RangeControl, value: number, way: number): number {
-  const next = snapToStep(control, value + way * nudgeOf(control));
+  if (!(step > 0) || !(max > min)) return [min];
+  const count = Math.floor((max - min) / step + 1e-9) + 1;
+  const every = count <= (step === 1 ? MOST_COUNTED : MOST_MARKS);
+  // Rounded up, so that there are never more than there is room for.
+  const apart = every ? step : Math.ceil((count - 1) / (MOST_MARKS - 1) - 1e-9) * step;
+  const first = snapToStep(control, min);
+  const last = snapToStep(control, max);
   const home = snapToStep(control, control.default);
-  return (value - home) * (next - home) < 0 ? home : next;
+  const marks = new Set([first, home, last]);
+  // One that all but touches an end would be a click for next to nothing.
+  const clear = every ? 0 : apart * 0.6;
+  const from = Math.ceil((first - home) / apart - 1e-9);
+  for (let i = from; home + i * apart <= last + 1e-9; i++) {
+    const mark = snapToStep(control, home + i * apart);
+    if (mark - first >= clear && last - mark >= clear) marks.add(mark);
+  }
+  return [...marks].sort((a, b) => a - b);
 }
 
-/**
- * Where a dial is after turning by a share of its range. One with many positions
- * catches on its default: it sits there for a little of the travel and then goes
- * on from it, so that no value beside the default is out of reach.
- */
-export function turned(control: RangeControl, from: number, share: number): number {
-  const range = control.max - control.min;
-  const to = from + share * range;
+/** Which mark a value is on, counted from the first, or how far along between two. */
+export function placeOf(marks: readonly number[], value: number): number {
+  const next = marks.findIndex((mark) => mark >= value);
+  if (next <= 0) return next < 0 ? marks.length - 1 : 0;
+  const before = marks[next - 1];
+  return next - 1 + (value - before) / (marks[next] - before);
+}
+
+/** The next mark up or down from a value, which may lie between two. */
+export function nudged(control: RangeControl, value: number, way: number): number {
   const marks = marksOf(control);
-  const home = marks[0];
-  if (marks.length > 1 || home <= control.min || home >= control.max) {
-    return snapToStep(control, to);
-  }
-  // Starting on the default is starting in the middle of the catch.
-  const hold = from === home ? (CATCH * range) / 2 : CATCH * range;
-  if (from <= home && to > home) return snapToStep(control, Math.max(home, to - hold));
-  if (from >= home && to < home) return snapToStep(control, Math.min(home, to + hold));
-  return snapToStep(control, to);
+  const place = placeOf(marks, value);
+  const next = way > 0 ? Math.floor(place + 1e-9) + 1 : Math.ceil(place - 1e-9) - 1;
+  return marks[Math.min(marks.length - 1, Math.max(0, next))];
 }

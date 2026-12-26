@@ -38,6 +38,9 @@ export { createLoop } from './loop';
 export type { Loop, LoopHooks } from './loop';
 export { createPointerTracker } from './pointer';
 export type { PointerTracker } from './pointer';
+export { clickOver, createDetent, giveToward } from './detent';
+export type { Detent } from './detent';
+export { knobClick } from './knob-click';
 export { createParamStore } from './params';
 export type { ParamStore, ParamValue } from './params';
 export { SAVE_CORNER, copyCanvas } from './canvas';
@@ -45,4 +48,4 @@ export { createFullscreenShader, createProgram, createRenderPair, createRenderTa
 export type { FullscreenShader, RenderPair, RenderTarget, TargetFormat, TargetOptions } from './gl';
 export { buildRampLut, hexToRgb, mixRgb, packRgba, rgbToHex } from './color';
 export { TAU, clamp, damp, lerp, remap, smoothstep, wrap } from './math';
-export { audio, setVolume } from './sound';
+export { audio, setSound, setVolume } from './sound';

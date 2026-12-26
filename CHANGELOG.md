@@ -111,11 +111,15 @@ All notable changes to this project are documented here. The format follows
   each toy, which is remembered. The panel used to lie over the toy; now the
   toy makes room for it. In the column every choice is a button in view, and
   every slider has minus and plus buttons, so nothing needs a drag. A dial
-  turns by dragging, by the wheel, or by a click on either half. Marks round it
-  show the positions it snaps to: all of them where there are few, and
-  otherwise the default, which it catches on. The brass dials of Sand Table and
-  Hourglasses click from mark to mark as well. A toy names the style it starts
-  with in `panel`.
+  turns by dragging, by the wheel, or by a click on either half. It clicks from
+  mark to mark, holding against the hand and then springing over, and lights
+  the mark it lands on. There is one for every position where there are few,
+  and about ten where there are many. The brass dials of Sand Table and
+  Hourglasses do the same. Each position clicks softly. The SDK gains
+  `createDetent()` and `knobClick()` for a knob that a toy draws itself. A toy
+  names the style it starts with in `panel`.
+- **A sound switch**: the speaker in the bar over every toy turns all sound off and
+  on with one click, of the toys and of the knobs, and stays as it was left.
 - Zen Garden comes raked, and Falling Sand's floor carries on, where hiding the
   controls or widening the window uncovers more of them. Bubble Wrap keeps what
   is popped in the part that a smaller window or the controls leave out of view.
