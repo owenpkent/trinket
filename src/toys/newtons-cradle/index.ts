@@ -6,6 +6,11 @@ const ACCENT = '#9fc3e6';
 const MAX_BALLS = 7;
 /** The furthest a ball is allowed to swing from the vertical, in radians. */
 const MAX_ANGLE = (75 * Math.PI) / 180;
+/**
+ * Where a ball is stopped dead, a little past that. A hand may hold one this
+ * far out too, or catching a ball at the top of a hard throw would pull it back.
+ */
+const STOP_ANGLE = MAX_ANGLE + 0.1;
 /** Physics substeps per tick. Collisions need the short step to stay clean. */
 const SUBSTEPS = 8;
 
@@ -178,12 +183,12 @@ export default defineToy({
     let held = -1;
     let heldFrom = 0;
     let heldTarget = 0;
+    /** Where on the ball the hand took hold, from its centre. */
+    let gripX = 0;
+    let gripY = 0;
     /* The hand's speed since it took hold: the approach is not part of a throw. */
     let handVx = 0;
     let handVy = 0;
-    /** The same for a hand with no button down, which can only brush. */
-    let brushVx = 0;
-    let brushVy = 0;
 
     /* Sound. Built on the first clack, since the page may not be allowed to play before. */
     let noise: AudioBuffer | null = null;
@@ -299,12 +304,12 @@ export default defineToy({
         a.save();
         disc(r);
         a.clip();
-        // The room: a lighter sky over a darker floor, meeting at a horizon.
+        // The room: a lighter sky easing into a darker floor. A sharp horizon
+        // between them reads as a seam round the ball, so there is none.
         const room = a.createLinearGradient(0, -r, 0, r);
         room.addColorStop(0, 'rgba(255, 255, 255, 0.18)');
-        room.addColorStop(0.44, 'rgba(255, 255, 255, 0)');
-        room.addColorStop(0.5, 'rgba(0, 0, 0, 0.34)');
-        room.addColorStop(0.7, 'rgba(0, 0, 0, 0.2)');
+        room.addColorStop(0.4, 'rgba(255, 255, 255, 0)');
+        room.addColorStop(0.75, 'rgba(0, 0, 0, 0.22)');
         room.addColorStop(1, 'rgba(0, 0, 0, 0.1)');
         a.fillStyle = room;
         a.fillRect(-r, -r, 2 * r, 2 * r);
@@ -576,6 +581,10 @@ export default defineToy({
         held = pick(pointer.pressX, pointer.pressY);
         if (held >= 0) {
           heldTarget = th[held];
+          // The ball keeps this distance from the hand, so pressing it near its
+          // edge does not snap its centre to the cursor.
+          gripX = pointer.pressX - (pivotX[held] + sx(th[held]));
+          gripY = pointer.pressY - (pivotY + sy(th[held]));
           touched = true;
           handVx = 0;
           handVy = 0;
@@ -586,11 +595,11 @@ export default defineToy({
         heldFrom = th[held];
         handVx = damp(handVx, (stroke.toX - stroke.fromX) / dt, HAND_RATE, dt);
         handVy = damp(handVy, (stroke.toY - stroke.fromY) / dt, HAND_RATE, dt);
-        const dx = stroke.toX - pivotX[held];
-        const dy = stroke.toY - pivotY;
+        const dx = stroke.toX - gripX - pivotX[held];
+        const dy = stroke.toY - gripY - pivotY;
         // Right under the pivot the angle is noise, so keep the last one.
         if (Math.hypot(dx, dy) > 0.15 * length) {
-          heldTarget = clamp(Math.atan2(dx, dy), -MAX_ANGLE, MAX_ANGLE);
+          heldTarget = clamp(Math.atan2(dx, dy), -STOP_ANGLE, STOP_ANGLE);
         }
         if (!pointer.primary) {
           // The hand's speed along the ball's arc, over the string, is how fast
@@ -614,34 +623,6 @@ export default defineToy({
         touched = true;
       }
 
-      /* Brushing: a cursor moving through a ball carries it a little way. */
-      if (pointer.stroke.active) {
-        // Only a free hand brushes. What it did up to a press, or in a drag,
-        // must not carry on into the ball it has just let go of.
-        brushVx = 0;
-        brushVy = 0;
-      } else {
-        brushVx = damp(brushVx, pointer.dx / dt, HAND_RATE, dt);
-        brushVy = damp(brushVy, pointer.dy / dt, HAND_RATE, dt);
-      }
-      if (held < 0 && pointer.inside && !pointer.down) {
-        const reach = radius * radius * 1.1;
-        for (let i = 0; i < count; i++) {
-          const dx = pointer.x - (pivotX[i] + sx(th[i]));
-          const dy = pointer.y - (pivotY + sy(th[i]));
-          if (dx * dx + dy * dy > reach) continue;
-          const along = brushVx * Math.cos(th[i]) - brushVy * Math.sin(th[i]);
-          const target = (0.5 * along) / length;
-          // Only ever speeds it up in the cursor's direction. A resting cursor
-          // must not brake a ball, or a swing would die against the hand.
-          if (target * w[i] >= 0 && Math.abs(target) > Math.abs(w[i])) {
-            w[i] = damp(w[i], clamp(target, -MAX_FLICK, MAX_FLICK), 14, dt);
-            touched = true;
-          }
-          break;
-        }
-      }
-
       hit = 0;
       for (let s = 0; s < SUBSTEPS; s++) {
         substep = s;
@@ -654,11 +635,11 @@ export default defineToy({
           }
           w[i] += (-STIFFNESS * Math.sin(th[i]) - drag * w[i]) * step;
           th[i] += w[i] * step;
-          if (th[i] > MAX_ANGLE + 0.1) {
-            th[i] = MAX_ANGLE + 0.1;
+          if (th[i] > STOP_ANGLE) {
+            th[i] = STOP_ANGLE;
             if (w[i] > 0) w[i] = 0;
-          } else if (th[i] < -MAX_ANGLE - 0.1) {
-            th[i] = -MAX_ANGLE - 0.1;
+          } else if (th[i] < -STOP_ANGLE) {
+            th[i] = -STOP_ANGLE;
             if (w[i] < 0) w[i] = 0;
           }
         }
