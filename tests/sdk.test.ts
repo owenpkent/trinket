@@ -838,7 +838,9 @@ describe('pointer tracker', () => {
 
   it('removes every listener on dispose', () => {
     const { tracker, listeners } = fakeCanvas();
-    expect(listeners.size).toBe(8);
+    // The ninth is a click listener that does nothing, for a touch screen's sake.
+    expect(listeners.size).toBe(9);
+    expect(listeners.has('click')).toBe(true);
     tracker.dispose();
     expect(listeners.size).toBe(0);
   });

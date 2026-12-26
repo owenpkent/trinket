@@ -178,6 +178,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A fingertip on the top edge of a toy no longer presses Shelf. A browser sends
+  a touch to the nearest thing that answers a click, and the canvas was not one,
+  so a tap on Drawing Gears' own Gears button could leave the toy and lose the
+  drawing. The canvas answers now, and a tap stays with what is under the
+  middle of the finger.
 - A second finger on a toy no longer drags the pointer across the canvas when it
   lands, or ends the first finger's press when it lifts. The pointer tracker
   keeps to the pointer that made the press until it lets go.

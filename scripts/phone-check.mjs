@@ -297,25 +297,40 @@ function expect(what, got, wanted) {
 
 const checks = {
   // Toys with buttons of their own keep the top 60px clear for the bar (see
-  // docs/TOY_API.md). Drawing Gears has its first row right under that, and a
-  // fingertip that reaches the bar from there goes to the shelf and loses the
-  // drawing.
+  // docs/TOY_API.md). Drawing Gears has its first row right under that. A
+  // browser sends a fingertip to the nearest thing that answers a click, so a
+  // tap there went to Shelf, and the drawing was lost. The bar keeps to its
+  // 60px, and the canvas answers a click, so a tap stays with what is under
+  // the middle of the finger, however wide the finger.
   async 'a tap on a toy button under the bar stays with the toy'() {
     for (const [name, screen] of [
       ['upright', UPRIGHT],
       ['sideways', SIDEWAYS],
     ]) {
-      const phone = await openPhone('drawing-gears', screen);
-      const bar = await phone.evaluate(
+      const bar = await openPhone('drawing-gears', screen);
+      const bottom = await bar.evaluate(
         "Math.round(document.querySelector('.chrome-bar').getBoundingClientRect().bottom)",
       );
-      expect(`${name}: the bar ends inside the 60px the toys leave it`, bar <= 60, true);
-      await phone.tap(32, 72);
-      expect(
-        `${name}: tapping Gears at 32, 72 leaves the toy open`,
-        await phone.route(),
-        '#/drawing-gears',
-      );
+      expect(`${name}: the bar ends inside the 60px the toys leave it`, bottom <= 60, true);
+      await bar.close();
+      // The middle of Gears, its top edge, and a wider finger a little lower.
+      for (const [y, radius] of [
+        [72, 12],
+        [61, 12],
+        [65, 16],
+      ]) {
+        const phone = await openPhone('drawing-gears', screen);
+        await phone.tap(32, y, radius);
+        expect(
+          `${name}: tapping Gears at 32, ${y} with a ${radius}px finger leaves the toy open`,
+          await phone.route(),
+          '#/drawing-gears',
+        );
+        await phone.close();
+      }
+      const phone = await openPhone('drawing-gears', screen);
+      await phone.tapOn('.chrome-back');
+      expect(`${name}: and a tap on Shelf still goes to the shelf`, await phone.route(), '#/');
       await phone.close();
     }
   },
