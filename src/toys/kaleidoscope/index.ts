@@ -52,6 +52,8 @@ const DRAWN_FOR = 360;
 const MOST = 1125;
 const SPACING = 8;
 const CROWDED = 190;
+/** How far the end of a line can turn away from a hand that rests, and still be gone on with. */
+const ADRIFT = 16;
 /** A line goes once through its palette in this many of the pattern's radius. */
 const PALETTE_RUN = 5;
 
@@ -263,11 +265,27 @@ export default defineToy({
       tone[i] = run;
     };
 
+    /**
+     * Whether the end of the line is still at the pen. While a hand rests the inside
+     * turns on and takes the line along, and going on with it then would draw all the
+     * way over to where it went. Or it has faded, and there is no end.
+     */
+    const endIsHere = (): boolean => {
+      if (count < 2) return false;
+      // A hand that moves in every tick draws the turning too: that is the line it means.
+      if (still === 0) return true;
+      const i = slot(count - 1);
+      const cos = Math.cos(turn);
+      const sin = Math.sin(turn);
+      const x = cx + (cos * px[i] - sin * py[i]) * radius;
+      const y = cy + (sin * px[i] + cos * py[i]) * radius;
+      return Math.hypot(x - penX, y - penY) < ADRIFT * unit;
+    };
+
     /** Draw from one place to another. The line goes on if the last one ended there. */
     const draw = (x0: number, y0: number, x1: number, y1: number, held: boolean, dt: number) => {
       const long = Math.hypot(x1 - x0, y1 - y0);
-      // While a hand rests, the end of its line can fade, and then there is nothing to go on with.
-      down &&= count >= 2 && held === heldPen && Math.hypot(x0 - penX, y0 - penY) < 0.5 * ctx.dpr;
+      down &&= held === heldPen && Math.hypot(x0 - penX, y0 - penY) < 0.5 * ctx.dpr && endIsHere();
       // A line starts as fast as the hand is, or each one would start with a blot.
       haste = down ? damp(haste, long / dt, 14, dt) : long / dt;
       heldPen = held;
@@ -387,7 +405,7 @@ export default defineToy({
       } else {
         still += dt;
         if (still < IDLE || !params.bool('alone')) {
-          // A hand that only rests goes on with the same line.
+          // A hand that only rests goes on with the same line, if that is still there.
           if (!pointer.inside || heldPen) down = false;
         } else {
           drawAlone(dt);
