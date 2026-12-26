@@ -40,7 +40,8 @@ scripts/      icon and social preview generation (see docs/BRAND.md)
 fuzz/         Jazzer.js targets, seeds and dictionaries (nightly, not a PR gate)
 docs/         TOY_API.md is the reference for everything a toy can do; BRAND.md
               covers the mark, its colours and how to regenerate it;
-              SPIROGRAPHS.md is the research behind Drawing Gears
+              SPIROGRAPHS.md is the research behind Drawing Gears;
+              DEPLOYMENT.md is where the site is hosted and the plan for it
 public/       files served as they are, such as the social preview card
 assets/       the source mark, icon.svg, that every icon is generated from
 ```
