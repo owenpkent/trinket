@@ -11,6 +11,7 @@ import {
   rememberSettings,
   trackToy,
 } from '../src/shell/memory';
+import { panelForRoom, roomOf } from '../src/shell/panel';
 import { nudgeOf, snapToStep } from '../src/shell/range';
 import lavaLamp from '../src/toys/lava-lamp';
 import { runToy } from './toy-harness';
@@ -60,16 +61,59 @@ describe('what is remembered between launches', () => {
 
   it('keeps the panel style of each toy apart, and through a Reset', () => {
     expect(recallPanel('toy', 'dials')).toBe('dials');
-    rememberPanel('toy', 'bar', 'dials');
+    rememberPanel('toy', 'bar');
     expect(recallPanel('toy', 'dials')).toBe('bar');
     expect(recallPanel('other', 'column')).toBe('column');
     forgetSettings('toy');
     expect(recallPanel('toy', 'dials')).toBe('bar');
-    // Back on the toy's own, nothing is stored, and rubbish counts as nothing.
-    rememberPanel('toy', 'dials', 'dials');
-    expect(stored.size).toBe(0);
+    // A pick is kept even when it is the toy's own, and rubbish counts as nothing.
+    rememberPanel('toy', 'dials');
+    expect(stored.get('trinket:panel:toy')).toBe('dials');
+    expect(recallPanel('toy', 'column')).toBe('dials');
     stored.set('trinket:panel:toy', 'sideways');
     expect(recallPanel('toy', 'column')).toBe('column');
+  });
+
+  it('starts a toy with a panel there is room for', () => {
+    const starts = (own: 'column' | 'bar' | 'dials', width: number, height: number) =>
+      panelForRoom(own, roomOf(width, height));
+    // A window with room: the toy's own.
+    expect(starts('column', 1100, 720)).toBe('column');
+    expect(starts('dials', 1100, 720)).toBe('dials');
+    expect(starts('column', 600, 700)).toBe('column');
+    // A phone held upright has no width for a column, and a dock is fine as it is.
+    expect(starts('column', 390, 844)).toBe('bar');
+    expect(starts('dials', 390, 844)).toBe('dials');
+    // On its side it has no height for a dock.
+    expect(starts('bar', 844, 390)).toBe('column');
+    expect(starts('dials', 932, 430)).toBe('column');
+    // The smallest window is both, and a dock at least leaves the toy its width.
+    expect(starts('column', 420, 320)).toBe('bar');
+  });
+
+  it('keeps a picked panel for the way up it was picked in', () => {
+    const upright = roomOf(390, 844);
+    const sideways = roomOf(844, 390);
+    const wide = roomOf(1100, 720);
+    // Dials, then back to the bar that an upright phone starts with. That is
+    // a pick like any other, and it is kept.
+    rememberPanel('toy', 'dials', upright);
+    rememberPanel('toy', 'bar', upright);
+    expect(recallPanel('toy', 'dials', upright)).toBe('bar');
+    // Turned over, nothing has been picked, so it has what there is room for.
+    expect(recallPanel('toy', panelForRoom('column', sideways), sideways)).toBe('column');
+    // A pick made there leaves the upright one alone, and both leave a wide
+    // window as it was, under the key it always had.
+    rememberPanel('toy', 'dials', sideways);
+    expect(recallPanel('toy', 'column', upright)).toBe('bar');
+    expect(recallPanel('toy', 'column', sideways)).toBe('dials');
+    expect(recallPanel('toy', 'column', wide)).toBe('column');
+    expect([...stored.keys()].sort()).toEqual([
+      'trinket:panel:toy:sideways',
+      'trinket:panel:toy:upright',
+    ]);
+    rememberPanel('toy', 'bar', wide);
+    expect(stored.get('trinket:panel:toy')).toBe('bar');
   });
 
   beforeEach(() => {

@@ -106,6 +106,12 @@ afresh each time.
 The controls sit beside the toy, as a column, a bar or a row of dials. Pick one with
 the switch on the panel: each toy remembers its own.
 
+The site also opens on a phone or a tablet. The shelf and the controls fit the
+screen and a finger, and the panel starts along the bottom when the phone is
+upright and at the side when it is turned over. The toys themselves are still made
+for a mouse: anything a toy does with the right button, the wheel or a cursor that
+is only passing over has no finger equivalent yet.
+
 Save picture, at the bottom right of every toy, saves it as a PNG with your other
 downloads.
 

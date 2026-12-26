@@ -123,6 +123,19 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **The site fits a phone.** A toy whose controls start in a column at the
+  side now starts with the bar along the bottom on a phone held upright, where
+  the column left the toy 170 pixels of a 390 pixel screen, and a toy that
+  starts with a dock gets the column when the phone is on its side. A style you
+  pick is kept for the way up it was picked in, so each has its own. On a touch
+  screen the buttons, sliders and colour wells are
+  44 pixels tall, the bar above a toy no longer stays faded for want of a
+  cursor to bring it back, two quick taps on a button no longer zoom the page,
+  and nothing sits under a notch or a home bar. The shelf loses its wide
+  margins on a narrow screen. With a mouse, a window wider than 640 pixels and
+  taller than 440 looks as it did. The toys are still made for a mouse:
+  right-drag, the wheel and hovering have no finger equivalent yet.
+
 - A press counts only if it began on the canvas. A button that went down on the
   panel and was dragged in used to repeat the last click.
 - A click shorter than one simulation tick is no longer dropped. The press is
@@ -147,6 +160,13 @@ All notable changes to this project are documented here. The format follows
   regenerate everything from `assets/icon.svg`.
 
 ### Fixed
+
+- A toy whose controls start along the bottom was built at one size and resized
+  a frame later, once the dock had been measured. The controls are now made and
+  measured first, and the same is done when the window changes size and when
+  the controls are shown again, so a toy is only told a size it will keep.
+  Lava Lamp, squeezed for one frame, used to come back with every blob the
+  same size.
 
 - An interrupted install or update is noticed and repeated at the next launch.
   `run.py` used to take any `node_modules` folder as installed; it now records
