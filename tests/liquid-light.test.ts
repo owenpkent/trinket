@@ -51,14 +51,16 @@ describe('the shaders', () => {
 describe('Liquid Light', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('pours with the left button, and only stirs without one', () => {
+  it('pours with the left button, and does nothing without one', () => {
     const run = runToy(liquidLight);
     run.event('move', 500, 300, 0);
     run.tick(3);
     run.event('move', 540, 300, 0);
     const hover = run.drawing();
     expect(given(hover, 'uPour').at(-1)?.[0]).toBe(0);
-    expect(given(hover, 'uStir').at(-1)?.[2]).toBeGreaterThan(0);
+    expect(given(hover, 'uStir').at(-1)?.[2]).toBe(0);
+    // The ring still shows where it would pour.
+    expect(given(hover, 'uCursor').at(-1)?.[3]).toBeGreaterThan(0);
     run.event('down', 540, 300, LEFT);
     run.tick();
     // Held still, it goes on pouring.
@@ -84,6 +86,21 @@ describe('Liquid Light', () => {
     expect(last(run, 'uPress')[2]).toBeCloseTo(0);
   });
 
+  it('only stirs with the left button while Stir is on, until a bottle is picked', () => {
+    const run = runToy(liquidLight);
+    run.host.params.view.set('stir', true);
+    run.event('move', 500, 300, 0);
+    run.event('down', 500, 300, LEFT);
+    run.tick(2);
+    run.event('move', 540, 300, LEFT);
+    const drag = run.drawing();
+    expect(given(drag, 'uPour').at(-1)?.[0]).toBe(0);
+    expect(given(drag, 'uStir').at(-1)?.[2]).toBeGreaterThan(0);
+    run.wheel(1);
+    expect(last(run, 'uPour')[0]).toBe(1);
+    expect(run.host.params.view.bool('stir')).toBe(false);
+  });
+
   it('does not stir from where the cursor left to where it comes back', () => {
     const run = runToy(liquidLight);
     run.event('move', 100, 100, 0);
@@ -91,6 +108,7 @@ describe('Liquid Light', () => {
     run.event('leave', 0, 0, 0);
     run.tick(3);
     run.event('move', 1000, 600, 0);
+    run.event('down', 1000, 600, LEFT);
     expect(last(run, 'uStir')[2]).toBe(0);
   });
 

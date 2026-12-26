@@ -132,7 +132,7 @@ export default defineToy({
   id: 'liquid-light',
   name: 'Liquid Light',
   blurb:
-    'Dyed oil and water over a lamp. Move to stir, hold to pour, right-hold to press the glass.',
+    'Dyed oil and water over a lamp. Hold to pour, or to stir with Stir on. Right-hold to press the glass.',
   author: 'OK Studio',
   tags: ['fluid', 'webgl', 'drawing'],
   accent: '#ff8a3d',
@@ -154,6 +154,13 @@ export default defineToy({
       default: 'orange',
       options: Object.entries(BOTTLES).map(([value, { label }]) => ({ value, label })),
       help: 'What you pour. The mouse wheel changes this too.',
+    },
+    {
+      id: 'stir',
+      type: 'toggle',
+      label: 'Stir',
+      default: false,
+      help: 'On, the left button stirs without pouring. Picking a bottle turns it off.',
     },
     {
       id: 'drop',
@@ -244,13 +251,13 @@ export default defineToy({
     });
 
     let dishId = params.str('dish');
+    let bottle = params.str('bottle');
     let dish = DISHES[dishId];
     let seed = dish.seed;
     let time = 0;
     let fit = fitDish(ctx.width, ctx.height);
 
     /* The hand, in the dish. */
-    let wasInside = false;
     let wayX = 0;
     let wayY = 0;
     let toX = 0;
@@ -265,6 +272,8 @@ export default defineToy({
     /** How far down the glass is. */
     let pressed = 0;
     let ring = 0;
+    let ringX = 0;
+    let ringY = 0;
 
     /* The toy's own drops. */
     let dropIn = FIRST_DROP;
@@ -381,18 +390,19 @@ export default defineToy({
       shrinkAll();
     };
 
-    /** What the hand does in this tick. */
+    /**
+     * What the hand does in this tick. With no button down it only shows the ring, where
+     * it would pour: passing over the dish on the way to something else leaves it alone.
+     */
     const takeHand = (dt: number): void => {
       const { stroke } = pointer;
-      const hovers = pointer.inside && wasInside && !stroke.active && !pointer.down;
-      wasInside = pointer.inside;
-      pours = stroke.active && stroke.primary ? 1 : 0;
+      pours = stroke.active && stroke.primary && !params.bool('stir') ? 1 : 0;
       const pressing = stroke.active && stroke.secondary;
-      if (stroke.active || hovers) {
-        wayX = fit.x(stroke.active ? stroke.fromX : pointer.px);
-        wayY = fit.y(stroke.active ? stroke.fromY : pointer.py);
-        toX = fit.x(stroke.active ? stroke.toX : pointer.x);
-        toY = fit.y(stroke.active ? stroke.toY : pointer.y);
+      if (stroke.active) {
+        wayX = fit.x(stroke.fromX);
+        wayY = fit.y(stroke.fromY);
+        toX = fit.x(stroke.toX);
+        toY = fit.y(stroke.toY);
       } else {
         wayX = toX;
         wayY = toY;
@@ -413,8 +423,13 @@ export default defineToy({
       pressed = damp(pressed, pressing ? 1 : 0, pressing ? 5 : 2.5, dt);
       if (!pressing && pressed < 0.002) pressed = 0;
 
-      ring = long > 0 || pointer.notches !== 0 || pours ? RING_STAYS : Math.max(0, ring - dt);
-      if (long > 0 || stroke.active) dropIn = Math.max(dropIn, FIRST_DROP);
+      if (pointer.inside) {
+        ringX = fit.x(pointer.x);
+        ringY = fit.y(pointer.y);
+      }
+      const shows = pointer.speed > 0 || pointer.notches !== 0 || pours;
+      ring = shows ? RING_STAYS : Math.max(0, ring - dt);
+      if (stroke.active) dropIn = Math.max(dropIn, FIRST_DROP);
     };
 
     const letDropsFall = (dt: number): void => {
@@ -443,6 +458,11 @@ export default defineToy({
         const at = BOTTLE_IDS.indexOf(params.str('bottle')) + pointer.notches;
         const { length } = BOTTLE_IDS;
         params.set('bottle', BOTTLE_IDS[((at % length) + length) % length]);
+      }
+      if (params.str('bottle') !== bottle) {
+        // Whoever picks up a bottle means to pour it.
+        bottle = params.str('bottle');
+        if (params.bool('stir')) params.set('stir', false);
       }
       takeHand(dt);
       letDropsFall(dt);
@@ -513,7 +533,7 @@ export default defineToy({
       gl.uniform3f(show.uniform('uPressed'), pressX, pressY, pressed);
       const { dye } = BOTTLES[params.str('bottle')];
       const shown = withRing && pointer.inside ? clamp(ring * 2, 0, 1) : 0;
-      gl.uniform4f(show.uniform('uCursor'), toX, toY, params.num('drop') / 1000, shown);
+      gl.uniform4f(show.uniform('uCursor'), ringX, ringY, params.num('drop') / 1000, shown);
       gl.uniform3f(show.uniform('uCursorDye'), dye[0], dye[1], dye[2]);
       show.draw();
 

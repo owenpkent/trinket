@@ -55,9 +55,10 @@ prompt is not quiet.
 
 | Hand                  | What happens                                                           |
 | --------------------- | ---------------------------------------------------------------------- |
-| Move                  | Stirs the liquid                                                       |
+| Move                  | Nothing: the ring shows where it would pour                            |
 | Hold the left button  | Pours from the chosen bottle, in one place or along the way            |
 | Hold the right button | Presses the top glass: the liquid spreads outward, and flows back      |
+| Either button, moving | Stirs the liquid; with Stir turned on, the left one does only that     |
 | Wheel                 | Next bottle: four oils and four waters, one clear of each              |
 | Nothing               | The lamp warms it: slow eddies, and a drop now and then. Never a flash |
 
@@ -122,6 +123,9 @@ flow already opens like that.
   also needs a small push to become wholly oil or wholly water.
 - **The dish does not follow the window.** It is always 16 by 9, and the window shows as
   much as covers it. A resize touches nothing.
+- **Dye with no depth looks like paint.** Light and shade on its folds, and a shadow
+  beside the oil, make it look thick and wet. On the same small graphics part as below, in
+  a window a little under 1080p, that takes about a millisecond more of each frame.
 - **Speed.** At 1080p on the small graphics part inside a Ryzen 9 9950X, all three
   dishes hold 60 fps at about 70 percent load, and with fine detail at about 80. No
   laptop has been tried.
