@@ -133,6 +133,7 @@ ctx.pointer.released; // left button came up this tick
 ctx.pointer.inside; // cursor is over the canvas
 ctx.pointer.wheel; // wheel delta accumulated since the last tick, then cleared
 ctx.pointer.notches; // whole wheel notches since the last tick, signed like wheel
+ctx.pointer.stepped; // those notches came from the shell's buttons: see Fingers
 ```
 
 `pressX, pressY` are latched when the pointerdown event arrives and held until
@@ -235,17 +236,25 @@ corner of the toy:
 - **`wheel`** is a pair of buttons with the label between them. The top one is a
   notch rolled away from the user, `notches` of -1, and the bottom one a notch
   toward. They show a plus and a minus sign unless you give `up` and `down`, as
-  `spinner` does with a pair of arrows. A notch from these buttons counts as
-  turned where the finger last was, and `inside` is true for that tick, so a toy
-  that asks for the cursor to be over something still hears it.
+  `spinner` does with a pair of arrows. A notch from these buttons comes with
+  `stepped` true and `inside` false, because the finger is on the button and not
+  on the toy. If your toy waits for the cursor to be over the canvas before it
+  heeds the wheel, wait for `inside || stepped`. If it gives the wheel to
+  whatever is under the cursor, give these to the toy as a whole, as
+  `sand-table` does: the button says what it changes, and must change that.
 
 Two fingers on the toy do the same with no button. Moved together they are the
 right button, held where the first finger is. Moved apart they are the wheel
 rolled away, a notch for every 40 pixels, and moved together, rolled toward.
 Turned round each other they are a notch for every 15 degrees, clockwise being
-toward. Down and up again without moving, they are a right click. In a toy that
-names only `right`, two fingers are the right button the moment the second one
-lands, so it can be held still.
+toward. Down and up again with neither having gone anywhere, they are a right
+click. In a toy that names only `right`, two fingers are the right button the
+moment the second one lands, so it can be held still.
+
+Two fingers moved at once are still reported one after the other, so nothing is
+decided until both have been heard from, or one has been heard from twice
+running. That is one report later than it might be, and it is what makes the
+same movement the same gesture however fast it is made.
 
 What this asks of a toy:
 

@@ -241,6 +241,10 @@ async function openPhone(toy, [width, height], storage = 'works', mouse = false)
      * list of [fromX, fromY, toX, toY] for each finger, down in that order.
      */
     async fingers(...paths) {
+      return this.fingersIn(12, 30, ...paths);
+    },
+    /** The same in a given number of steps, with a wait between them. */
+    async fingersIn(steps, wait, ...paths) {
       const at = (t) =>
         paths.map(([fromX, fromY, toX, toY], id) => ({
           id,
@@ -257,13 +261,31 @@ async function openPhone(toy, [width, height], storage = 'works', mouse = false)
         });
         await sleep(40);
       }
-      const STEPS = 12;
-      for (let step = 1; step <= STEPS; step++) {
-        await to('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(step / STEPS) });
-        await sleep(30);
+      for (let step = 1; step <= steps; step++) {
+        await to('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(step / steps) });
+        await sleep(wait);
       }
       await to('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       await sleep(300);
+    },
+    /** A finger held on whatever the selector finds, for so long. */
+    async hold(selector, ms) {
+      const [x, y] = await evaluate(
+        `(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`,
+      );
+      const finger = { x, y, radiusX: 12, radiusY: 12, force: 1 };
+      await to('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [finger] });
+      await sleep(ms);
+      await to('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await sleep(200);
+    },
+    /** Enter, pressed with whatever the selector finds in focus. */
+    async enterOn(selector) {
+      await evaluate(`document.querySelector(${JSON.stringify(selector)}).focus()`);
+      const key = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 };
+      await to('Input.dispatchKeyEvent', { type: 'keyDown', text: '\r', ...key });
+      await to('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+      await sleep(200);
     },
     /** What the panel shows for a control, as a number. */
     reading: (label) =>
@@ -348,10 +370,25 @@ const checks = {
     await phone.tapOn('.finger-wheel .finger-key:last-child');
     await phone.tapOn('.finger-wheel .finger-key:last-child');
     expect('and the bottom one a notch back', await phone.reading('Rake width'), width - 1);
+    // What a keyboard, a switch or a voice sends: a click with no press before it.
+    const up = '.finger-wheel .finger-key:first-child';
+    const down = '.finger-wheel .finger-key:last-child';
+    await phone.evaluate(`document.querySelector('${up}').click()`);
+    await sleep(200);
+    expect('a click with no press is a notch too', await phone.reading('Rake width'), width);
+    await phone.enterOn(up);
+    expect('and so is Enter', await phone.reading('Rake width'), width + 1);
+    // Held, it repeats, and letting go adds nothing.
+    await phone.hold(down, 800);
+    const held = await phone.reading('Rake width');
+    expect('a held key repeats', held <= width - 2, true);
+    await sleep(700);
+    expect('and stops when it is let go', await phone.reading('Rake width'), held);
+
     await phone.fingers([170, 150, 120, 150], [230, 150, 320, 150]);
     expect(
       'two fingers moved apart roll the wheel',
-      (await phone.reading('Rake width')) > width - 1,
+      (await phone.reading('Rake width')) > held,
       true,
     );
 
@@ -380,6 +417,15 @@ const checks = {
       true,
     );
     expect('and roll no wheel doing it', await phone.reading('Rake width'), before);
+    // Fast, so that each finger has gone a long way before the other is heard from.
+    const untouched = await phone.rough(250, 455);
+    await phone.fingersIn(6, 40, [130, 455, 322, 455], [130, 415, 322, 415]);
+    expect(
+      'a brisk two-finger drag smooths as a slow one does',
+      (await phone.rough(250, 455)) < untouched / 2,
+      true,
+    );
+    expect('and rolls no wheel either', await phone.reading('Rake width'), before);
     await phone.close();
 
     const desk = await openPhone('zen-garden', [900, 700], 'works', true);

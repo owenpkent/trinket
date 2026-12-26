@@ -2000,7 +2000,11 @@ export default defineToy({
         pending = false;
       }
 
-      if (pointer.notches !== 0 && pointer.inside && !onDial) wheelStep(-pointer.notches);
+      // From the shell's buttons the notch is for the figure, wherever the
+      // finger last was: it is no longer over a dial, or over anything.
+      if (pointer.notches !== 0 && (pointer.inside || pointer.stepped) && !onDial) {
+        wheelStep(-pointer.notches);
+      }
 
       tick(dt);
 

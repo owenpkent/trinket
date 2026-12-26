@@ -977,7 +977,7 @@ export default defineToy({
       let moved = Math.hypot(px - lastX, py - lastY);
 
       /* The wheel adds and removes tines. Rolled away from you widens it. */
-      if (pointer.notches !== 0 && pointer.inside) {
+      if (pointer.notches !== 0 && (pointer.inside || pointer.stepped)) {
         const now = Math.round(params.num('tines'));
         const next = clamp(
           now - Math.sign(pointer.notches) * Math.min(9, Math.abs(pointer.notches)),

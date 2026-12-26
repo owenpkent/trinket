@@ -18,9 +18,9 @@ export interface PointerTracker {
   /** Whether one finger alone is the right button, and not the left. */
   finger(right: boolean): void;
   /**
-   * Turn the wheel by whole notches, signed like `notches`. It counts as turned
-   * where the pointer last was, and over the canvas, since the finger that
-   * asked for it is on a button somewhere else by now.
+   * Turn the wheel by whole notches, signed like `notches`. The tick that
+   * reports them has `stepped` true: the finger that asked is on a button
+   * somewhere else, so they belong to no place on the canvas.
    */
   turn(notches: number): void;
   /**
@@ -94,6 +94,7 @@ export function createPointerTracker(
     y: 0,
     pressX: 0,
     pressY: 0,
+    stepped: false,
     stroke: {
       active: false,
       primary: false,
@@ -155,16 +156,18 @@ export function createPointerTracker(
   // which way round they were when last measured.
   const began = { ax: 0, ay: 0, bx: 0, by: 0 };
   const were = { apart: 0, round: 0 };
+  // True until either finger has gone anywhere: only then are two fingers
+  // down and up again a click. Kept apart from what the gesture is, since two
+  // fingers can go somewhere and still not have shown what they are doing.
+  let tappable = false;
+  // Which of the two has been heard from since the second came down, and
+  // which was heard from last.
+  let heardFirst = false;
+  let heardSecond = false;
+  let lastHeard: Finger | null = null;
   let fingerButton = PRIMARY;
-  // True while the pointer is over the canvas, and for the tick of a turn asked
-  // for by `turn`, which is made from a button the finger had to leave it for.
-  let over = false;
+  // Notches asked for by `turn`, kept apart so the tick can say they were.
   let turned = false;
-  let lent = false;
-  const setOver = (is: boolean): void => {
-    over = is;
-    state.inside = is || lent;
-  };
 
   const letGo = (): void => {
     engaged = false;
@@ -241,7 +244,7 @@ export function createPointerTracker(
   });
 
   /** One of two fingers has moved: find out what they are doing, or do it. */
-  const twoFingersMoved = (): void => {
+  const twoFingersMoved = (mover: Finger): void => {
     if (!first || !second) return;
     const now = measure(first, second);
     // The short way round, so that passing 180 degrees is not a full turn back.
@@ -255,16 +258,27 @@ export function createPointerTracker(
       const ay = first.y - began.ay;
       const bx = second.x - began.bx;
       const by = second.y - began.by;
-      const less = Math.min(Math.hypot(ax, ay), Math.hypot(bx, by));
+      const a = Math.hypot(ax, ay);
+      const b = Math.hypot(bx, by);
+      const less = Math.min(a, b);
       const parted = Math.hypot(bx - ax, by - ay);
-      // One finger still and one moving is a pinch against a thumb, and it is
-      // also every drag for the moment before the second finger's news comes
-      // in. So that one waits longer than the rest to be believed.
-      const sure = less > GESTURE_SLOP / 2 || parted > GESTURE_SLOP * 2.5 || !uses.right;
+      if (Math.max(a, b) > GESTURE_SLOP) tappable = false;
+
+      // Two fingers moved at once still arrive one after the other, so after
+      // the first of a pair the other looks as if it had stayed behind, and a
+      // drag looks like a pinch against a thumb. Nothing is decided on half
+      // the news: either both have been heard from, or this one has spoken
+      // twice running, which means the other had its turn and is staying put.
+      const whole = (mover === first ? heardSecond : heardFirst) || lastHeard === mover;
+      if (mover === first) heardFirst = true;
+      else heardSecond = true;
+      lastHeard = mover;
+      if (!whole) return;
+
       if (uses.right && less > GESTURE_SLOP && parted <= less) {
         gesture = 'drag';
         setButtons(SECONDARY, true);
-      } else if (uses.wheel && parted > GESTURE_SLOP && sure) {
+      } else if (uses.wheel && parted > GESTURE_SLOP && (parted > less || !uses.right)) {
         gesture = 'wheel';
         // From here, so the slop is not spent as a notch the moment it is passed.
         Object.assign(were, now);
@@ -287,6 +301,10 @@ export function createPointerTracker(
     second = { id: event.pointerId, x: event.clientX, y: event.clientY };
     Object.assign(were, measure(first, second));
     Object.assign(began, { ax: first.x, ay: first.y, bx: second.x, by: second.y });
+    tappable = true;
+    heardFirst = false;
+    heardSecond = false;
+    lastHeard = null;
     if (uses.wheel) {
       // Either, until they move. The first finger's press is over meanwhile.
       gesture = 'waiting';
@@ -301,7 +319,7 @@ export function createPointerTracker(
   /** The second finger has lifted, and the first is still down. */
   const secondUp = (): void => {
     // Down and up without going anywhere: a right click, where the first one is.
-    if (gesture === 'waiting' && uses.right) setButtons(SECONDARY, true);
+    if (gesture === 'waiting' && tappable && uses.right) setButtons(SECONDARY, true);
     second = null;
     gesture = 'over';
     setButtons(0, true);
@@ -312,17 +330,17 @@ export function createPointerTracker(
       if (second?.id !== event.pointerId) return;
       second.x = event.clientX;
       second.y = event.clientY;
-      twoFingersMoved();
+      twoFingersMoved(second);
       return;
     }
     toBuffer(event);
-    setOver(true);
+    state.inside = true;
     if (first) {
       first.x = event.clientX;
       first.y = event.clientY;
     }
     setButtons(holds(event), first !== null);
-    twoFingersMoved();
+    if (first) twoFingersMoved(first);
   };
 
   const onDown = (event: PointerEvent): void => {
@@ -340,7 +358,7 @@ export function createPointerTracker(
     second = null;
     gesture = 'none';
     setButtons(holds(event));
-    setOver(true);
+    state.inside = true;
     // Keep receiving moves if the drag wanders off the canvas.
     canvas.setPointerCapture(event.pointerId);
   };
@@ -360,7 +378,7 @@ export function createPointerTracker(
     if (first) {
       // Both fingers lifting from where they came down is a right click too,
       // whichever of them leaves first.
-      if (gesture === 'waiting' && uses.right) setButtons(SECONDARY, true);
+      if (gesture === 'waiting' && tappable && uses.right) setButtons(SECONDARY, true);
       setButtons(0);
     } else {
       setButtons(engaged ? event.buttons : 0);
@@ -389,13 +407,13 @@ export function createPointerTracker(
     if (stray(event)) return;
     toBuffer(event);
     setButtons(holds(event), first !== null);
-    setOver(true);
+    state.inside = true;
   };
 
   const onLeave = (): void => {
     // A captured drag still counts as inside; only a genuine hover exit clears
     // it. Fingers in a gesture hold no button and have not left either.
-    if (spans[spans.length - 1].buttons === 0 && !first) setOver(false);
+    if (spans[spans.length - 1].buttons === 0 && !first) state.inside = false;
   };
 
   const onWheel = (event: WheelEvent): void => {
@@ -527,9 +545,8 @@ export function createPointerTracker(
       wheelAccum = 0;
       state.notches = notchAccum;
       notchAccum = 0;
-      lent = turned;
+      state.stepped = turned;
       turned = false;
-      state.inside = over || lent;
     },
     finger(right: boolean): void {
       fingerButton = right ? SECONDARY : PRIMARY;

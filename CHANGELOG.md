@@ -16,11 +16,13 @@ All notable changes to this project are documented here. The format follows
   (the brush, the rake, Spinner's dial, Newton's Cradle's tap, Bubble Wrap's
   feed, Sand Table's shape). Two fingers do the same without them: dragged
   together they are the right button, pinched or twisted they are the wheel,
-  and tapped they are a right click. A toy says what it uses with `mouse` in
-  its definition, described under Fingers in `docs/TOY_API.md`. Drawing Gears
-  and Hourglasses have buttons of their own for all of it and name nothing.
-  With a mouse nothing is shown and nothing has changed. Hovering still has no
-  finger equivalent.
+  and tapped they are a right click. A notch from the buttons is marked
+  `stepped` for the toy, since it belongs to no place on the canvas, and the
+  buttons answer a plain click as well as a press. A toy says what it uses
+  with `mouse` in its definition, described under Fingers in
+  `docs/TOY_API.md`. Drawing Gears and Hourglasses have buttons of their own
+  for all of it and name nothing. With a mouse nothing is shown and nothing has
+  changed. Hovering still has no finger equivalent.
 
 - **Spinner**: the first toy built around a click and a throw instead of a
   simulation to stir. Flick it and it keeps the speed of the flick, click it to

@@ -177,6 +177,13 @@ export interface Pointer {
    * the wheel rolled toward the user. One click of a detented wheel is 1.
    */
   notches: number;
+  /**
+   * True on a tick whose notches came from the shell's wheel buttons on a touch
+   * screen, and not from a wheel or from fingers on the toy. The finger that
+   * pressed them is not on the canvas, so `inside` is false and `x, y` are only
+   * where it last was: give such notches to the toy as a whole.
+   */
+  stepped: boolean;
 }
 
 /** Typed reader for the values behind a toy's declared controls. */

@@ -617,20 +617,22 @@ describe('pointer tracker', () => {
     expect([state.secondary, state.primary, state.pressed]).toEqual([false, true, true]);
   });
 
-  it('turns the wheel for the shell, where the pointer last was', () => {
-    const { tracker, finger } = fakeCanvas();
+  it('turns the wheel for the shell, and says that it did', () => {
+    const { tracker, finger, pointer } = fakeCanvas();
     const { state } = tracker;
     finger(1, 'down', 200, 300);
     finger(1, 'up', 200, 300);
+    // A finger that lifts has left, which a mouse that lets go has not.
+    pointer('pointerleave', 200, 300, 0);
     tracker.commit(TICK);
     tracker.commit(TICK);
     tracker.turn(-2);
     tracker.commit(TICK);
-    // Over the canvas for the tick, since toys ask that before heeding the wheel.
-    expect([state.notches, state.wheel, state.inside]).toEqual([-2, -200, true]);
-    expect([state.x, state.y, state.down]).toEqual([200, 300, false]);
+    // The finger is on a button somewhere else, and not over the canvas.
+    expect([state.notches, state.wheel, state.stepped]).toEqual([-2, -200, true]);
+    expect([state.x, state.y, state.down, state.inside]).toEqual([200, 300, false, false]);
     tracker.commit(TICK);
-    expect([state.notches, state.wheel]).toEqual([0, 0]);
+    expect([state.notches, state.wheel, state.stepped]).toEqual([0, 0, false]);
   });
 
   it('takes two fingers as the right button at once, in a toy with no use for the wheel', () => {
@@ -734,6 +736,80 @@ describe('pointer tracker', () => {
     finger(2, 'up', 240, 100);
     finger(1, 'up', 100, 100);
     for (let i = 0; i < 3; i++) tracker.commit(TICK);
+  });
+
+  it('takes a two-finger drag for a drag at any speed, whichever finger is heard from first', () => {
+    // Two fingers moved at once are reported one after the other. After the
+    // first report the other finger seems to have stayed behind.
+    for (const step of [19, 32, 60]) {
+      for (const order of ['first', 'second', 'turns']) {
+        const { tracker, finger } = fakeCanvas({ right: true, wheel: true });
+        const { state } = tracker;
+        finger(1, 'down', 130, 500);
+        finger(2, 'down', 130, 540);
+        tracker.commit(TICK);
+        let smoothed = false;
+        let notches = 0;
+        for (let i = 1; i <= 6; i++) {
+          const x = 130 + i * step;
+          const oneFirst = order === 'first' || (order === 'turns' && i % 2 === 1);
+          if (oneFirst) finger(1, 'move', x, 500);
+          finger(2, 'move', x, 540);
+          if (!oneFirst) finger(1, 'move', x, 500);
+          tracker.commit(TICK);
+          tracker.commit(TICK);
+          smoothed ||= state.stroke.secondary;
+          notches += Math.abs(state.notches);
+        }
+        expect([step, order, smoothed, notches]).toEqual([step, order, true, 0]);
+      }
+    }
+  });
+
+  it('takes a pinch against a still thumb as the wheel, once the thumb has had its turn', () => {
+    const { tracker, finger } = fakeCanvas({ right: true, wheel: true });
+    const { state } = tracker;
+    finger(1, 'down', 100, 100);
+    finger(2, 'down', 160, 100);
+    tracker.commit(TICK);
+    let notches = 0;
+    let pressed = false;
+    for (const x of [180, 200, 240, 280]) {
+      finger(2, 'move', x, 100);
+      tracker.commit(TICK);
+      notches += state.notches;
+      pressed ||= state.down;
+    }
+    // From 200, where it was believed, to 280.
+    expect([notches, pressed]).toEqual([-2, false]);
+  });
+
+  it('does not take two fingers that went somewhere for a right click', () => {
+    // A pinch too short to be believed, in either order of lifting. A click
+    // here would erase under the first finger in a toy that erases with it.
+    for (const firstUp of [1, 2]) {
+      for (const back of [false, true]) {
+        const { tracker, finger } = fakeCanvas({ right: true, wheel: true });
+        const { state } = tracker;
+        finger(1, 'down', 160, 220);
+        finger(2, 'down', 260, 220);
+        tracker.commit(TICK);
+        tracker.commit(TICK);
+        finger(2, 'move', 280, 220);
+        // Coming back to where it started does not make it a tap again.
+        if (back) finger(2, 'move', 260, 220);
+        finger(firstUp, 'up', firstUp === 1 ? 160 : 280, 220);
+        finger(3 - firstUp, 'up', firstUp === 1 ? 280 : 160, 220);
+        let clicked = false;
+        let notches = 0;
+        for (let i = 0; i < 8; i++) {
+          tracker.commit(TICK);
+          clicked ||= state.stroke.secondary || state.secondary;
+          notches += Math.abs(state.notches);
+        }
+        expect([firstUp, back, clicked, notches]).toEqual([firstUp, back, false, 0]);
+      }
+    }
   });
 
   it('takes two fingers down and up again as one right click', () => {

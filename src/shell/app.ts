@@ -412,6 +412,8 @@ function renderToyChrome(
 /** How long a wheel button is held before it repeats, and how often it then does. */
 const REPEAT_AFTER_MS = 400;
 const REPEAT_EVERY_MS = 110;
+/** How long after a press lets go its click can still arrive, and be known for its. */
+const CLICK_FOLLOWS_MS = 500;
 
 /**
  * Buttons for what a toy does with the right button and the wheel, for a hand
@@ -445,14 +447,29 @@ function renderFingerKeys(
         turn(notches);
         timer = window.setTimeout(again, REPEAT_EVERY_MS);
       };
+      // A press is a notch the moment it lands, so that holding can repeat, and
+      // the click that ends it is that same notch and is let go by. A click
+      // with no press before it is a notch of its own: it is what a keyboard, a
+      // switch or a voice sends, and what pressing means to them.
+      let clickIsOurs = 0;
       button.addEventListener('pointerdown', () => {
         stop();
         turn(notches);
+        clickIsOurs = Infinity;
         timer = window.setTimeout(again, REPEAT_AFTER_MS);
       });
+      const release = (): void => {
+        stop();
+        if (clickIsOurs === Infinity) clickIsOurs = performance.now() + CLICK_FOLLOWS_MS;
+      };
       for (const over of ['pointerup', 'pointercancel', 'pointerleave']) {
-        button.addEventListener(over, stop);
+        button.addEventListener(over, release);
       }
+      button.addEventListener('click', () => {
+        const ours = performance.now() < clickIsOurs;
+        clickIsOurs = 0;
+        if (!ours) turn(notches);
+      });
       // A long press is a held button here, not a request for a menu.
       button.addEventListener('contextmenu', (event) => event.preventDefault());
       return button;
