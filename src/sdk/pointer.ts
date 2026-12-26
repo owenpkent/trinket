@@ -162,6 +162,10 @@ export function createPointerTracker(
   let tappable = false;
   // Which of the two has been heard from since the second came down, and
   // which was heard from last.
+  //
+  // A known fault: these stay set after a pair that decided nothing, so a drag
+  // that starts slowly and then speeds up is taken as whole on half its news,
+  // and read as the wheel. See Known faults under Fingers in docs/TOY_API.md.
   let heardFirst = false;
   let heardSecond = false;
   let lastHeard: Finger | null = null;

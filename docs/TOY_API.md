@@ -237,11 +237,13 @@ corner of the toy:
   notch rolled away from the user, `notches` of -1, and the bottom one a notch
   toward. They show a plus and a minus sign unless you give `up` and `down`, as
   `spinner` does with a pair of arrows. A notch from these buttons comes with
-  `stepped` true and `inside` false, because the finger is on the button and not
-  on the toy. If your toy waits for the cursor to be over the canvas before it
-  heeds the wheel, wait for `inside || stepped`. If it gives the wheel to
-  whatever is under the cursor, give these to the toy as a whole, as
-  `sand-table` does: the button says what it changes, and must change that.
+  `stepped` true, because the finger is on the button and not on the toy.
+  `inside` says nothing about it: it is false unless some other pointer is over
+  the canvas just then. If your toy waits for the cursor to be over the canvas
+  before it heeds the wheel, wait for `inside || stepped`. If it gives the
+  wheel to whatever is under the cursor, look at `stepped` first and give
+  these to the toy as a whole: the button says what it changes, and must
+  change that.
 
 Two fingers on the toy do the same with no button. Moved together they are the
 right button, held where the first finger is. Moved apart they are the wheel
@@ -253,8 +255,7 @@ moment the second one lands, so it can be held still.
 
 Two fingers moved at once are still reported one after the other, so nothing is
 decided until both have been heard from, or one has been heard from twice
-running. That is one report later than it might be, and it is what makes the
-same movement the same gesture however fast it is made.
+running. That is one report later than it might be.
 
 What this asks of a toy:
 
@@ -271,6 +272,30 @@ What this asks of a toy:
 Hovering has no finger: `inside` is false once the finger lifts.
 
 With a mouse none of this is shown, and the pointer is exactly as it was.
+
+#### Known faults
+
+Found in review, reproduced, and not yet fixed. Both are in Chrome with a phone
+emulated: no real phone has been tried.
+
+- **A two-finger drag that starts slowly and then speeds up can be taken for
+  the wheel.** Two fingers moved 4 pixels, then 16 or more at a step, change
+  what the wheel changes and do not do what the right button does. A drag that
+  is brisk from the start, or slow throughout, is read correctly. The cause is
+  that "heard from" is remembered from the slow start: on the next report one
+  finger has jumped ahead and the pair is taken as whole when it is half. The
+  fix under consideration is to decide once a tick from both fingers' latest
+  positions, and not on each report.
+- **A wheel button can turn a Sand Table dial.** With a finger held on one of
+  its dials, or a mouse resting over one, Shape turns that dial and leaves the
+  figure alone. After the dial is let go, Shape changes the figure as it
+  should. `sand-table` looks at what is under the pointer before it looks at
+  `stepped`, and it is the only toy here with both a wheel button and a wheel
+  that goes by position.
+- **A wheel button can miscount a click in two rare sequences.** Enter pressed
+  within half a second of a touch on the same button being cancelled is
+  ignored. A mouse press that leaves the button, waits more than half a
+  second, and comes back to let go is two notches.
 
 ## Controls
 

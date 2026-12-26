@@ -180,8 +180,9 @@ export interface Pointer {
   /**
    * True on a tick whose notches came from the shell's wheel buttons on a touch
    * screen, and not from a wheel or from fingers on the toy. The finger that
-   * pressed them is not on the canvas, so `inside` is false and `x, y` are only
-   * where it last was: give such notches to the toy as a whole.
+   * pressed them is not on the canvas, so `x, y` are only where a pointer last
+   * was, and `inside` is true only if some other pointer is over the canvas
+   * just then. Look at this first, and give such notches to the toy as a whole.
    */
   stepped: boolean;
 }

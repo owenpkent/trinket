@@ -22,7 +22,12 @@ All notable changes to this project are documented here. The format follows
   with `mouse` in its definition, described under Fingers in
   `docs/TOY_API.md`. Drawing Gears and Hourglasses have buttons of their own
   for all of it and name nothing. With a mouse nothing is shown and nothing has
-  changed. Hovering still has no finger equivalent.
+  changed. Hovering still has no finger equivalent. Three faults found in
+  review are known and not yet fixed: a two-finger drag that starts slowly and
+  then speeds up is read as the wheel, a wheel button turns a Sand Table dial
+  that is held or hovered at the time, and a wheel button miscounts a click in
+  two rare sequences. They are set out under Known faults in
+  `docs/TOY_API.md`.
 
 - **Spinner**: the first toy built around a click and a throw instead of a
   simulation to stir. Flick it and it keeps the speed of the flick, click it to

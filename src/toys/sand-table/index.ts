@@ -2001,7 +2001,9 @@ export default defineToy({
       }
 
       // From the shell's buttons the notch is for the figure, wherever the
-      // finger last was: it is no longer over a dial, or over anything.
+      // finger last was. A known fault: with a dial held or hovered just then,
+      // `handleDials` has already given it to that dial, and `onDial` stops it
+      // here. See Known faults under Fingers in docs/TOY_API.md.
       if (pointer.notches !== 0 && (pointer.inside || pointer.stepped) && !onDial) {
         wheelStep(-pointer.notches);
       }
