@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ToyDefinition } from '../src/sdk/types';
+import antFarm from '../src/toys/ant-farm';
 import bubbleWrap from '../src/toys/bubble-wrap';
 import drawingGears from '../src/toys/drawing-gears';
 import fallingSand from '../src/toys/falling-sand';
@@ -87,6 +88,9 @@ const cases: Case[] = [
   { name: 'Liquid Light', toy: liquidLight, at: [500, 300], way: [60, 0], buttons: [LEFT, RIGHT] },
   { name: 'Lava Lamp', toy: lavaLamp, at: [550, 560], way: [60, 0], buttons: [LEFT, RIGHT] },
   { name: 'Ferrofluid', toy: ferrofluid, at: [480, 330], way: [60, 0], buttons: [LEFT, RIGHT] },
+  { name: 'Ant Farm', toy: antFarm, at: [500, 600], way: [60, 20], buttons: [LEFT] },
+  // Poured in the open air, where there is room for it.
+  { name: 'Ant Farm', toy: antFarm, at: [500, 130], way: [60, 0], buttons: [RIGHT] },
   { name: 'Ripple Pool', toy: ripplePool, at: [500, 300], way: [60, 0], buttons: [LEFT, RIGHT] },
 ];
 

@@ -48,6 +48,10 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
     <td width="50%"><img src="docs/media/liquid-light.png" alt="Liquid Light" /></td>
     <td width="50%"><img src="docs/media/liquid-light-double.png" alt="Liquid Light, with two dishes" /></td>
   </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/ant-farm.png" alt="Ant Farm" /></td>
+    <td width="50%"><img src="docs/media/ant-farm-layered.png" alt="Ant Farm, in layered sand" /></td>
+  </tr>
 </table>
 
 ## What is on the shelf
@@ -67,8 +71,9 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
 | **Drawing Gears**   | Toothed gears of any shape roll round a ring and draw. Drag one in, pick a pen, click a line to edit it. |
 | **Kaleidoscope**    | Woven ribbons between mirrors. Move to draw, hold for bolder, right-drag to turn it, wheel for points.   |
 | **Liquid Light**    | Dyed oil and water over a lamp, as at a 1960s concert. Stir it, pour from a bottle, press the glass.     |
+| **Ant Farm**        | A colony digs in sand between two panes. Drag to start a tunnel, click to feed them, right-drag to pour. |
 
-Every toy is one file plus, at most, its shaders. That is on purpose: the interesting
+Every toy is one file plus, at most, its shaders or its simulation. That is on purpose: the interesting
 part of this project is that adding the next toy should take an afternoon.
 
 ## Design rules
