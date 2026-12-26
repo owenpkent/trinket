@@ -311,6 +311,23 @@ describe('strokes that share a tick stay apart', () => {
     expect(pass(LEFT) === still()).toBe(false);
   });
 
+  it("Newton's Cradle: a ball stays where it is when pressed off its centre", () => {
+    const press = (offX: number, offY: number, hold: number): string => {
+      const run = runToy(newtonsCradle);
+      run.tick(20);
+      run.event('move', 550 + offX, 387 + offY, 0);
+      run.event('down', 550 + offX, 387 + offY, LEFT);
+      run.tick(hold);
+      return run.drawing();
+    };
+    for (const hold of [1, 10]) {
+      const centre = press(0, 0, hold);
+      expect(press(30, 0, hold) === centre).toBe(true);
+      expect(press(-30, 0, hold) === centre).toBe(true);
+      expect(press(20, 25, hold) === centre).toBe(true);
+    }
+  });
+
   it('Sand Table: a hover that ends on a dial does not undo a drag in the tray', () => {
     const drag = (moved: number, hoverX: number, hoverY: number): string => {
       const run = runToy(sandTable);
