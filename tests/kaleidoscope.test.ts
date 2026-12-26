@@ -13,6 +13,18 @@ const widths = (run: ToyRun): number[] =>
   [...run.drawing().matchAll(/lineWidth=([\d.]+)/g)].map((match) => Number(match[1]));
 const widest = (run: ToyRun): number => Math.max(0, ...widths(run));
 
+/** The length of the longest bit of line in the next frame. */
+const longest = (run: ToyRun): number => {
+  const bits = run.drawing().matchAll(/moveTo\(([^)]*)\)\s*quadraticCurveTo\(([^)]*)\)/g);
+  let most = 0;
+  for (const [, from, along] of bits) {
+    const [ax, ay] = from.split(',').map(Number);
+    const [bx, by, ex, ey] = along.split(',').map(Number);
+    most = Math.max(most, Math.hypot(bx - ax, by - ay) + Math.hypot(ex - bx, ey - by));
+  }
+  return most;
+};
+
 /** Open, with nothing drawing by itself and the opening figure faded away. */
 const empty = (settings: Record<string, number | string | boolean> = {}): ToyRun => {
   const run = runToy(kaleidoscope, { alone: false, turning: 0, ...settings });
@@ -110,6 +122,42 @@ describe('Kaleidoscope', () => {
     run.event('move', 404, 200, 0);
     run.tick();
     expect(widest(run)).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ['has faded, and an older mark has not', 2, true],
+    ['has faded', 2, false],
+    ['is still there', 30, false],
+  ])('makes a small mark after a rest when the line %s', (_, lasts, click) => {
+    const run = empty({ lasts: 2, turning: 5 });
+    run.host.params.set('lasts', lasts);
+    run.event('move', 400, 200, 0);
+    run.tick(2);
+    if (click) {
+      run.event('down', 400, 200, LEFT);
+      run.event('up', 400, 200, 0);
+      run.tick(2);
+    }
+    run.event('move', 402, 200, 0);
+    run.tick(150);
+    run.event('move', 404, 200, 0);
+    run.tick();
+    expect(widest(run)).toBeGreaterThan(0);
+    // The inside turned on while the hand did not, so the line's old end is far away.
+    expect(longest(run)).toBeGreaterThan(0);
+    expect(longest(run)).toBeLessThan(12);
+  });
+
+  it('goes on with one line when a slow hand skips a few ticks', () => {
+    const run = empty({ lasts: 30 });
+    run.event('move', 400, 200, 0);
+    run.tick(2);
+    for (let i = 1; i <= 40; i++) {
+      run.event('move', 400 + i, 200, 0);
+      run.tick(6);
+    }
+    // A bit for each 8 pixels in three layers and a few copies, not two for each movement.
+    expect(widths(run).length).toBeLessThan(40);
   });
 
   it('keeps the figure when a held line goes far out of the window and back', () => {
