@@ -70,6 +70,30 @@ export type Control = RangeControl | ToggleControl | SelectControl | ColorContro
  */
 export type PanelStyle = 'column' | 'bar' | 'dials';
 
+/** What the wheel does in a toy, in words short enough for a button. */
+export interface WheelUse {
+  /** What it changes, in a word, such as Brush. */
+  label: string;
+  /**
+   * What goes on the button for one notch rolled away from the user, which a
+   * toy reads as `notches` of -1. Left out, it is a plus sign.
+   */
+  up?: string;
+  /** The same for one notch rolled toward the user. Left out, a minus sign. */
+  down?: string;
+}
+
+/**
+ * What a toy does with the mouse beyond its left button. A finger has no right
+ * button and no wheel, so on a touch screen the shell puts a button on the
+ * stage for each one named here, and two fingers do the same without one.
+ */
+export interface MouseUse {
+  /** What the right button does, in a word, such as Erase. */
+  right?: string;
+  wheel?: WheelUse;
+}
+
 /* ------------------------------------------------------------------ */
 /* Runtime services handed to a toy                                    */
 /* ------------------------------------------------------------------ */
@@ -153,6 +177,14 @@ export interface Pointer {
    * the wheel rolled toward the user. One click of a detented wheel is 1.
    */
   notches: number;
+  /**
+   * True on a tick whose notches came from the shell's wheel buttons on a touch
+   * screen, and not from a wheel or from fingers on the toy. The finger that
+   * pressed them is not on the canvas, so `x, y` are only where a pointer last
+   * was, and `inside` is true only if some other pointer is over the canvas
+   * just then. Look at this first, and give such notches to the toy as a whole.
+   */
+  stepped: boolean;
 }
 
 /** Typed reader for the values behind a toy's declared controls. */
@@ -260,6 +292,12 @@ export interface ToyDefinition<S extends Surface = Surface> {
    * On a phone the shell starts with whichever there is room for.
    */
   panel?: PanelStyle;
+  /**
+   * What the right button and the wheel do here, if anything. Leave either out
+   * when it does nothing, or nothing that cannot be done another way, and a
+   * second finger on the toy is then simply ignored. See docs/TOY_API.md.
+   */
+  mouse?: MouseUse;
   /**
    * Fixed simulation rate in ticks per second. Defaults to 60. Lower it for
    * expensive sims: the shell still renders every frame.

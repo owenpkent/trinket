@@ -16,6 +16,10 @@ export interface ToyHost {
   readonly params: ParamStore;
   readonly canvas: HTMLCanvasElement;
   readonly loop: Loop;
+  /** Whether one finger alone is the right button, for a screen with no mouse. */
+  finger(right: boolean): void;
+  /** Turn the wheel by whole notches, signed like the pointer's `notches`. */
+  turn(notches: number): void;
   /** What to save as a picture of the toy now, or null if it has nothing to show. */
   picture(): HTMLCanvasElement | null;
   /** Rebuild the toy from scratch, keeping the current parameter values. */
@@ -55,7 +59,10 @@ export function mountToy(
   container.appendChild(canvas);
 
   const params = store ?? createParamStore(definition.controls ?? []);
-  const pointer = createPointerTracker(canvas);
+  const pointer = createPointerTracker(canvas, {
+    right: Boolean(definition.mouse?.right),
+    wheel: Boolean(definition.mouse?.wheel),
+  });
   // Restarted by every build, so a toy's `time` always counts from its own setup.
   let started = performance.now();
   // Action subscriptions made during the current setup. The host owns their
@@ -247,6 +254,8 @@ export function mountToy(
     params,
     canvas,
     loop,
+    finger: (right) => pointer.finger(right),
+    turn: (notches) => pointer.turn(notches),
     picture: () => {
       if (!instance) throw new Error('This toy is not running.');
       if (instance.picture) return instance.picture();

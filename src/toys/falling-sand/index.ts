@@ -50,6 +50,7 @@ export default defineToy({
   tags: ['cellular-automata', '2d', 'sandbox'],
   accent: '#e8c477',
   surface: '2d',
+  mouse: { right: 'Erase', wheel: { label: 'Brush' } },
   tickRate: 60,
   controls: [
     {
@@ -447,8 +448,9 @@ export default defineToy({
       const material = MATERIAL_BY_NAME[params.str('material')] ?? SAND;
 
       // The wheel is the fastest way to resize a brush without leaving the canvas.
-      if (pointer.wheel !== 0) {
-        const next = clamp(params.num('brush') - Math.sign(pointer.wheel), 1, 40);
+      // By the notch: two fingers pinching send a little wheel on every tick.
+      if (pointer.notches !== 0) {
+        const next = clamp(params.num('brush') - pointer.notches, 1, 40);
         params.set('brush', next);
       }
 

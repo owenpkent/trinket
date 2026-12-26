@@ -94,6 +94,8 @@ export default defineToy({
   tags: ['2d', 'tactile', 'momentum'],
   accent: ACCENT,
   surface: '2d',
+  // Rolled away it taps the ball at the left end, and toward, the one at the right.
+  mouse: { wheel: { label: 'Tap', up: '◀', down: '▶' } },
   tickRate: 60,
   panel: 'dials',
   controls: [

@@ -61,6 +61,8 @@ export default defineToy({
   tags: ['2d', 'tactile', 'calm'],
   accent: '#ff8fb0',
   surface: '2d',
+  // The top button brings a fresh row in at the top, as the wheel rolled away does.
+  mouse: { right: 'Refill', wheel: { label: 'Feed', up: '▲', down: '▼' } },
   tickRate: 60,
   panel: 'bar',
   controls: [

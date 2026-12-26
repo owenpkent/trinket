@@ -62,7 +62,9 @@ assets/       the source mark, icon.svg, that every icon is generated from
 4. **Allocate in `setup` and `resize`, never per frame.** A `new Float32Array`
    inside `render` shows up as jitter.
 5. **Free GPU resources in `dispose`.** WebGL toys leak otherwise.
-6. **Mouse only.** No keyboard shortcut may be the only way to do something.
+6. **Mouse only.** No keyboard shortcut may be the only way to do something. A
+   toy that uses the right button or the wheel names what for in `mouse`, so
+   that a finger can reach it too: see Fingers in `docs/TOY_API.md`.
 7. **Sound only in answer to the pointer,** always with a volume control that
    goes down to zero. Use `audio()` from the SDK and see Sound in
    `docs/TOY_API.md`.
@@ -111,8 +113,10 @@ out narrower than its smallest window, so `--window-size=390,844` gives a wide
 layout cropped to 390. `npm run phone` emulates one properly, over the DevTools
 protocol, and checks what has gone wrong on a phone before: a tap that landed
 on the bar, a toy given a size it did not keep while the phone was turned, and
-a picked panel that was lost. It starts a headless Chrome of its own and is
-not part of `npm run verify` or CI, so run it after changing `src/shell`.
+a picked panel that was lost. It also checks that a finger reaches the right
+button and the wheel, by the shell's buttons and by two fingers. It starts a
+headless Chrome of its own and is not part of `npm run verify` or CI, so run it
+after changing `src/shell` or `src/sdk/pointer.ts`.
 `scripts/phone-check.mjs` is also the recipe for looking at a phone layout
 yourself.
 

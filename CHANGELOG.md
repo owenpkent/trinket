@@ -8,6 +8,27 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **A finger has the right button and the wheel.** On a touch screen, a toy that
+  uses either gets buttons for them in its bottom left corner: a switch that
+  makes one finger the right button (Erase in Falling Sand, Smooth in Zen
+  Garden and Sand Table, Refill in Bubble Wrap, Cool in Lava Lamp, Repel in
+  Ferrofluid), and a pair that turn the wheel a notch, which repeat while held
+  (the brush, the rake, Spinner's dial, Newton's Cradle's tap, Bubble Wrap's
+  feed, Sand Table's shape). Two fingers do the same without them: dragged
+  together they are the right button, pinched or twisted they are the wheel,
+  and tapped they are a right click. A notch from the buttons is marked
+  `stepped` for the toy, since it belongs to no place on the canvas, and the
+  buttons answer a plain click as well as a press. A toy says what it uses
+  with `mouse` in its definition, described under Fingers in
+  `docs/TOY_API.md`. Drawing Gears and Hourglasses have buttons of their own
+  for all of it and name nothing. With a mouse nothing is shown and nothing has
+  changed. Hovering still has no finger equivalent. Three faults found in
+  review are known and not yet fixed: a two-finger drag that starts slowly and
+  then speeds up is read as the wheel, a wheel button turns a Sand Table dial
+  that is held or hovered at the time, and a wheel button miscounts a click in
+  two rare sequences. They are set out under Known faults in
+  `docs/TOY_API.md`.
+
 - **Spinner**: the first toy built around a click and a throw instead of a
   simulation to stir. Flick it and it keeps the speed of the flick, click it to
   catch it, or brush the cursor across it with no button at all. The ring
@@ -141,6 +162,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Falling Sand's brush takes one step for each notch of the wheel, where it
+  took one on every tick the wheel was moving. A wheel that clicks is the same,
+  and a trackpad no longer runs the brush from one end to the other.
+
 - **The site fits a phone.** A toy whose controls start in a column at the
   side now starts with the bar along the bottom on a phone held upright, where
   the column left the toy 170 pixels of a 390 pixel screen, and a toy that
@@ -151,8 +176,7 @@ All notable changes to this project are documented here. The format follows
   cursor to bring it back, two quick taps on a button no longer zoom the page,
   and nothing sits under a notch or a home bar. The shelf loses its wide
   margins on a narrow screen. With a mouse, a window wider than 640 pixels and
-  taller than 440 looks as it did. The toys are still made for a mouse:
-  right-drag, the wheel and hovering have no finger equivalent yet.
+  taller than 440 looks as it did.
 
 - A press counts only if it began on the canvas. A button that went down on the
   panel and was dragged in used to repeat the last click.
@@ -179,6 +203,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A fingertip on the top edge of a toy no longer presses Shelf. A browser sends
+  a touch to the nearest thing that answers a click, and the canvas was not one,
+  so a tap on Drawing Gears' own Gears button could leave the toy and lose the
+  drawing. The canvas answers now, and a tap stays with what is under the
+  middle of the finger.
+- A second finger on a toy no longer drags the pointer across the canvas when it
+  lands, or ends the first finger's press when it lifts. The pointer tracker
+  keeps to the pointer that made the press until it lets go.
 - A toy whose controls start along the bottom was built at one size and resized
   a frame later, once the dock had been measured. The controls are now made and
   measured first, and the same is done when the window changes size and when

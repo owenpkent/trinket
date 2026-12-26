@@ -2,6 +2,7 @@ import {
   allToys,
   createParamStore,
   getToy,
+  type MouseUse,
   type PanelStyle,
   type ParamStore,
   type ToyDefinition,
@@ -104,6 +105,8 @@ export function startApp(root: HTMLElement): void {
       // changed by it for good, so it is only ever told one it will.
       settlePanel = renderToyChrome(stage, definition, params, {
         picture: () => host?.picture() ?? null,
+        finger: (right) => host?.finger(right),
+        turn: (notches) => host?.turn(notches),
         reset,
         isPanelOpen: () => panelOpen,
         setPanelOpen,
@@ -156,7 +159,27 @@ export function startApp(root: HTMLElement): void {
   // it, and the toy's host is one of those. So the controls are settled for
   // the new window by the time the toy measures what is left for it.
   window.addEventListener('resize', () => settlePanel?.());
+  watchForFingers();
   route();
+}
+
+/**
+ * Marks the page once it is known to be touched: when the screen's own pointer
+ * is a finger, or the first time a finger lands on it. A laptop with a touch
+ * screen is a mouse's until then, and looks as it always did.
+ */
+function watchForFingers(): void {
+  const root = document.documentElement;
+  if (window.matchMedia('(pointer: coarse)').matches) {
+    root.classList.add('touched');
+    return;
+  }
+  const seen = (event: PointerEvent): void => {
+    if (event.pointerType !== 'touch') return;
+    root.classList.add('touched');
+    window.removeEventListener('pointerdown', seen, true);
+  };
+  window.addEventListener('pointerdown', seen, true);
 }
 
 /**
@@ -173,6 +196,10 @@ const roomNow = (): Room =>
 interface ChromeNeeds {
   /** What Save picture saves. */
   picture: () => HTMLCanvasElement | null;
+  /** Whether one finger is the toy's right button. */
+  finger: (right: boolean) => void;
+  /** Turn the toy's wheel by whole notches. */
+  turn: (notches: number) => void;
   reset: () => void;
   isPanelOpen: () => boolean;
   setPanelOpen: (open: boolean) => void;
@@ -248,7 +275,7 @@ function renderToyChrome(
   stage: HTMLElement,
   definition: ToyDefinition,
   params: ParamStore,
-  { picture, reset: onReset, isPanelOpen, setPanelOpen }: ChromeNeeds,
+  { picture, finger, turn, reset: onReset, isPanelOpen, setPanelOpen }: ChromeNeeds,
 ): () => void {
   const chrome = document.createElement('div');
   chrome.className = 'chrome';
@@ -256,6 +283,7 @@ function renderToyChrome(
   stage.appendChild(chrome);
 
   chrome.appendChild(renderSaveButton(definition, picture));
+  if (definition.mouse) chrome.appendChild(renderFingerKeys(definition.mouse, finger, turn));
 
   const bar = document.createElement('div');
   bar.className = 'chrome-bar';
@@ -379,6 +407,101 @@ function renderToyChrome(
     room = now;
     showPanel(styleFor(room));
   };
+}
+
+/** How long a wheel button is held before it repeats, and how often it then does. */
+const REPEAT_AFTER_MS = 400;
+const REPEAT_EVERY_MS = 110;
+/** How long after a press lets go its click can still arrive, and be known for its. */
+const CLICK_FOLLOWS_MS = 500;
+
+/**
+ * Buttons for what a toy does with the right button and the wheel, for a hand
+ * with neither. They are on the stage for every such toy and shown only on a
+ * screen that is touched (see `watchForFingers`).
+ */
+function renderFingerKeys(
+  mouse: MouseUse,
+  finger: (right: boolean) => void,
+  turn: (notches: number) => void,
+): HTMLElement {
+  const keys = document.createElement('div');
+  keys.className = 'finger-keys';
+
+  if (mouse.wheel) {
+    const { label, up = '+', down = '\u2212' } = mouse.wheel;
+    const notch = (text: string, notches: number): HTMLElement => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'finger-key';
+      button.textContent = text;
+      button.title = `${label}: one notch of the wheel`;
+      let timer = 0;
+      const stop = (): void => {
+        clearTimeout(timer);
+        timer = 0;
+      };
+      const again = (): void => {
+        // The toy may have gone while the button was held, and the timer with it.
+        if (!button.isConnected) return;
+        turn(notches);
+        timer = window.setTimeout(again, REPEAT_EVERY_MS);
+      };
+      // A press is a notch the moment it lands, so that holding can repeat, and
+      // the click that ends it is that same notch and is let go by. A click
+      // with no press before it is a notch of its own: it is what a keyboard, a
+      // switch or a voice sends, and what pressing means to them.
+      let clickIsOurs = 0;
+      button.addEventListener('pointerdown', () => {
+        stop();
+        turn(notches);
+        clickIsOurs = Infinity;
+        timer = window.setTimeout(again, REPEAT_AFTER_MS);
+      });
+      const release = (): void => {
+        stop();
+        if (clickIsOurs === Infinity) clickIsOurs = performance.now() + CLICK_FOLLOWS_MS;
+      };
+      for (const over of ['pointerup', 'pointercancel', 'pointerleave']) {
+        button.addEventListener(over, release);
+      }
+      button.addEventListener('click', () => {
+        const ours = performance.now() < clickIsOurs;
+        clickIsOurs = 0;
+        if (!ours) turn(notches);
+      });
+      // A long press is a held button here, not a request for a menu.
+      button.addEventListener('contextmenu', (event) => event.preventDefault());
+      return button;
+    };
+    const name = document.createElement('span');
+    name.className = 'finger-label';
+    name.textContent = label;
+    const wheel = document.createElement('div');
+    wheel.className = 'finger-wheel';
+    // The way the wheel itself goes: away from the hand is at the top.
+    wheel.append(notch(up, -1), name, notch(down, 1));
+    keys.appendChild(wheel);
+  }
+
+  if (mouse.right) {
+    const swap = document.createElement('button');
+    swap.type = 'button';
+    swap.className = 'finger-key finger-swap';
+    swap.textContent = mouse.right;
+    swap.title = `Make one finger do this. Two fingers together always do.`;
+    swap.setAttribute('aria-pressed', 'false');
+    let on = false;
+    swap.addEventListener('click', () => {
+      on = !on;
+      finger(on);
+      swap.classList.toggle('is-active', on);
+      swap.setAttribute('aria-pressed', String(on));
+    });
+    keys.appendChild(swap);
+  }
+
+  return keys;
 }
 
 /** How long the save button says what came of it. It takes no clicks until then. */

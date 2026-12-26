@@ -20,6 +20,7 @@ export default defineToy({
   accent: '#9ad5c0', // tints the card and the control panel
   surface: '2d', // or 'webgl'
   tickRate: 60, // optional, simulation ticks per second (above 0, at most 1000)
+  mouse: { right: 'Erase' }, // optional, what the right button and wheel do: see Fingers
   controls: [], // optional, see below
   setup(ctx) {
     return {
@@ -132,6 +133,7 @@ ctx.pointer.released; // left button came up this tick
 ctx.pointer.inside; // cursor is over the canvas
 ctx.pointer.wheel; // wheel delta accumulated since the last tick, then cleared
 ctx.pointer.notches; // whole wheel notches since the last tick, signed like wheel
+ctx.pointer.stepped; // those notches came from the shell's buttons: see Fingers
 ```
 
 `pressX, pressY` are latched when the pointerdown event arrives and held until
@@ -213,6 +215,87 @@ notch.
   a whole number: one click of a detented wheel is 1, and a trackpad's stream of
   small deltas adds up to one every 100 pixels. Map one notch to one step of
   something and the wheel's own detent becomes the toy's haptics.
+
+### Fingers
+
+A finger is a left button and nothing more: it has no right button and no wheel.
+A toy that uses either says what for, and the shell and the pointer do the rest.
+
+```ts
+mouse: {
+  right: 'Erase', // what the right button does, in a word
+  wheel: { label: 'Brush' }, // what the wheel changes, in a word
+},
+```
+
+On a touch screen each one named becomes a button on the stage, in the bottom left
+corner of the toy:
+
+- **`right`** is a switch with your word on it. While it is on, one finger is the
+  right button: `secondary` and `stroke.secondary`, with no `pressed`.
+- **`wheel`** is a pair of buttons with the label between them. The top one is a
+  notch rolled away from the user, `notches` of -1, and the bottom one a notch
+  toward. They show a plus and a minus sign unless you give `up` and `down`, as
+  `spinner` does with a pair of arrows. A notch from these buttons comes with
+  `stepped` true, because the finger is on the button and not on the toy.
+  `inside` says nothing about it: it is false unless some other pointer is over
+  the canvas just then. If your toy waits for the cursor to be over the canvas
+  before it heeds the wheel, wait for `inside || stepped`. If it gives the
+  wheel to whatever is under the cursor, look at `stepped` first and give
+  these to the toy as a whole: the button says what it changes, and must
+  change that.
+
+Two fingers on the toy do the same with no button. Moved together they are the
+right button, held where the first finger is. Moved apart they are the wheel
+rolled away, a notch for every 40 pixels, and moved together, rolled toward.
+Turned round each other they are a notch for every 15 degrees, clockwise being
+toward. Down and up again with neither having gone anywhere, they are a right
+click. In a toy that names only `right`, two fingers are the right button the
+moment the second one lands, so it can be held still.
+
+Two fingers moved at once are still reported one after the other, so nothing is
+decided until both have been heard from, or one has been heard from twice
+running. That is one report later than it might be.
+
+What this asks of a toy:
+
+- **Make rolling away mean more.** Every toy here does, which is why the top
+  button is a plus and spreading two fingers makes things bigger.
+- **Read `notches`, not `wheel`.** A pinch sends a little wheel on every tick,
+  and only `notches` adds it up into steps.
+- **Expect a short left press first.** The first finger of two lands alone, and
+  is a left press until the second arrives, a few ticks later.
+- **Leave out what the toy does not use**, and what it has buttons of its own
+  for, as `drawing-gears` and `hourglasses` do. With nothing named, a second
+  finger is ignored and the first carries on.
+
+Hovering has no finger: `inside` is false once the finger lifts.
+
+With a mouse none of this is shown, and the pointer is exactly as it was.
+
+#### Known faults
+
+Found in review, reproduced, and not yet fixed. Both are in Chrome with a phone
+emulated: no real phone has been tried.
+
+- **A two-finger drag that starts slowly and then speeds up can be taken for
+  the wheel.** Two fingers moved 4 pixels, then 16 or more at a step, change
+  what the wheel changes and do not do what the right button does. A drag that
+  is brisk from the start, or slow throughout, is read correctly. The cause is
+  that "heard from" is remembered from the slow start: on the next report one
+  finger has jumped ahead and the pair is taken as whole when it is half. The
+  fix under consideration is to decide once a tick from both fingers' latest
+  positions, and not on each report.
+- **A wheel button can turn a Sand Table dial.** With a finger held on one of
+  its dials, or a mouse resting over one, Shape turns that dial and leaves the
+  figure alone. After the dial is let go, Shape changes the figure as it
+  should. `sand-table` looks at what is under the pointer before it looks at
+  `stepped`, and it is the only toy here with both a wheel button and a wheel
+  that goes by position.
+- **A wheel button can miscount a click in two rare sequences.** Enter pressed
+  within half a second of a touch on the same button being cancelled is
+  ignored. A mouse press that leaves the button, waits more than half a
+  second, and comes back to let go is two notches.
 
 ## Controls
 

@@ -23,6 +23,7 @@ export default defineToy({
   tags: ['fluid', 'webgl', 'slow'],
   accent: '#ff7a3d',
   surface: 'webgl',
+  mouse: { right: 'Cool' },
   controls: [
     { id: 'count', type: 'range', label: 'Blobs', min: 4, max: MAX_BLOBS, step: 1, default: 16 },
     {

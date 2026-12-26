@@ -215,6 +215,7 @@ export default defineToy({
   tags: ['2d', 'tactile', 'calm'],
   accent: BRASS,
   surface: '2d',
+  mouse: { right: 'Smooth', wheel: { label: 'Shape' } },
   tickRate: 60,
   // Every setting is a brass dial on the canvas, so the shell shows no panel.
   controls: [],
@@ -1999,7 +2000,13 @@ export default defineToy({
         pending = false;
       }
 
-      if (pointer.notches !== 0 && pointer.inside && !onDial) wheelStep(-pointer.notches);
+      // From the shell's buttons the notch is for the figure, wherever the
+      // finger last was. A known fault: with a dial held or hovered just then,
+      // `handleDials` has already given it to that dial, and `onDial` stops it
+      // here. See Known faults under Fingers in docs/TOY_API.md.
+      if (pointer.notches !== 0 && (pointer.inside || pointer.stepped) && !onDial) {
+        wheelStep(-pointer.notches);
+      }
 
       tick(dt);
 

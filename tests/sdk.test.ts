@@ -237,7 +237,7 @@ describe('pointer tracker', () => {
   const TICK = 1 / 60;
 
   /** Enough of a canvas for the tracker: listeners, a size and pointer capture. */
-  const fakeCanvas = () => {
+  const fakeCanvas = (uses?: { right?: boolean; wheel?: boolean }) => {
     const listeners = new Map<string, (event: unknown) => void>();
     const canvas = {
       width: 800,
@@ -250,12 +250,21 @@ describe('pointer tracker', () => {
       hasPointerCapture: () => false,
       releasePointerCapture: () => {},
     };
-    const tracker = createPointerTracker(canvas as unknown as HTMLCanvasElement);
-    const pointer = (type: string, x: number, y: number, buttons: number) =>
-      listeners.get(type)?.({ clientX: x, clientY: y, buttons, pointerId: 1 });
+    const tracker = createPointerTracker(canvas as unknown as HTMLCanvasElement, uses);
+    const pointer = (type: string, x: number, y: number, buttons: number, pointerId = 1) =>
+      listeners.get(type)?.({ clientX: x, clientY: y, buttons, pointerId });
+    /** A finger: each is a pointer of its own, holding the one button while down. */
+    const finger = (pointerId: number, type: 'down' | 'move' | 'up', x: number, y: number) =>
+      listeners.get(`pointer${type}`)?.({
+        clientX: x,
+        clientY: y,
+        buttons: type === 'up' ? 0 : 1,
+        pointerId,
+        pointerType: 'touch',
+      });
     const wheel = (deltaY: number, deltaMode = 0) =>
       listeners.get('wheel')?.({ deltaY, deltaMode, preventDefault: () => {} });
-    return { tracker, pointer, wheel, listeners };
+    return { tracker, pointer, finger, wheel, listeners };
   };
 
   it('reports a press and a release for exactly one tick each', () => {
@@ -548,6 +557,280 @@ describe('pointer tracker', () => {
     expect([state.pressed, state.down, state.stroke.active]).toEqual([false, false, false]);
   });
 
+  it('keeps to the finger that pressed, in a toy with no use for a second', () => {
+    const { tracker, finger } = fakeCanvas();
+    const { state } = tracker;
+    finger(1, 'down', 100, 100);
+    tracker.commit(TICK);
+    finger(2, 'down', 500, 400);
+    finger(2, 'move', 510, 410);
+    finger(1, 'move', 120, 100);
+    tracker.commit(TICK);
+    expect([state.x, state.y, state.primary, state.pressed]).toEqual([120, 100, true, false]);
+    expect([state.stroke.fromX, state.stroke.toX]).toEqual([100, 120]);
+    // The second finger lifting reports no buttons, and is not the release.
+    finger(2, 'up', 510, 410);
+    tracker.commit(TICK);
+    expect([state.x, state.primary, state.released]).toEqual([120, true, false]);
+    finger(1, 'up', 120, 100);
+    tracker.commit(TICK);
+    expect([state.primary, state.released]).toEqual([false, true]);
+  });
+
+  it('does not make a press of a finger left down when the pressing one lifts', () => {
+    const { tracker, finger } = fakeCanvas();
+    const { state } = tracker;
+    finger(1, 'down', 100, 100);
+    finger(2, 'down', 500, 400);
+    tracker.commit(TICK);
+    finger(1, 'up', 100, 100);
+    tracker.commit(TICK);
+    expect(state.released).toBe(true);
+    finger(2, 'move', 520, 400);
+    tracker.commit(TICK);
+    expect([state.pressed, state.down, state.stroke.active]).toEqual([false, false, false]);
+    // A finger that lands now is a press of its own.
+    finger(3, 'down', 300, 300);
+    tracker.commit(TICK);
+    expect([state.pressed, state.pressX, state.pressY]).toEqual([true, 300, 300]);
+  });
+
+  it('makes one finger the right button when the shell says so', () => {
+    const { tracker, finger } = fakeCanvas();
+    const { state } = tracker;
+    tracker.finger(true);
+    finger(1, 'down', 100, 100);
+    finger(1, 'move', 130, 100);
+    tracker.commit(TICK);
+    expect([state.secondary, state.primary, state.pressed]).toEqual([true, false, false]);
+    expect([state.stroke.secondary, state.stroke.fromX, state.stroke.toX]).toEqual([
+      true,
+      100,
+      130,
+    ]);
+    finger(1, 'up', 130, 100);
+    tracker.commit(TICK);
+    tracker.commit(TICK);
+    tracker.finger(false);
+    finger(1, 'down', 50, 50);
+    tracker.commit(TICK);
+    expect([state.secondary, state.primary, state.pressed]).toEqual([false, true, true]);
+  });
+
+  it('turns the wheel for the shell, and says that it did', () => {
+    const { tracker, finger, pointer } = fakeCanvas();
+    const { state } = tracker;
+    finger(1, 'down', 200, 300);
+    finger(1, 'up', 200, 300);
+    // A finger that lifts has left, which a mouse that lets go has not.
+    pointer('pointerleave', 200, 300, 0);
+    tracker.commit(TICK);
+    tracker.commit(TICK);
+    tracker.turn(-2);
+    tracker.commit(TICK);
+    // The finger is on a button somewhere else, and not over the canvas.
+    expect([state.notches, state.wheel, state.stepped]).toEqual([-2, -200, true]);
+    expect([state.x, state.y, state.down, state.inside]).toEqual([200, 300, false, false]);
+    tracker.commit(TICK);
+    expect([state.notches, state.wheel, state.stepped]).toEqual([0, 0, false]);
+  });
+
+  it('takes two fingers as the right button at once, in a toy with no use for the wheel', () => {
+    const { tracker, finger } = fakeCanvas({ right: true });
+    const { state } = tracker;
+    finger(1, 'down', 100, 100);
+    tracker.commit(TICK);
+    expect([state.primary, state.secondary]).toEqual([true, false]);
+    // Held still, it is a right button held still.
+    finger(2, 'down', 160, 100);
+    tracker.commit(TICK);
+    expect([state.primary, state.released, state.secondary]).toEqual([false, true, false]);
+    tracker.commit(TICK);
+    expect([state.primary, state.secondary, state.x, state.y]).toEqual([false, true, 100, 100]);
+    finger(1, 'move', 100, 140);
+    finger(2, 'move', 160, 140);
+    tracker.commit(TICK);
+    expect([state.stroke.secondary, state.stroke.fromY, state.stroke.toY]).toEqual([
+      true,
+      100,
+      140,
+    ]);
+    // The hand comes away one finger at a time, and neither presses again.
+    finger(2, 'up', 160, 140);
+    tracker.commit(TICK);
+    tracker.commit(TICK);
+    expect([state.down, state.pressed]).toEqual([false, false]);
+    finger(1, 'up', 100, 140);
+    tracker.commit(TICK);
+    expect([state.down, state.pressed, state.released]).toEqual([false, false, false]);
+  });
+
+  it('takes two fingers moving apart or round as the wheel', () => {
+    const { tracker, finger } = fakeCanvas({ wheel: true });
+    const { state } = tracker;
+    finger(1, 'down', 100, 100);
+    finger(2, 'down', 200, 100);
+    tracker.commit(TICK);
+    tracker.commit(TICK);
+    // A finger never rests quite still, and that is not a turn of the wheel.
+    finger(2, 'move', 206, 100);
+    tracker.commit(TICK);
+    expect([state.notches, state.down]).toEqual([0, false]);
+    // Apart: the wheel rolled away, a notch for every 40 pixels past the start.
+    finger(2, 'move', 220, 100);
+    finger(2, 'move', 300, 100);
+    tracker.commit(TICK);
+    expect([state.notches, state.down, state.inside]).toEqual([-2, false, true]);
+    // Together again, and it rolls back.
+    finger(2, 'move', 220, 100);
+    tracker.commit(TICK);
+    expect(state.notches).toBe(2);
+    // Round the first finger, clockwise on the screen: 30 degrees is two notches.
+    const far = 120;
+    finger(2, 'move', 100 + far * Math.cos(Math.PI / 6), 100 + far * Math.sin(Math.PI / 6));
+    tracker.commit(TICK);
+    expect(state.notches).toBe(2);
+    finger(2, 'up', 0, 0);
+    finger(1, 'up', 100, 100);
+    tracker.commit(TICK);
+    tracker.commit(TICK);
+    expect([state.down, state.pressed, state.notches]).toEqual([false, false, 0]);
+  });
+
+  it('tells a two-finger drag from a pinch by which way the fingers go', () => {
+    const { tracker, finger } = fakeCanvas({ right: true, wheel: true });
+    const { state } = tracker;
+    // Together: the right button, dragged where the first finger goes.
+    finger(1, 'down', 100, 100);
+    finger(2, 'down', 160, 100);
+    tracker.commit(TICK);
+    tracker.commit(TICK);
+    expect(state.down).toBe(false);
+    finger(1, 'move', 100, 130);
+    finger(2, 'move', 160, 130);
+    tracker.commit(TICK);
+    finger(1, 'move', 100, 160);
+    finger(2, 'move', 160, 160);
+    tracker.commit(TICK);
+    expect([state.secondary, state.stroke.secondary, state.stroke.toY]).toEqual([true, true, 160]);
+    expect(state.notches).toBe(0);
+    finger(2, 'up', 160, 160);
+    finger(1, 'up', 100, 160);
+    for (let i = 0; i < 3; i++) tracker.commit(TICK);
+    expect(state.down).toBe(false);
+
+    // Apart: the wheel, and no button at all.
+    finger(1, 'down', 100, 100);
+    finger(2, 'down', 160, 100);
+    tracker.commit(TICK);
+    tracker.commit(TICK);
+    let pressed = false;
+    let notches = 0;
+    for (const x of [180, 200, 220, 240]) {
+      finger(2, 'move', x, 100);
+      tracker.commit(TICK);
+      pressed ||= state.secondary;
+      notches += state.notches;
+    }
+    expect([pressed, notches]).toEqual([false, -1]);
+    finger(2, 'up', 240, 100);
+    finger(1, 'up', 100, 100);
+    for (let i = 0; i < 3; i++) tracker.commit(TICK);
+  });
+
+  it('takes a two-finger drag for a drag at any speed, whichever finger is heard from first', () => {
+    // Two fingers moved at once are reported one after the other. After the
+    // first report the other finger seems to have stayed behind.
+    for (const step of [19, 32, 60]) {
+      for (const order of ['first', 'second', 'turns']) {
+        const { tracker, finger } = fakeCanvas({ right: true, wheel: true });
+        const { state } = tracker;
+        finger(1, 'down', 130, 500);
+        finger(2, 'down', 130, 540);
+        tracker.commit(TICK);
+        let smoothed = false;
+        let notches = 0;
+        for (let i = 1; i <= 6; i++) {
+          const x = 130 + i * step;
+          const oneFirst = order === 'first' || (order === 'turns' && i % 2 === 1);
+          if (oneFirst) finger(1, 'move', x, 500);
+          finger(2, 'move', x, 540);
+          if (!oneFirst) finger(1, 'move', x, 500);
+          tracker.commit(TICK);
+          tracker.commit(TICK);
+          smoothed ||= state.stroke.secondary;
+          notches += Math.abs(state.notches);
+        }
+        expect([step, order, smoothed, notches]).toEqual([step, order, true, 0]);
+      }
+    }
+  });
+
+  it('takes a pinch against a still thumb as the wheel, once the thumb has had its turn', () => {
+    const { tracker, finger } = fakeCanvas({ right: true, wheel: true });
+    const { state } = tracker;
+    finger(1, 'down', 100, 100);
+    finger(2, 'down', 160, 100);
+    tracker.commit(TICK);
+    let notches = 0;
+    let pressed = false;
+    for (const x of [180, 200, 240, 280]) {
+      finger(2, 'move', x, 100);
+      tracker.commit(TICK);
+      notches += state.notches;
+      pressed ||= state.down;
+    }
+    // From 200, where it was believed, to 280.
+    expect([notches, pressed]).toEqual([-2, false]);
+  });
+
+  it('does not take two fingers that went somewhere for a right click', () => {
+    // A pinch too short to be believed, in either order of lifting. A click
+    // here would erase under the first finger in a toy that erases with it.
+    for (const firstUp of [1, 2]) {
+      for (const back of [false, true]) {
+        const { tracker, finger } = fakeCanvas({ right: true, wheel: true });
+        const { state } = tracker;
+        finger(1, 'down', 160, 220);
+        finger(2, 'down', 260, 220);
+        tracker.commit(TICK);
+        tracker.commit(TICK);
+        finger(2, 'move', 280, 220);
+        // Coming back to where it started does not make it a tap again.
+        if (back) finger(2, 'move', 260, 220);
+        finger(firstUp, 'up', firstUp === 1 ? 160 : 280, 220);
+        finger(3 - firstUp, 'up', firstUp === 1 ? 280 : 160, 220);
+        let clicked = false;
+        let notches = 0;
+        for (let i = 0; i < 8; i++) {
+          tracker.commit(TICK);
+          clicked ||= state.stroke.secondary || state.secondary;
+          notches += Math.abs(state.notches);
+        }
+        expect([firstUp, back, clicked, notches]).toEqual([firstUp, back, false, 0]);
+      }
+    }
+  });
+
+  it('takes two fingers down and up again as one right click', () => {
+    for (const firstUp of [1, 2]) {
+      const { tracker, finger } = fakeCanvas({ right: true, wheel: true });
+      const { state } = tracker;
+      finger(1, 'down', 100, 100);
+      finger(2, 'down', 160, 100);
+      finger(firstUp, 'up', firstUp === 1 ? 100 : 160, 100);
+      finger(3 - firstUp, 'up', firstUp === 1 ? 160 : 100, 100);
+      let clicks = 0;
+      let was = false;
+      for (let i = 0; i < 8; i++) {
+        tracker.commit(TICK);
+        if (state.stroke.secondary && !was) clicks++;
+        was = state.stroke.secondary;
+      }
+      expect([firstUp, clicks, state.down]).toEqual([firstUp, 1, false]);
+    }
+  });
+
   it('places a left press that joins a right-drag, which arrives as a move', () => {
     const { tracker, pointer } = fakeCanvas();
     const { state } = tracker;
@@ -631,7 +914,9 @@ describe('pointer tracker', () => {
 
   it('removes every listener on dispose', () => {
     const { tracker, listeners } = fakeCanvas();
-    expect(listeners.size).toBe(8);
+    // The ninth is a click listener that does nothing, for a touch screen's sake.
+    expect(listeners.size).toBe(9);
+    expect(listeners.has('click')).toBe(true);
     tracker.dispose();
     expect(listeners.size).toBe(0);
   });
