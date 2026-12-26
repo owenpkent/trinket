@@ -181,9 +181,6 @@ export default defineToy({
     /* The hand's speed since it took hold: the approach is not part of a throw. */
     let handVx = 0;
     let handVy = 0;
-    /** The same for a hand with no button down, which can only brush. */
-    let brushVx = 0;
-    let brushVy = 0;
 
     /* Sound. Built on the first clack, since the page may not be allowed to play before. */
     let noise: AudioBuffer | null = null;
@@ -612,34 +609,6 @@ export default defineToy({
         const taps = Math.min(Math.abs(pointer.notches), MAX_NOTCHES);
         if (held !== end) w[end] = (left ? -1 : 1) * TAP_SPEED * taps;
         touched = true;
-      }
-
-      /* Brushing: a cursor moving through a ball carries it a little way. */
-      if (pointer.stroke.active) {
-        // Only a free hand brushes. What it did up to a press, or in a drag,
-        // must not carry on into the ball it has just let go of.
-        brushVx = 0;
-        brushVy = 0;
-      } else {
-        brushVx = damp(brushVx, pointer.dx / dt, HAND_RATE, dt);
-        brushVy = damp(brushVy, pointer.dy / dt, HAND_RATE, dt);
-      }
-      if (held < 0 && pointer.inside && !pointer.down) {
-        const reach = radius * radius * 1.1;
-        for (let i = 0; i < count; i++) {
-          const dx = pointer.x - (pivotX[i] + sx(th[i]));
-          const dy = pointer.y - (pivotY + sy(th[i]));
-          if (dx * dx + dy * dy > reach) continue;
-          const along = brushVx * Math.cos(th[i]) - brushVy * Math.sin(th[i]);
-          const target = (0.5 * along) / length;
-          // Only ever speeds it up in the cursor's direction. A resting cursor
-          // must not brake a ball, or a swing would die against the hand.
-          if (target * w[i] >= 0 && Math.abs(target) > Math.abs(w[i])) {
-            w[i] = damp(w[i], clamp(target, -MAX_FLICK, MAX_FLICK), 14, dt);
-            touched = true;
-          }
-          break;
-        }
       }
 
       hit = 0;

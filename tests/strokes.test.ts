@@ -287,6 +287,30 @@ describe('strokes that share a tick stay apart', () => {
     for (const hold of [1, 4]) expect(click(90, hold) === click(0, hold)).toBe(true);
   });
 
+  it("Newton's Cradle: a cursor with no button down does not move a ball", () => {
+    const pass = (button: number): string => {
+      const run = runToy(newtonsCradle);
+      run.tick(20);
+      run.event('move', 550, 387, 0);
+      if (button !== 0) run.event('down', 550, 387, button);
+      for (let x = 550; x <= 640; x += 15) {
+        run.event('move', x, 387, button);
+        run.tick();
+      }
+      if (button !== 0) run.event('up', 640, 387, 0);
+      run.event('leave', 0, 0, 0);
+      run.tick(3);
+      return run.drawing();
+    };
+    const still = (): string => {
+      const run = runToy(newtonsCradle);
+      run.tick(30);
+      return run.drawing();
+    };
+    expect(pass(0) === still()).toBe(true);
+    expect(pass(LEFT) === still()).toBe(false);
+  });
+
   it('Sand Table: a hover that ends on a dial does not undo a drag in the tray', () => {
     const drag = (moved: number, hoverX: number, hoverY: number): string => {
       const run = runToy(sandTable);
