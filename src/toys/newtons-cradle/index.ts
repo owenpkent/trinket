@@ -23,6 +23,15 @@ const SUBSTEPS = 8;
 const STIFFNESS = (TAU / 0.9) ** 2;
 /** Bounce of one ball off the next. Below 1 so a long clack slowly runs down. */
 const RESTITUTION = 0.985;
+/** The Air setting from which hits lose that much. Below it they lose less, and at 0 nothing. */
+const FULL_LOSS_AIR = 0.15;
+/**
+ * With no friction, a ball with less than this share of the row's energy is
+ * only trembling from the hits that pass through it, and is calmed at this
+ * rate per second. What it loses goes back into the swing.
+ */
+const STRAY_SHARE = 0.02;
+const STRAY_RATE = 1;
 /**
  * Approach speeds under this, as a fraction of the string length per second,
  * are resting contact rather than a hit: they get no bounce. Without it a ball
@@ -111,7 +120,7 @@ export default defineToy({
       max: 1,
       step: 0.05,
       default: 0.15,
-      help: 'Drag on the swing. At 0 it clacks nearly forever; at 1 it settles in a few seconds.',
+      help: 'Friction on the swing. At 0 there is none, and it never stops; at 1 it settles in a few seconds.',
     },
     {
       id: 'finish',
@@ -180,6 +189,10 @@ export default defineToy({
     const drawSin = new Float64Array(MAX_BALLS);
     const drawCos = new Float64Array(MAX_BALLS);
 
+    /** The bounce at the present Air setting. */
+    let restitution = RESTITUTION;
+    /** With no friction, the energy the swing has to keep. Below 0, not known yet. */
+    let kept = -1;
     let held = -1;
     let heldFrom = 0;
     let heldTarget = 0;
@@ -439,6 +452,7 @@ export default defineToy({
     /** Hang the row at rest, raise `raised` balls on the left, and let go. */
     const lift = (raised: number, angle: number): void => {
       held = -1;
+      kept = -1;
       for (let i = 0; i < MAX_BALLS; i++) {
         th[i] = i < raised ? -angle : 0;
         prevTh[i] = th[i];
@@ -493,7 +507,7 @@ export default defineToy({
           const approach = length * (w[j] * cj - w[i] * ci);
           if (approach > -1e-3) continue;
           // A hand pushing a ball carries it along; it does not bat it away.
-          const bounce = -approach < rest || freeI + freeJ < 2 ? 0 : RESTITUTION;
+          const bounce = -approach < rest || freeI + freeJ < 2 ? 0 : restitution;
           const impulse = (-(1 + bounce) * approach) / mass;
           w[i] -= (freeI * impulse * ci) / length;
           w[j] += (freeJ * impulse * cj) / length;
@@ -541,6 +555,31 @@ export default defineToy({
       }
     };
 
+    /**
+     * Hold a swing with no friction at the energy it was given. Contacts found
+     * a moment late, and balls pushed out of each other, add about 0.3 percent a
+     * minute, and with nothing to take it away the swing would grow for hours.
+     * The same small errors leave the middle balls trembling, which within
+     * minutes would spread until every ball swung at once, so that is calmed.
+     */
+    const keepEnergy = (dt: number): void => {
+      let moving = 0;
+      let raised = 0;
+      for (let i = 0; i < count; i++) {
+        const own = 0.5 * w[i] * w[i] + STIFFNESS * (1 - Math.cos(th[i]));
+        if (own < STRAY_SHARE * kept) w[i] = damp(w[i], 0, STRAY_RATE, dt);
+        moving += 0.5 * w[i] * w[i];
+        raised += STIFFNESS * (1 - Math.cos(th[i]));
+      }
+      if (kept < 0) {
+        kept = moving + raised;
+      } else if (moving > 0.25 * kept) {
+        // Not near the top of a swing, where there is little speed to correct.
+        const scale = clamp(Math.sqrt(Math.max(0, kept - raised) / moving), 0.99, 1.01);
+        for (let i = 0; i < count; i++) w[i] *= scale;
+      }
+    };
+
     /** The ball under the pointer, or -1. */
     const pick = (x: number, y: number): number => {
       let best = -1;
@@ -570,7 +609,10 @@ export default defineToy({
       }
 
       const air = params.num('air');
-      const drag = 0.02 + 3.3 * air ** 1.5;
+      // At 0 nothing is lost at all, so what is lost in a hit goes with the air.
+      const loss = clamp(air / FULL_LOSS_AIR, 0, 1);
+      const drag = 0.02 * loss + 3.3 * air ** 1.5;
+      restitution = lerp(1, RESTITUTION, loss);
       const step = dt / SUBSTEPS;
 
       for (let i = 0; i < count; i++) glints[i] = Math.max(0, glints[i] - dt / GLINT_TIME);
@@ -619,6 +661,7 @@ export default defineToy({
         const left = pointer.notches < 0;
         const end = left ? 0 : count - 1;
         const taps = Math.min(Math.abs(pointer.notches), MAX_NOTCHES);
+        kept = -1;
         if (held !== end) w[end] = (left ? -1 : 1) * TAP_SPEED * taps;
         touched = true;
       }
@@ -638,14 +681,18 @@ export default defineToy({
           if (th[i] > STOP_ANGLE) {
             th[i] = STOP_ANGLE;
             if (w[i] > 0) w[i] = 0;
+            kept = -1;
           } else if (th[i] < -STOP_ANGLE) {
             th[i] = -STOP_ANGLE;
             if (w[i] < 0) w[i] = 0;
+            kept = -1;
           }
         }
         collide();
         separate();
       }
+      if (loss > 0 || held >= 0) kept = -1;
+      else keepEnergy(dt);
       // One clack a tick, for the hardest hit, timed to its substep. The
       // shock through the row is one sound, not one per pair it crosses.
       if (touched && hit > CLACK_MIN) clack(hit, hitStep * step);
