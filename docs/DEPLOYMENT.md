@@ -12,8 +12,9 @@ options is still open (see [Open decisions](#open-decisions)).
   publishes it on every push to `main` that touches the app. Documentation,
   `src-tauri/` and `run.py` are skipped. A run takes about 40 seconds.
 - Two pushes close together queue and both finish: the workflow never cancels a
-  running deploy. A failed build publishes nothing, so the previous version
-  stays up.
+  running deploy. Only one can wait, though, so a third push while the second
+  is still waiting takes its place, and the second is never published on its
+  own. A failed build publishes nothing, so the previous version stays up.
 - Publishing is not gated on CI. The workflow starts on the push itself, so
   whatever protects `main` is what protects the site.
 
@@ -27,8 +28,10 @@ Very little, which is why every option below is open.
   needed.
 - `vite.config.ts` sets a relative `base`, so the same build runs at a domain
   root or under a subpath.
-- There is no server side. Everything a visitor saves is in `localStorage`
-  under keys that start `trinket:`.
+- There is no server side. What the site remembers for a visitor (the toy that
+  was open, each toy's settings and its panel) is in `localStorage` under keys
+  that start `trinket:`, and belongs to the address. A picture saved with Save
+  picture is an ordinary download and does not.
 
 ## Gaps
 
@@ -45,12 +48,15 @@ Very little, which is why every option below is open.
    content-hashed files under `assets/` that could be cached for a year. It
    cannot send a Content-Security-Policy either. The desktop window already
    runs under one, set in `src-tauri/tauri.conf.json`.
-4. **Not installable, and no offline use.** There is no web manifest and no
-   service worker.
+4. **Not installable, and no offline use.** These are two things. A web
+   manifest makes the site installable. Opening it again with no connection
+   needs a service worker that keeps the page, its scripts and its styles, and
+   a rule for when to replace them. There is neither.
 
 Gap 2 has a deadline the others do not. Changing origin resets every visitor's
-saved toys and settings, because `localStorage` does not follow a redirect. The
-move costs least while the audience is small.
+remembered toy and settings, because `localStorage` does not follow a redirect.
+Pictures already downloaded are untouched. The move costs least while the
+audience is small.
 
 ## Options
 
@@ -68,7 +74,10 @@ move costs least while the audience is small.
 
 Stay put. Add a web manifest, set the repository's homepage URL, and attach a
 custom domain if one is bought. About an hour of work and no new service.
-It closes gap 4, and gap 2 only with a domain. Gaps 1 and 3 stay.
+It closes the installable half of gap 4, and gap 2 only with a domain. Gaps 1
+and 3 stay, and so does offline use: an installed copy still will not open
+without a connection. That half is left open under every option here (see step
+6 below).
 
 ### B. Cloudflare
 
@@ -100,11 +109,14 @@ file, its own origin. The free plan is the problem.
   and requests 2 credits per 10,000.
 - When the credits run out, every site on the account is paused until the next
   cycle. The free plan cannot buy more.
-- That is 20 production deploys a month with no visitors at all. `main` was
-  published three times on 24 December 2026 alone.
+- That is 20 production deploys a month at most, reached only with no visitors
+  at all, since traffic spends the same credits. `main` was published three
+  times on 24 December 2026 alone.
 - Deploy Previews and branch deploys cost nothing to build.
-- An account created before 4 September 2025 keeps the legacy free plan:
-  100 GB of bandwidth and 300 build minutes a month, with no charge per deploy.
+- An account created before 4 September 2025 may still be on the legacy free
+  plan: 100 GB of bandwidth and 300 build minutes a month, with no charge per
+  deploy. Read the plan on the account's own billing page before counting on
+  it. Its age alone does not settle it.
 
 So Netlify suits production only on a legacy account, or if production is
 published from tagged releases and not from every push.
@@ -146,24 +158,44 @@ until step 5.
    test that the two policies match, so they cannot drift apart.
 3. **Connect the repository.** Install the Cloudflare Workers and Pages GitHub
    App on this repository only. Production branch `main`, build command
-   `npm ci && npm run build`, preview builds on for other branches.
+   `npm ci && npm run build`, preview builds on for other branches. A new
+   project's defaults are the ones wanted: `npx wrangler deploy` for the
+   production branch and `npx wrangler preview` for the others, which makes the
+   preview and its address. Check that both read so.
 4. **Check a preview.** Open a pull request and confirm the comment arrives.
    Open the preview, play a toy, save a picture, and read the headers with
-   `curl -sI`. Open a pull request from a fork to learn whether it builds.
+   `curl -sI`. Open a harmless pull request from a fork to learn whether it
+   builds, whether it waits for approval, and whether its address serves that
+   commit. Until then, promise a preview only for branches of this repository.
 5. **Cut over.** Change `og:url` and `og:image` in `index.html`, the two links
    in the README, and the repository's homepage URL. Change `pages.yml` to
-   publish a one-file redirect stub in place of `dist/`.
-6. **Then the manifest.** Add a web manifest once the address is final. Decide
-   on a service worker separately: one registered at an address that later
-   moves keeps serving its old cache.
+   publish a redirect stub as `index.html`, beside the files of the last build
+   and not in place of them (see below).
+6. **Then the manifest.** Add a web manifest once the address is final, which
+   makes the site installable and no more. Offline use is a separate decision:
+   it needs a service worker, a rule for replacing what it keeps, and a check
+   made with the network off and the browser's own cache out of the way. One
+   registered at an address that later moves keeps serving its old cache, so it
+   waits for the final address too.
 
 The stub in step 5 must carry the hash across, or every shared link to a toy
 lands on the shelf. GitHub Pages cannot send a real redirect, so the stub is a
 script that calls `location.replace` with the new address and the current hash,
 with a plain link for anyone without scripts.
 
+The stub goes out beside the last build's `assets/`, and they stay for at
+least a day. Pages lets a browser keep `index.html` for ten minutes, and a
+browser that kept the old one will ask only for the scripts that page names.
+With those gone it shows a blank page and never reaches the stub. A reviewer
+reproduced this on a local copy: the page came back the moment the old files
+did.
+
 To undo the move, revert the stub commit: the Pages site comes back as it was.
-To undo a bad release on Cloudflare, roll back to the previous version there.
+The same ten minutes run the other way, so a browser that kept the stub goes on
+redirecting until it asks again. Keep the new address serving for at least a
+day after undoing the move. Try both directions in a browser that has been to
+the site and in one that has not, before taking either side down. To undo a bad
+release on Cloudflare, roll back to the previous version there.
 
 Carrying saved settings across is possible (the stub could read the `trinket:`
 keys and pass them in the URL) but it means the shell must accept settings from
@@ -173,7 +205,7 @@ a link, which anyone could then craft. Not worth it for the audience today.
 
 1. Which option. Recommended: B.
 2. Whether to buy a domain, and under which name.
-3. Whether a Netlify account from before September 2025 exists, which would
+3. Whether there is a Netlify account still on the legacy plan, which would
    put C back on the table.
 
 ## Not verified
@@ -183,9 +215,8 @@ a link, which anyone could then craft. Not worth it for the audience today.
 - Whether the wanted `workers.dev` subdomain or domain name is free.
 - Whether a custom domain needs a paid Cloudflare plan. The documentation lists
   no plan restriction.
-- The exact preview command. The GitHub integration page says a preview URL is
-  given for builds that run `wrangler preview`; read the current page when
-  doing step 3.
+- The cutover itself. The stub and the overlap in step 5 come from a local
+  copy served with Pages' cache lifetime. Nothing has been deployed.
 
 ## Sources
 
@@ -194,6 +225,8 @@ Read on 25 December 2026.
 - Cloudflare: [static assets billing and limits](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/),
   [Workers Builds limits and pricing](https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/),
   [GitHub integration](https://developers.cloudflare.com/workers/ci-cd/builds/git-integration/github-integration/),
+  [build configuration](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/),
+  [build branches](https://developers.cloudflare.com/workers/ci-cd/builds/build-branches/),
   [previews](https://developers.cloudflare.com/workers/previews/),
   [headers](https://developers.cloudflare.com/workers/static-assets/headers/),
   [custom domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/).
