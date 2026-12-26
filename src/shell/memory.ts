@@ -1,4 +1,5 @@
 import type { Control, PanelStyle, ParamStore, ParamValue } from '@sdk';
+import type { Room } from './panel';
 import { snapToStep } from './range';
 
 /**
@@ -31,17 +32,28 @@ function write(key: string, value: string): void {
   }
 }
 
-/** Apart from the settings: Reset is for the toy, and how its panel looks is not the toy. */
-const panelOf = (toyId: string): string => `trinket:panel:${toyId}`;
+/**
+ * Apart from the settings: Reset is for the toy, and how its panel looks is not
+ * the toy. A pick belongs to the room it was made in, since the dials that suit
+ * a phone held upright are no use to it on its side, and one key for both would
+ * have each turn undo the other. A roomy window has the key it always had.
+ */
+const panelOf = (toyId: string, room: Room): string =>
+  room === 'roomy' ? `trinket:panel:${toyId}` : `trinket:panel:${toyId}:${room}`;
 
-/** The panel style picked for a toy, or `standard` if none was. */
-export function recallPanel(toyId: string, standard: PanelStyle): PanelStyle {
-  const saved = read(panelOf(toyId));
+/** The panel style picked for a toy in a room like this one, or `standard` if none was. */
+export function recallPanel(toyId: string, standard: PanelStyle, room: Room = 'roomy'): PanelStyle {
+  const saved = read(panelOf(toyId, room));
   return saved === 'column' || saved === 'bar' || saved === 'dials' ? saved : standard;
 }
 
-export function rememberPanel(toyId: string, style: PanelStyle, standard: PanelStyle): void {
-  write(panelOf(toyId), style === standard ? '' : style);
+/**
+ * Kept as it was picked, even when it is what the toy would have had anyway.
+ * What a toy starts with now depends on the window, so a pick that was only
+ * kept when it differed would be lost the moment it stopped differing.
+ */
+export function rememberPanel(toyId: string, style: PanelStyle, room: Room = 'roomy'): void {
+  write(panelOf(toyId, room), style);
 }
 
 /** The id of the toy that was open last, or '' for the shelf. */

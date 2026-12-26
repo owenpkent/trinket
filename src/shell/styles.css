@@ -11,6 +11,7 @@
   --accent: #5cc4ee;
   --radius: 14px;
   --bar-height: 46px;
+  --bar-top: 12px;
   --panel-width: 232px;
   /* Measured once there is one. */
   --dock-height: 94px;
@@ -42,6 +43,17 @@ body {
   overscroll-behavior: none;
   -webkit-user-select: none;
   user-select: none;
+  /* Two quick taps on a button are two presses, not a request to zoom in. */
+  touch-action: manipulation;
+}
+
+/*
+ * index.html lets the page run under a phone's notch and home bar, so that the
+ * background reaches the glass. Everything there is to press stays clear.
+ */
+#app {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
 }
 
 a {
@@ -121,9 +133,11 @@ a {
     border-color 140ms ease;
 }
 
-.card:hover {
-  transform: translateY(-3px);
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+@media (hover: hover) {
+  .card:hover {
+    transform: translateY(-3px);
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  }
 }
 
 /* A soft bloom in the toy's own accent, so the shelf reads as a set of moods. */
@@ -137,8 +151,10 @@ a {
   pointer-events: none;
 }
 
-.card:hover .card-glow {
-  opacity: 0.32;
+@media (hover: hover) {
+  .card:hover .card-glow {
+    opacity: 0.32;
+  }
 }
 
 .card-name {
@@ -176,8 +192,10 @@ a {
   color: var(--accent);
 }
 
-.shelf-footer a:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .shelf-footer a:hover {
+    text-decoration: underline;
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -191,6 +209,12 @@ a {
 .toy-surface {
   position: absolute;
   inset: 0;
+  /*
+   * The canvas has a size of its own in pixels, and for a moment after the
+   * window shrinks it is the old one. Spilling out, it would make a phone zoom
+   * the whole page out to fit it.
+   */
+  overflow: hidden;
 }
 
 /* The controls go beside the toy and never over it, so it makes room for them. */
@@ -209,6 +233,8 @@ a {
   /* Toys own their cursor semantics; never show a text caret over the canvas. */
   cursor: crosshair;
   touch-action: none;
+  /* A finger held still is a press on the toy, not a request for a menu. */
+  -webkit-touch-callout: none;
 }
 
 .chrome {
@@ -219,7 +245,7 @@ a {
 
 .chrome-bar {
   position: absolute;
-  top: 12px;
+  top: var(--bar-top);
   left: 12px;
   right: 12px;
   display: flex;
@@ -237,9 +263,21 @@ a {
 }
 
 /* Fade the chrome back until the pointer comes looking for it. */
-.chrome-bar:hover,
 .chrome-bar:focus-within {
   opacity: 1;
+}
+
+@media (hover: hover) {
+  .chrome-bar:hover {
+    opacity: 1;
+  }
+}
+
+/* A finger cannot come looking without pressing something, so nothing fades. */
+@media (hover: none) {
+  .chrome-bar {
+    opacity: 1;
+  }
 }
 
 .chrome-mark {
@@ -279,9 +317,11 @@ a {
     border-color 120ms ease;
 }
 
-.chrome-button:hover {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+@media (hover: hover) {
+  .chrome-button:hover {
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+  }
 }
 
 .chrome-button.is-active {
@@ -316,8 +356,10 @@ a {
   transition: background 120ms ease;
 }
 
-.save-picture:hover {
-  background: color-mix(in srgb, var(--accent) 78%, white);
+@media (hover: hover) {
+  .save-picture:hover {
+    background: color-mix(in srgb, var(--accent) 78%, white);
+  }
 }
 
 .save-picture path {
@@ -349,7 +391,7 @@ a {
 
 /* Between the bar and the Save picture button. */
 .panel-column {
-  top: calc(var(--bar-height) + 24px);
+  top: calc(var(--bar-top) + var(--bar-height) + 12px);
   right: 12px;
   bottom: 66px;
   flex-direction: column;
@@ -456,9 +498,11 @@ a {
   cursor: pointer;
 }
 
-.panel-button:hover,
-.panel-select:hover {
-  border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+@media (hover: hover) {
+  .panel-button:hover,
+  .panel-select:hover {
+    border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+  }
 }
 
 .panel-button[aria-pressed='true'],
@@ -468,8 +512,10 @@ a {
   color: var(--text);
 }
 
-.panel-action:hover {
-  background: color-mix(in srgb, var(--accent) 40%, var(--bg-raised));
+@media (hover: hover) {
+  .panel-action:hover {
+    background: color-mix(in srgb, var(--accent) 40%, var(--bg-raised));
+  }
 }
 
 .panel-choices {
@@ -534,8 +580,10 @@ a {
   cursor: pointer;
 }
 
-.panel-slider input:hover {
-  border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+@media (hover: hover) {
+  .panel-slider input:hover {
+    border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+  }
 }
 
 .panel-slider input::-webkit-slider-thumb {
@@ -586,8 +634,10 @@ a {
   stroke: color-mix(in srgb, var(--text) 30%, var(--bg-raised));
 }
 
-.panel-dial:hover .panel-dial-cap {
-  fill: color-mix(in srgb, var(--accent) 30%, var(--bg-raised));
+@media (hover: hover) {
+  .panel-dial:hover .panel-dial-cap {
+    fill: color-mix(in srgb, var(--accent) 30%, var(--bg-raised));
+  }
 }
 
 .panel-dial-mark {
@@ -633,6 +683,92 @@ a {
 
   .panel-open:is([data-panel='bar'], [data-panel='dials']) .toy-surface {
     bottom: calc(var(--dock-height) + 78px);
+  }
+
+  /* The margins of a wide window would take a fifth of a phone. */
+  .shelf {
+    padding: 28px 16px 32px;
+  }
+
+  .shelf-mark {
+    width: 48px;
+    height: 48px;
+  }
+
+  .shelf-title {
+    font-size: 32px;
+  }
+
+  .shelf-tagline {
+    margin-bottom: 24px;
+  }
+
+  .shelf-footer {
+    flex-wrap: wrap;
+  }
+}
+
+/*
+ * A fingertip is wider than a cursor, so on a touch screen everything that
+ * sets something is 44px tall. The style switch is used once and stays smaller.
+ *
+ * The bar gets its taller buttons by moving up, not by reaching down. A toy
+ * with buttons of its own keeps the top 60px clear for the bar and starts its
+ * first row right under that (see docs/TOY_API.md), and a fingertip on that row
+ * lands on whatever is nearest: with the bar any lower, on Shelf.
+ */
+@media (pointer: coarse) {
+  :root {
+    --bar-height: 48px;
+    --bar-top: 4px;
+  }
+
+  .chrome-button {
+    height: 44px;
+  }
+
+  .panel-button,
+  .panel-select,
+  .panel-slider,
+  .panel-column .panel-button:not(.panel-switch > *),
+  .panel-column .panel-slider {
+    height: 44px;
+  }
+
+  .panel-button,
+  .panel-select {
+    min-width: 44px;
+  }
+
+  .panel-switch .panel-button,
+  .panel-dock .panel-switch .panel-button {
+    height: 32px;
+  }
+
+  /* Still inside SAVE_CORNER in src/sdk/canvas.ts. */
+  .save-picture {
+    height: 44px;
+  }
+
+  .panel-nudge {
+    width: 44px;
+  }
+
+  .panel-slider input::-webkit-slider-thumb {
+    height: 44px;
+  }
+
+  .panel-slider input::-moz-range-thumb {
+    height: 44px;
+  }
+
+  .panel-color,
+  .panel-dock .panel-color {
+    height: 44px;
+  }
+
+  .panel-dock .panel-color {
+    width: 44px;
   }
 }
 
