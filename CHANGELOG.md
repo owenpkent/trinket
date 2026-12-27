@@ -78,12 +78,12 @@ All notable changes to this project are documented here. The format follows
   lamp down from day to moonlight, and they slow as it goes. Fish, lamp,
   bubbles, and Feed them.
 - **Clouds**: a sky over low hills, with clouds already drifting in it when it
-  opens. Hold the left button to puff up a cloud and draw with it; a slow hand
-  leaves the air still, so the cloud stays where it was put, and a fast one
-  drags the air along and curls it. Keep holding in one place and the cloud
-  grows heavy, darkens underneath and rains itself light again. Right-hold
-  wipes cloud away. What kind of cloud it is goes by how high it is, as in any
-  sky: mist over the hills, heaped cumulus above that, a flock of small puffs
+  opens (unless Clouds was left at 0, which keeps the sky for yours alone).
+  Hold the left button to puff up a cloud and draw with it; a slow hand leaves
+  the air still, so the cloud stays where it was put, and a fast one drags the
+  air along and curls it. Keep holding in one place and the cloud grows heavy,
+  darkens underneath and rains itself light again. Right-hold wipes cloud
+  away. What kind of cloud it is goes by how high it is, as in any sky: mist over the hills, heaped cumulus above that, a flock of small puffs
   higher up, and at the top wisps of ice that the wind combs into fibres. A
   great mass stays a heap at any height, so only what is thin up there turns
   into a flock or a wisp. The sky makes its own of five kinds (heaps, towers

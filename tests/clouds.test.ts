@@ -395,6 +395,51 @@ describe('Clouds', () => {
     expect(laid(runToy(clouds, { cover: 0 }), 500)).toBe(0);
   });
 
+  it('opens on a bare sky when Clouds was left at 0', () => {
+    // Setup is over before drawing() can listen, so listen from inside it.
+    const opening: number[] = [];
+    const listening: typeof clouds = {
+      ...clouds,
+      setup(ctx) {
+        const gl = ctx.gl as unknown as Record<string, unknown>;
+        gl.uniform4fv = (name: string, blobs: Float32Array) => {
+          if (name !== 'uBlobs') return;
+          for (let i = 3; i < blobs.length; i += 4) if (blobs[i] > 0) opening.push(blobs[i]);
+        };
+        const instance = clouds.setup(ctx);
+        delete gl.uniform4fv;
+        return instance;
+      },
+    };
+    runToy(listening);
+    expect(opening.length).toBeGreaterThan(100);
+    opening.length = 0;
+    vi.unstubAllGlobals();
+    const bare = runToy(listening, {}, undefined, new Map([['cover', 0]]));
+    expect(opening.length).toBe(0);
+    expect(laid(bare, 1)).toBe(0);
+  });
+
+  /** The heights of the blobs laid over these ticks. */
+  const heights = (run: ToyRun, ticks: number): number[] => {
+    const found: number[] = [];
+    for (let i = 0; i < ticks; i++) {
+      const blobs = given(run.drawing(), 'uBlobs').at(-1) ?? [];
+      for (let slot = 0; slot < passes.BLOBS; slot++) {
+        if (blobs[slot * 4 + 3] > 0) found.push(blobs[slot * 4 + 1]);
+      }
+    }
+    return found;
+  };
+
+  it('stops a cloud that was still swelling when Clouds is turned to 0', () => {
+    const run = runToy(clouds);
+    run.host.params.view.set('sky', 'tower');
+    expect(heights(run, 20).length).toBeGreaterThan(0);
+    run.host.params.view.set('cover', 0);
+    expect(heights(run, 600)).toEqual([]);
+  });
+
   it('stops a cloud that was still swelling when the sky is cleared', () => {
     const run = runToy(clouds, { cover: 8 });
     let waited = 0;
@@ -405,17 +450,6 @@ describe('Clouds', () => {
   });
 
   it('sets clouds of another kind swelling at once when another sky is asked for', () => {
-    /** The heights of the blobs laid over these ticks. */
-    const heights = (run: ToyRun, ticks: number): number[] => {
-      const found: number[] = [];
-      for (let i = 0; i < ticks; i++) {
-        const blobs = given(run.drawing(), 'uBlobs').at(-1) ?? [];
-        for (let slot = 0; slot < passes.BLOBS; slot++) {
-          if (blobs[slot * 4 + 3] > 0) found.push(blobs[slot * 4 + 1]);
-        }
-      }
-      return found;
-    };
     const run = runToy(clouds);
     expect(heights(run, 30)).toEqual([]);
     run.host.params.view.set('sky', 'wisp');
@@ -428,6 +462,30 @@ describe('Clouds', () => {
     const bare = runToy(clouds, { cover: 0 });
     bare.host.params.view.set('sky', 'tower');
     expect(heights(bare, 60)).toEqual([]);
+  });
+
+  /** Ask for one sky after another, a third of a second apart. */
+  const askFor = (run: ToyRun, ...skies: string[]): void => {
+    for (const sky of skies) {
+      run.tick(20);
+      run.host.params.view.set('sky', sky);
+    }
+  };
+
+  it('answers every sky that is asked for, however fast they follow', () => {
+    const run = runToy(clouds);
+    askFor(run, 'heap', 'tower', 'layer', 'wisp');
+    const high = heights(run, 60).filter((y) => y > 0.7);
+    expect(high.length).toBeGreaterThan(8);
+  });
+
+  it('keeps both clouds of a new sky when every other one has longer to go', () => {
+    const run = runToy(clouds);
+    // Towers and layers all take more blobs than a wisp does, even a new one.
+    askFor(run, 'tower', 'layer', 'tower', 'wisp');
+    const high = heights(run, 60).filter((y) => y > 0.7);
+    // One wisp alone lays 8 in this time.
+    expect(high.length).toBeGreaterThan(12);
   });
 
   it('saves the picture without the ring round the cursor', () => {

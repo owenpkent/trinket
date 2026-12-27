@@ -239,7 +239,10 @@ export default defineToy({
       blobs.fill(0);
     };
 
-    /** A sky that already has its clouds, since nobody opens a toy to wait for weather. */
+    /**
+     * A sky that already has its clouds, since nobody opens a toy to wait for weather.
+     * Unless Clouds was left at 0: then it is for the hand alone, and opens bare.
+     */
     const fill = (): void => {
       empty();
       const [cloud] = making;
@@ -265,7 +268,8 @@ export default defineToy({
       blobs.fill(0);
       cloud.left = 0;
     };
-    fill();
+    if (params.num('cover') > 0) fill();
+    else empty();
 
     params.onAction('clear', () => {
       empty();
@@ -303,15 +307,18 @@ export default defineToy({
       ring = shows ? RING_STAYS : Math.max(0, ring - dt);
     };
 
+    /** A recipe that is not making anything, if there is one. */
+    const idle = (): Making | undefined => making.find((one) => one.left <= 0);
     /** Set one more cloud swelling, here in the sky as the wind carries it. */
-    const swell = (x: number): void => {
-      const cloud = making.find((one) => one.left <= 0);
-      if (cloud) beginCloud(rng, cloud, nextKind(rng, asked), x, lean());
-    };
+    const swell = (cloud: Making, x: number): void =>
+      beginCloud(rng, cloud, nextKind(rng, asked), x, lean());
 
     /** The sky's own clouds swell up a blob at a time, wherever the wind has room. */
     const growClouds = (dt: number): void => {
       blobs.fill(0);
+      const cover = params.num('cover');
+      // At 0 the sky makes nothing, so what was still swelling stops where it is.
+      if (cover <= 0) for (const cloud of making) cloud.left = 0;
       let slot = 0;
       for (const cloud of making) {
         if (cloud.left <= 0) continue;
@@ -322,14 +329,24 @@ export default defineToy({
         cloud.left--;
         lay(slot++, cloud, kind.blobs - 1 - cloud.left, kind.swells);
       }
-      const cover = params.num('cover');
       if (params.str('sky') !== asked) {
         // Whoever asks for another sky wants to see it, and not in a few minutes: two
         // of the new kind swell up in view at once. What is there already is left
         // alone, since it may be something that was made by hand.
         asked = params.str('sky') as Asked;
         if (cover > 0) {
-          for (const side of [-1, 1]) swell(side * rng.range(0.12, 0.3) * fit.view[0] - shift);
+          let first: Making | undefined;
+          for (const side of [-1, 1]) {
+            // With all of them busy, the one nearest done loses the least by being cut
+            // short. Never the first of this pair, which has only just begun.
+            const cloud: Making =
+              idle() ??
+              making
+                .filter((one) => one !== first)
+                .reduce((best, one) => (one.left < best.left ? one : best));
+            swell(cloud, side * rng.range(0.12, 0.3) * fit.view[0] - shift);
+            first = cloud;
+          }
           nextCloud = CLOUD_EVERY / cover;
         }
       }
@@ -337,7 +354,9 @@ export default defineToy({
       nextCloud -= dt;
       if (nextCloud > 0) return;
       nextCloud = (rng.range(0.6, 1.4) * CLOUD_EVERY) / cover;
-      swell(rng.range(0, ROUND));
+      // The sky's own can wait for a recipe to come free.
+      const cloud = idle();
+      if (cloud) swell(cloud, rng.range(0, ROUND));
     };
 
     const update = (dt: number): void => {
