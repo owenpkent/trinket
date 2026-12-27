@@ -62,10 +62,10 @@ All notable changes to this project are documented here. The format follows
   they carry down a crumb at a time to a larder; right-drag to pour sand, a
   different colour each pour, and they dig out what it buried. Once a seventh
   of the ground is hollow they carry the hills back down into the oldest
-  tunnels, so there is always another to dig. One ant in four keeps house and
-  wanders the rooms. Ants, speed (also on the wheel), four kinds of sand,
-  digging off, and Shake it, which caves the tunnels in and leaves the layers
-  sagging where they fell.
+  tunnels, yours too once they are dug and its own are used up, so there is
+  always another to dig. One ant in four keeps house and wanders the rooms.
+  Ants, speed (also on the wheel), four kinds of sand, digging off, and Shake
+  it, which caves the tunnels in and leaves the layers sagging where they fell.
 - **Aquarium**: a planted tank of tropical fish that fills the window, swimming
   from the moment it opens. Neon tetras and tiger barbs in shoals, two
   angelfish, gouramis under the surface, guppies, and catfish working the
