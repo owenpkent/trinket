@@ -66,6 +66,17 @@ All notable changes to this project are documented here. The format follows
   wanders the rooms. Ants, speed (also on the wheel), four kinds of sand,
   digging off, and Shake it, which caves the tunnels in and leaves the layers
   sagging where they fell.
+- **Aquarium**: a planted tank of tropical fish that fills the window, swimming
+  from the moment it opens. Neon tetras and tiger barbs in shoals, two
+  angelfish, gouramis under the surface, guppies, and catfish working the
+  gravel, among tape grass, sword plants and a piece of driftwood, with an air
+  stone bubbling in the corner. A fish cannot slide sideways: it turns round and
+  swims, and its tail beats faster the faster it goes. Click to drop a pinch of
+  food, or drag to sprinkle a trail of it, and they race for it; what reaches
+  the gravel is cleared up by those that live there. Right-click taps the glass
+  and they scatter, and a finger held there keeps them off. The wheel turns the
+  lamp down from day to moonlight, and they slow as it goes. Fish, lamp,
+  bubbles, and Feed them.
 - **Hourglasses**: three brass-capped hourglasses of different heights on a
   dark wooden table, each already pouring at a different stage. A glass that
   runs out waits a moment and turns itself over, so the sand never stops

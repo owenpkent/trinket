@@ -1,6 +1,7 @@
 import { registerToy } from '@sdk';
 
 import antFarm from './ant-farm';
+import aquarium from './aquarium';
 import bubbleWrap from './bubble-wrap';
 import drawingGears from './drawing-gears';
 import fallingSand from './falling-sand';
@@ -36,6 +37,7 @@ for (const toy of [
   kaleidoscope,
   liquidLight,
   antFarm,
+  aquarium,
 ]) {
   registerToy(toy);
 }
