@@ -5,9 +5,9 @@ import { createColony, type Colony } from '../src/toys/ant-farm/colony';
 import { runToy } from './toy-harness';
 
 // These run a colony for hours of its own time.
-vi.setConfig({ testTimeout: 60_000 });
+vi.setConfig({ testTimeout: 120_000 });
 
-const farm = (seed = 5, ants = 40, width = 520, height = 320): Colony => {
+const farm = (seed = 5, ants = 80, width = 520, height = 320): Colony => {
   const colony = createColony(width, height, createRng(seed));
   colony.setAnts(ants);
   return colony;
@@ -16,25 +16,39 @@ const farm = (seed = 5, ants = 40, width = 520, height = 320): Colony => {
 const run = (colony: Colony, seconds: number, speed = 4, digging = true): void => {
   for (let n = 0; n < seconds * 60; n++) colony.step(1 / 60, speed, digging);
 };
+/** Every grain there is: those lying still, those in the air and those in an ant's jaws. */
 const grains = (colony: Colony): number =>
-  colony.sand.reduce((sum, tone) => sum + (tone ? 1 : 0), 0);
+  colony.sand.reduce((sum, tone) => sum + (tone ? 1 : 0), 0) +
+  colony.looseCount +
+  colony.ants.reduce((sum, ant) => sum + (ant.task === 'haul' ? ant.load : 0), 0);
 /** How many cells went from open to full or back. */
 const changed = (a: Uint8Array, b: Uint8Array): number =>
   a.reduce((sum, tone, i) => sum + ((tone === 0) === (b[i] === 0) ? 0 : 1), 0);
+const inside = (colony: Colony, ant: { x: number; y: number }): boolean =>
+  ant.y > colony.skin[Math.floor(ant.x)] + 2;
+/** Columns that are open a little way under the line of the ground: the ways in. */
+const waysIn = (colony: Colony): number[] => {
+  const columns: number[] = [];
+  for (let x = 0; x < colony.width; x++) {
+    if (colony.sand[(colony.ground[x] + 8) * colony.width + x] === 0) columns.push(x);
+  }
+  return columns;
+};
 
 describe('the colony', () => {
-  it('opens with tunnels dug and hills beside them', () => {
+  it('opens with tunnels dug, hills beside them and ants at home', () => {
     for (const [width, height] of [
       [520, 320],
       [250, 370],
       [900, 440],
       [150, 110],
     ]) {
-      const colony = farm(3, 40, width, height);
+      const colony = farm(3, 80, width, height);
       expect(colony.hollow).toBeGreaterThan(0.02);
-      expect(colony.hollow).toBeLessThan(0.3);
-      expect(colony.bridge.some((y, x) => y < colony.ground[x] - 5)).toBe(true);
-      expect(colony.ants.some((ant) => !ant.outside)).toBe(true);
+      expect(colony.hollow).toBeLessThan(0.2);
+      expect(colony.skin.some((y, x) => y < colony.ground[x] - 2)).toBe(true);
+      expect(colony.ants.some((ant) => inside(colony, ant))).toBe(true);
+      expect(colony.looseCount).toBe(0);
     }
   });
 
@@ -47,36 +61,66 @@ describe('the colony', () => {
     let before = colony.sand.slice();
     for (let stretch = 0; stretch < 6; stretch++) {
       run(colony, 240);
-      expect(colony.hollow).toBeLessThan(0.24);
+      expect(colony.hollow).toBeLessThan(0.2);
       expect(changed(before, colony.sand)).toBeGreaterThan(800);
       before = colony.sand.slice();
       // The hills stay under the lid.
-      expect(Math.min(...colony.bridge)).toBeGreaterThan(20);
+      expect(Math.min(...colony.skin)).toBeGreaterThan(15);
     }
   });
 
+  it('carries what it digs out of doors, and loses none of it on the way', () => {
+    const colony = farm();
+    const before = colony.skin.reduce((sum, y, x) => sum + Math.max(0, colony.ground[x] - y), 0);
+    run(colony, 120);
+    const after = colony.skin.reduce((sum, y, x) => sum + Math.max(0, colony.ground[x] - y), 0);
+    expect(after).toBeGreaterThan(before + 300);
+  });
+
   it('never leaves an ant standing with its load, or outside the farm', () => {
-    const colony = farm(8, 120);
+    const colony = farm(8, 200);
     const held = new Map<object, number>();
     for (let second = 0; second < 400; second++) {
       run(colony, 1);
       for (const ant of colony.ants) {
         const time = ant.load > 0 ? (held.get(ant) ?? 0) + 1 : 0;
         held.set(ant, time);
-        expect(time).toBeLessThan(60);
+        if (time >= 90) {
+          const deep = Math.round(ant.y - colony.skin[Math.floor(ant.x)]);
+          throw new Error(
+            `An ant held its load 90s: ${ant.task} at ${ant.x.toFixed(0)},${ant.y.toFixed(0)}, ${deep} under the ground, stuck ${ant.stuck.toFixed(1)}, reach ${ant.reach.toFixed(0)}`,
+          );
+        }
         expect(ant.x >= 0 && ant.x <= colony.width).toBe(true);
-        expect(ant.y <= colony.height).toBe(true);
+        expect(ant.y >= 0 && ant.y <= colony.height).toBe(true);
       }
     }
   });
 
+  it('keeps its ants from standing on one another', () => {
+    const colony = farm(8, 120);
+    run(colony, 120);
+    let crowded = 0;
+    let samples = 0;
+    for (let second = 0; second < 60; second++) {
+      run(colony, 1, 1);
+      for (const a of colony.ants) {
+        samples++;
+        // An ant is eight cells long: this is one on top of another.
+        if (colony.ants.some((b) => b !== a && Math.hypot(a.x - b.x, a.y - b.y) < 1.2)) crowded++;
+      }
+    }
+    expect(crowded / samples).toBeLessThan(0.08);
+  });
+
   it('leaves the sand alone with digging off, or with the ants at a standstill', () => {
-    for (const [speed, digging] of [
-      [4, false],
-      [0, true],
+    for (const [speed, digging, settle] of [
+      [4, false, 60],
+      [0, true, 5],
     ] as const) {
       const colony = farm();
-      run(colony, 5, speed, digging);
+      // What is already in an ant's jaws is carried out and put down first.
+      run(colony, settle, speed, digging);
       const before = colony.sand.slice();
       run(colony, 30, speed, digging);
       expect(changed(before, colony.sand)).toBe(0);
@@ -89,26 +133,46 @@ describe('the colony', () => {
     run(colony, 3, 1);
     expect(colony.food).toHaveLength(1);
     expect(colony.food[0].y).toBeGreaterThan(40);
+    let deepest = 0;
+    for (let second = 0; second < 150 && colony.food.length > 0; second++) run(colony, 1);
+    expect(colony.food).toHaveLength(0);
+    // The last of it is still on its way down when the food is gone.
     let most = 0;
-    for (let second = 0; second < 120 && colony.food.length > 0; second++) {
+    for (let second = 0; second < 30; second++) {
       run(colony, 1);
       most = Math.max(most, colony.stores.length);
     }
-    expect(colony.food).toHaveLength(0);
+    for (const crumb of colony.stores) deepest = Math.max(deepest, crumb.y);
     expect(most).toBeGreaterThan(8);
     expect(colony.stores.every((crumb) => crumb.kind === 1)).toBe(true);
+    expect(deepest).toBeGreaterThan(colony.ground[200] + 20);
   });
 
-  it('joins up a tunnel that somebody dug by hand', () => {
+  it('digs out a tunnel that somebody drew with a finger', () => {
     const colony = farm();
     const [x0, x1, y] = [200, 320, 270];
+    /** Open cells in the middle of where the finger went. */
+    const dug = (): number => {
+      let open = 0;
+      for (let x = x0 + 10; x < x1 - 10; x++) {
+        for (let dy = -3; dy <= 3; dy++) if (colony.sand[(y + dy) * colony.width + x] === 0) open++;
+      }
+      return open;
+    };
+    const untouched = dug();
     colony.carve(x0, y, x1, y);
     colony.carved();
+    // The finger itself leaves a furrow at once.
+    const furrow = dug();
+    expect(furrow).toBeGreaterThan(untouched + 200);
+    run(colony, 240);
+    // And the ants make a tunnel of it, that one of them is in.
+    expect(dug()).toBeGreaterThan(furrow + 250);
     let visited = false;
-    for (let second = 0; second < 150 && !visited; second++) {
+    for (let second = 0; second < 120 && !visited; second++) {
       run(colony, 1);
       visited = colony.ants.some(
-        (ant) => !ant.outside && Math.abs(ant.y - y) < 8 && ant.x > x0 + 10 && ant.x < x1 - 10,
+        (ant) => Math.abs(ant.y - y) < 6 && ant.x > x0 + 10 && ant.x < x1 - 10,
       );
     }
     expect(visited).toBe(true);
@@ -116,45 +180,52 @@ describe('the colony', () => {
 
   it('opens its ways in again after sand is poured over them', () => {
     const colony = farm();
-    /** Columns that are open just under the outline of the ground. */
-    const wayIn = (): number[] => {
-      const columns: number[] = [];
-      for (let x = 0; x < colony.width; x++) {
-        const y = colony.bridge[x] + 5;
-        if (colony.sand[y * colony.width + x] === 0) columns.push(x);
-      }
-      return columns;
-    };
-    expect(wayIn().length).toBeGreaterThan(5);
-    for (let n = 0; n < 1800 && (wayIn().length > 0 || n < 60); n++) {
-      for (const x of wayIn()) colony.pour(x, 12, x, 12, 4);
+    expect(waysIn(colony).length).toBeGreaterThan(5);
+    for (let n = 0; n < 2400 && (waysIn(colony).length > 0 || n < 60); n++) {
+      for (const x of waysIn(colony)) colony.pour(x, 12, x, 12, 4, 2);
       run(colony, 1 / 60, 0);
     }
     run(colony, 3, 0);
-    expect(wayIn()).toHaveLength(0);
-    run(colony, 120);
-    expect(wayIn().length).toBeGreaterThan(5);
+    expect(waysIn(colony)).toHaveLength(0);
+    run(colony, 180);
+    expect(waysIn(colony).length).toBeGreaterThan(5);
   });
 
-  it('shakes flat and keeps every grain, and the ants begin again', () => {
+  it('shakes its tunnels in, keeps every grain, and the ants begin again', () => {
     const colony = farm();
     run(colony, 20);
-    const before = grains(colony);
+    // What is in an ant's jaws when the shake comes is dropped, and is gone.
+    const before = grains(colony) - colony.ants.reduce((sum, ant) => sum + ant.load, 0);
     colony.shake();
-    expect(Math.abs(grains(colony) - before)).toBeLessThan(colony.width * 3);
-    expect(colony.hollow).toBe(0);
-    run(colony, 90);
+    expect(colony.shaking).toBe(1);
+    for (let n = 0; n < 300 && colony.shaking > 0; n++) colony.step(1 / 60, 1, true);
+    expect(colony.shaking).toBe(0);
+    expect(grains(colony)).toBe(before);
+    expect(colony.hollow).toBeLessThan(0.002);
+    // The ground is as good as flat: no column stands far over its neighbour.
+    for (let x = 1; x < colony.width; x++) {
+      expect(Math.abs(colony.skin[x] - colony.skin[x - 1])).toBeLessThan(3);
+    }
+    run(colony, 120);
     expect(colony.hollow).toBeGreaterThan(0.01);
-    expect(colony.ants.some((ant) => !ant.outside)).toBe(true);
+    expect(colony.ants.some((ant) => inside(colony, ant))).toBe(true);
   });
 
   it('keeps as many ants as it is told to', () => {
-    const colony = farm(1, 10);
-    colony.setAnts(120);
-    expect(colony.ants).toHaveLength(120);
+    const colony = farm(1, 20);
+    colony.setAnts(200);
+    expect(colony.ants).toHaveLength(200);
     colony.setAnts(20);
     expect(colony.ants).toHaveLength(20);
     run(colony, 5);
+  });
+
+  it('is the same colony every time, from the same seed', () => {
+    const [a, b] = [farm(11), farm(11)];
+    run(a, 30);
+    run(b, 30);
+    expect(changed(a.sand, b.sand)).toBe(0);
+    expect(a.ants.map((ant) => ant.x)).toEqual(b.ants.map((ant) => ant.x));
   });
 });
 
@@ -189,7 +260,7 @@ describe('the ant farm under a hand', () => {
   };
 
   it('digs with the left button and pours with the right', () => {
-    expect(difference((toy) => across(toy, 600, 1))).toBeGreaterThan(1500);
+    expect(difference((toy) => across(toy, 600, 1))).toBeGreaterThan(400);
     expect(difference((toy) => across(toy, 130, 2))).toBeGreaterThan(100);
   });
 
@@ -221,6 +292,8 @@ describe('the ant farm under a hand', () => {
     const toy = runToy(antFarm, { speed: 0 });
     toy.tick(45);
     across(toy, 600, 1);
+    // What the finger kicked up comes down again first.
+    toy.tick(180);
     const before = toy.picture();
     toy.resize(420, 320);
     toy.tick(30);

@@ -71,7 +71,7 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
 | **Drawing Gears**   | Toothed gears of any shape roll round a ring and draw. Drag one in, pick a pen, click a line to edit it. |
 | **Kaleidoscope**    | Woven ribbons between mirrors. Move to draw, hold for bolder, right-drag to turn it, wheel for points.   |
 | **Liquid Light**    | Dyed oil and water over a lamp, as at a 1960s concert. Stir it, pour from a bottle, press the glass.     |
-| **Ant Farm**        | A colony digs in sand between two panes. Drag to start a tunnel, click to feed them, right-drag to pour. |
+| **Ant Farm**        | A colony digs sand between two panes. Draw a tunnel and they dig it, click to feed, right-drag to pour.  |
 
 Every toy is one file plus, at most, its shaders or its simulation. That is on purpose: the interesting
 part of this project is that adding the next toy should take an afternoon.

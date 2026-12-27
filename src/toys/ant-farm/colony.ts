@@ -1,95 +1,132 @@
-import { TAU, clamp, damp, type Rng } from '@sdk';
+import { TAU, clamp, type Rng } from '@sdk';
 
 /**
- * The colony, with no drawing in it. Everything is measured in cells, one grain
- * of sand each, with y down. The farm keeps its size for as long as it lives:
- * the window only changes how large it is shown.
+ * The colony: sand between two panes, and the ants in it. Nothing here draws.
  *
- * Three ideas carry it:
- *
- * - The sand is a grid, and packed sand stays where it is, as damp sand between
- *   two panes does. Only loose grains fall, and they are packed once they lie.
- * - A plan (`want`) says which sand should go. Heads creep forward and add to the
- *   plan, the ants take away whatever is planned, and neither knows of the other.
- *   So a tunnel someone fills in is dug out again with no code for it.
- * - An ant finds its way by walking downhill on a map of distances. There is one
- *   map for each thing worth walking to, over a grid four times as coarse.
+ * Three things that do not know of each other make it work. Heads creep through
+ * the sand and add to a plan of what should be open. Ants bite away whatever
+ * sand is in the plan, a mouthful at a time, and carry it out. And the grains
+ * they drop fall and pile up like any sand. So a tunnel that somebody fills in
+ * is dug out again with no code for it, and a hill is only where the spoil fell.
  */
 
-/** Cells along one side of a square of the coarse grid. */
-const COARSE = 4;
-/** Open cells a coarse square needs for an ant to walk there, of 16. */
-const WALKABLE = 9;
-/** No way there from here. */
-const FAR = 65535;
+/** Sand comes in this many layers, each in a few shades. */
+export const LAYERS = 8;
+const SHADES = 31;
+/** The tone of a grain: 0 is no grain at all. */
+export const toneOf = (layer: number, shade: number): number =>
+  1 + layer * SHADES + Math.min(SHADES - 1, Math.floor(shade * SHADES));
 
-/** What the plan says about a cell. */
+/** How long an ant is, in cells. */
+export const ANT = 8;
+/** Half the width of a tunnel, in cells: two ants can pass. */
+export const TUNNEL = 5.5;
+/** And of a way in at the top, where the whole colony comes and goes. */
+const WAY_IN = 7.6;
+export const MAX_ANTS = 200;
+export const MAX_LOOSE = 4000;
+const MAX_FOOD = 8;
+const MAX_STORES = 90;
+/** Morsels in a piece of food. */
+const MORSELS = 26;
+
+const FAR = 65535;
+/**
+ * The digging is shared out between this many maps, a face to a map as far as
+ * they go round. With one map every ant goes to the nearest face, and a tunnel
+ * far from the way in is never dug at all. The first map is kept for what a
+ * finger asked for, which is dug before anything the colony thought of.
+ */
+const SITES = 4;
+/** The cells of sand to be dug that are looked at in one go. */
+const FACES = 1 << 15;
 const LEAVE = 0;
 const OPEN = 1;
 const FILL = 2;
 
-/** Half the width of a tunnel. An ant and its legs take up most of it. */
-export const TUNNEL = 6.8;
-/** From the jaws to the tail. */
-export const ANT = 17;
-/** Grains to a mouthful. */
-const BITE = 18;
-/** How much of a mouthful reaches the hill. The rest is tamped into the walls. */
-const HAULED = 0.6;
-/** The share of the ground that is dug out before old tunnels are filled in. */
-const HOLLOW = 0.17;
-/** Cells per second at a speed of 1. */
-const WALK = 42;
-/** A gap in the ground narrower than twice this is a way in, not a valley. */
-const BRIDGE = 13;
-/** How deep such a gap is before it counts. */
-const WAY_IN = 8;
-export const MAX_ANTS = 120;
-export const MAX_LOOSE = 5000;
-const MAX_FOOD = 8;
-/** Bites in a fresh piece of food. */
-const MORSELS = 36;
-const MAX_STORES = 60;
+// How far a cell is from sand is kept in thirds of a cell (3 across, 4 aslant).
+// An ant's feet are on sand or it is not walking, so it keeps to within reach
+// of a wall, and its body needs a little room.
+// Out in the open that is close: an ant walks the ground and does not fly. In a
+// tunnel it may cross a room from wall to wall, for the glass is there to cling to.
+const NEAR_FAR = 60;
+const ROOM_MIN = 5;
+const ROOM_OUT = 16;
+const ROOM_IN = 40;
+
+/** Cells an ant reaches to bite or to pack. */
+const REACH = 4.5;
+/** Cells in a mouthful. */
+const BITE = 12;
+/** Dug sand lies looser than it was, but ants pack their hills: this much is left. */
+const HAULED = 0.45;
+/** Cells a second, at speed 1. */
+const WALK = 26;
+const TURN = 9;
+/** Seconds to bite a mouthful off, or to pack one in. */
+const WORK = 0.4;
+/** The part of the ground that is hollow before the colony fills in behind it. */
+const HOLLOW = 0.14;
+/** And how much is dug when the farm is first seen. */
+const STARTED = 0.05;
+/** Ants keep this far apart, in cells. */
+const APART = 3.4;
+/** And this far behind one another in a file. */
+const FILE = 6;
+const GRAVITY = 260;
+const TERMINAL = 200;
+/** Seconds a shake lasts. */
+export const SHAKE = 1.2;
+
+const DX = [1, -1, 0, 0, 1, 1, -1, -1];
+const DY = [0, 0, 1, -1, 1, -1, 1, -1];
+/** How far a shaken grain may go to a lower column, tried in this order. */
+const SPANS = [27, 9, 3, 1, 3, 1];
+/** The squares of how far the cells of a mouthful are from its middle. */
+const RINGS = [0, 1, 2, 4, 5, 8];
+
+export type Task = 'idle' | 'dig' | 'haul' | 'scoop' | 'pack' | 'forage' | 'store';
 
 export interface Ant {
   x: number;
   y: number;
-  /** Which way it faces. */
+  /** The way it faces. */
   a: number;
-  /** On top of the ground, walking its outline, and not in a tunnel. */
-  outside: boolean;
-  /**
-   * Dig, and haul it up. Fetch sand from a hill, and pack it into an old tunnel.
-   * Forage, and store what was found.
-   */
-  task: 'idle' | 'dig' | 'haul' | 'fetch' | 'pack' | 'forage' | 'store';
-  /** Grains or a crumb in the jaws. */
+  task: Task;
+  /** Cells of sand it carries, or one morsel of food. */
   load: number;
+  /** The tone of the sand it carries, or the kind of the food. */
   tone: number;
-  /** Seconds left of standing still. */
-  rest: number;
-  /** Seconds until it thinks about what to do next. */
-  think: number;
-  /** Where it is going, outside. */
-  goal: number;
-  /** Which way a stroll goes, in a tunnel. */
+  /** How far through a bite it is, from 0 to 1. */
+  work: number;
+  /** The cell it is biting at, or -1. */
   aim: number;
-  /** How far its legs have come, for the gait. */
+  /** Seconds it will stand where it is. */
+  rest: number;
+  /** Which of the maps of the digging it goes by. */
+  site: number;
+  /** Seconds until it looks for something to do. */
+  think: number;
+  /** How far from the way in it carries its load, in steps. Below 0, not yet chosen. */
+  reach: number;
+  /** Cells walked, for its gait. */
   stride: number;
-  /** A little faster or slower than the others. */
   pace: number;
+  /** Seconds it has not got anywhere. */
+  stuck: number;
+  /** How its stroll is curving. */
+  drift: number;
+  /** Where it is strolling to: 0 nowhere, 1 a room, 2 out of doors, 3 a tunnel a finger drew. */
+  roam: number;
 }
 
 export interface Food {
   x: number;
   y: number;
-  vy: number;
-  left: number;
   kind: number;
-  taken: number;
+  left: number;
 }
 
-/** A crumb put by, in a chamber. */
 export interface Crumb {
   x: number;
   y: number;
@@ -104,1458 +141,1700 @@ interface Room {
   ry: number;
 }
 
-/** The middle line of a tunnel, from where it began. */
+/** A tunnel, as the line down its middle. */
 interface Path {
   xs: number[];
   ys: number[];
   parent: Path | null;
-  room: Room | null;
-  /** Comes in from the top. The way in and out is never filled. */
+  /** Tunnels that begin on this one. */
+  kids: number;
   shaft: boolean;
-  /** Dug by a hand, and not known to join the others yet. */
-  loose: boolean;
+  room: Room | null;
+  /** Its head is still creeping. */
+  growing: boolean;
+  /** Never to be filled in: there was no sand to do it with. */
+  kept: boolean;
 }
 
-/** The working end of a tunnel. */
 interface Head {
   path: Path;
   x: number;
   y: number;
   a: number;
-  turn: number;
+  /** Cells it has still to go. */
   left: number;
-  /** Seconds that nobody has come to dig here. */
-  waited: number;
-  /** Straight to here, when it is to join something up. */
-  goal: { x: number; y: number } | null;
+  /** 0 for a shaft, else the side it slants to. */
+  dir: number;
+  wobble: number;
+  /** Seconds it has waited for the ants. */
+  wait: number;
 }
 
 export interface Colony {
   readonly width: number;
   readonly height: number;
-  /** 0 is open, anything else is a grain and its tone. */
+  /** A tone for each cell, 0 where it is open. */
   readonly sand: Uint8Array;
-  /** Where the ground was at first, for each column. */
+  /** How far each open cell is from sand, in thirds of a cell. */
+  readonly near: Uint8Array;
+  /** Where the ground was when the farm was filled, for each column. */
   readonly ground: Int16Array;
-  /** The top of the ground, carried across the ways in. */
-  readonly bridge: Int16Array;
-  /** Squares of 16 cells that look different from when they were last drawn. */
+  /** The line of the ground now, carried across the mouths of tunnels. */
+  readonly skin: Int16Array;
+  /** Tiles of 16 by 16 cells whose picture is out of date. */
   readonly dirty: Uint8Array;
   readonly tilesX: number;
   readonly tilesY: number;
-  readonly ants: Ant[];
-  readonly food: Food[];
-  readonly stores: Crumb[];
+  readonly ants: readonly Ant[];
+  readonly food: readonly Food[];
+  readonly stores: readonly Crumb[];
   readonly looseX: Float32Array;
   readonly looseY: Float32Array;
   readonly looseTone: Uint8Array;
   readonly looseCount: number;
-  /** How much of the ground is open, 0 to 1. */
+  /** The part of the ground that is open. */
   readonly hollow: number;
+  /** From 1 as a shake begins to 0 when the sand is still. */
+  readonly shaking: number;
   setAnts(count: number): void;
   step(dt: number, speed: number, digging: boolean): void;
-  /** Dig by hand from one place to the next. */
+  /** A finger drawn through the sand: a furrow at once, and a tunnel planned. */
   carve(x0: number, y0: number, x1: number, y1: number): void;
-  /** The hand is done: the ants carry on from where it stopped. */
+  /** The finger is lifted. */
   carved(): void;
-  /** Loose sand along a line. */
-  pour(x0: number, y0: number, x1: number, y1: number, radius: number): void;
+  pour(x0: number, y0: number, x1: number, y1: number, radius: number, layer: number): void;
   drop(x: number, y: number, kind: number): void;
   shake(): void;
 }
 
-/** Tones run through eight layers of 31, so a grain shows how deep it came from. */
-export const LAYERS = 8;
-export const toneOf = (layer: number, shade: number): number =>
-  1 + clamp(Math.floor(layer), 0, LAYERS - 1) * 31 + clamp(Math.floor(shade * 31), 0, 30);
+export const foodRadius = (food: Food): number => 1.4 + Math.sqrt(food.left) * 0.62;
 
-/** Another grain from the same layer. A mouthful is not all of one shade. */
-const likeIt = (tone: number, rng: Rng): number => toneOf(Math.floor((tone - 1) / 31), rng.next());
-
-/** The signed way round from one angle to another, within half a turn. */
-const turnTo = (from: number, to: number): number => {
-  const gap = (to - from) % TAU;
-  return gap > Math.PI ? gap - TAU : gap < -Math.PI ? gap + TAU : gap;
+const turnBy = (from: number, to: number): number => {
+  let d = (to - from) % TAU;
+  if (d > Math.PI) d -= TAU;
+  else if (d < -Math.PI) d += TAU;
+  return d;
 };
 
 export function createColony(width: number, height: number, rng: Rng): Colony {
-  const cells = width * height;
-  const sand = new Uint8Array(cells);
-  const want = new Uint8Array(cells);
+  const size = width * height;
+  const sand = new Uint8Array(size);
+  const want = new Uint8Array(size);
+  const near = new Uint8Array(size).fill(NEAR_FAR);
+  /** 1 where an ant can stand. */
+  const ok = new Uint8Array(size);
   const ground = new Int16Array(width);
   const top = new Int16Array(width);
-  const bridge = new Int16Array(width);
-  const widened = new Int16Array(width);
-
-  const cw = Math.ceil(width / COARSE);
-  const ch = Math.ceil(height / COARSE);
-  const coarse = cw * ch;
-  /** Open cells, cells to dig and cells to fill in, for each coarse square. */
-  const open = new Uint8Array(coarse);
-  const todo = new Uint8Array(coarse);
-  const hollows = new Uint8Array(coarse);
-  const walkable = new Uint8Array(coarse);
-  const queue = new Int32Array(coarse);
-  const field = (): Uint16Array => new Uint16Array(coarse).fill(FAR);
-  const toOut = field();
-  const toDig = field();
-  const toFood = field();
-  const toStore = field();
-  const toFill = field();
+  const skin = new Int16Array(width);
+  /** Columns at the mouth of a tunnel, where nothing is to be dropped. */
+  const mouth = new Uint8Array(width);
+  /** Columns of the hole itself. */
+  const hole = new Uint8Array(width);
 
   const tilesX = Math.ceil(width / 16);
   const tilesY = Math.ceil(height / 16);
   const dirty = new Uint8Array(tilesX * tilesY).fill(1);
+  /** Tiles to paint once more when the distances have caught up with the sand. */
+  const stale = new Uint8Array(tilesX * tilesY);
 
-  const ants: Ant[] = [];
-  const food: Food[] = [];
-  const stores: Crumb[] = [];
-  let paths: Path[] = [];
-  let heads: Head[] = [];
-  /** Middles of the ways in. */
-  let holes: number[] = [];
-  /** Middles of where digging starts from the top, for there is no way in yet. */
-  let starts: number[] = [];
-  /** The tunnel being filled in, and how often no way to it was found. */
-  let job: { path: Path; at: number; room: boolean; waited: number; shut: number } | null = null;
+  const toOut = new Uint16Array(size).fill(FAR);
+  /** Steps from the nearest way in, for carrying a load away from it. */
+  const away = new Uint16Array(size).fill(FAR);
+  const toDigs = Array.from({ length: SITES }, () => new Uint16Array(size).fill(FAR));
+  const faceAt = new Int32Array(FACES);
+  /** 1 where it was a finger that wanted the cell open. */
+  const asked = new Uint8Array(size);
+  let asking = false;
+  /** Which map the digging in each tile is on, or -1. */
+  const tileSite = new Int8Array(tilesX * tilesY).fill(-1);
+  const tileGroup = new Int16Array(tilesX * tilesY);
+  const tileList = new Int32Array(tilesX * tilesY);
+  const groupSite = new Int8Array(128);
+  const siteLoad = new Int32Array(SITES);
+  const toFood = new Uint16Array(size).fill(FAR);
+  const toStore = new Uint16Array(size).fill(FAR);
+  const toHaunt = new Uint16Array(size).fill(FAR);
+  const toHill = new Uint16Array(size).fill(FAR);
+  const toFill = new Uint16Array(size).fill(FAR);
+  const queue = new Int32Array(size);
 
   const looseX = new Float32Array(MAX_LOOSE);
   const looseY = new Float32Array(MAX_LOOSE);
-  const looseV = new Float32Array(MAX_LOOSE);
+  const looseVX = new Float32Array(MAX_LOOSE);
+  const looseVY = new Float32Array(MAX_LOOSE);
   const looseTone = new Uint8Array(MAX_LOOSE);
   let looseCount = 0;
 
-  /** Cells under the first ground, and how many of them are open. */
-  let below = 0;
+  const ants: Ant[] = [];
+  const pushX = new Float32Array(MAX_ANTS);
+  const pushY = new Float32Array(MAX_ANTS);
+  const slow = new Float32Array(MAX_ANTS);
+  const food: Food[] = [];
+  const stores: Crumb[] = [];
+  const paths: Path[] = [];
+  const heads: Head[] = [];
+  const rooms: Room[] = [];
+  /** The tunnel being filled in again. It is done when no ant can get into it. */
+  let job: { path: Path; done: boolean } | null = null;
+  /** Where a finger has been since it came down. */
+  const stroke: number[] = [];
+  /**
+   * Places along the tunnels a finger drew, the latest of them. The colony had
+   * no use of its own for those tunnels, so ants are sent to look in on them,
+   * or they would be dug and then stand empty.
+   */
+  const haunts: number[] = [];
+
+  /** Sand in the plan that is still to dig, and open cells that are to be filled. */
+  let todo = 0;
+  let gaps = 0;
+  let below = 1;
   let openBelow = 0;
+  let changed = true;
   let tick = 0;
-  let profileOld = true;
-  /** The line a hand is digging. */
-  let hand: Path | null = null;
+  let planClock = 0;
+  let planCount = 0;
+  let shaking = 0;
+  /** While the first tunnels are made, sand in the plan is gone at once. */
+  let instant = false;
+  const spoil: number[] = [];
+  let lastTone = toneOf(0, 0.5);
 
-  const inside = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < width && y < height;
-  /** Is there sand here. The sides and the floor of the farm count as sand. */
-  const solid = (x: number, y: number): boolean =>
-    x < 0 || x >= width || y >= height || (y >= 0 && sand[y * width + x] !== 0);
-  const squareAt = (x: number, y: number): number =>
-    clamp(Math.floor(y / COARSE), 0, ch - 1) * cw + clamp(Math.floor(x / COARSE), 0, cw - 1);
+  const digOn = new Array<boolean>(SITES).fill(false);
+  /** How many ants each map has digging for, and how many have gone. */
+  const room = new Int32Array(SITES);
+  const diggers = new Int32Array(SITES);
+  let digTurn = 0;
+  let foodOn = false;
+  let storeOn = false;
+  let hauntOn = false;
+  let fillOn = false;
+  let hillsLeft = true;
+  let nForage = 0;
+  let nFill = 0;
 
-  /** Shading looks up to six cells round itself, so a change reaches that far. */
+  // The sand ------------------------------------------------------------------
+
   const mark = (x: number, y: number): void => {
-    const x0 = Math.max(0, (x - 6) >> 4);
-    const x1 = Math.min(tilesX - 1, (x + 6) >> 4);
-    const y0 = Math.max(0, (y - 6) >> 4);
-    const y1 = Math.min(tilesY - 1, (y + 6) >> 4);
+    // A grain changes the light on those within seven cells of it.
+    const x0 = Math.max(0, (x - 7) >> 4);
+    const x1 = Math.min(tilesX - 1, (x + 7) >> 4);
+    const y0 = Math.max(0, (y - 7) >> 4);
+    const y1 = Math.min(tilesY - 1, (y + 7) >> 4);
     for (let ty = y0; ty <= y1; ty++) {
-      for (let tx = x0; tx <= x1; tx++) dirty[ty * tilesX + tx] = 1;
+      for (let tx = x0; tx <= x1; tx++) {
+        dirty[ty * tilesX + tx] = 1;
+        stale[ty * tilesX + tx] = 1;
+      }
     }
   };
 
-  /** The only two ways the grid and the plan ever change, so the counts hold. */
-  const setSand = (x: number, y: number, tone: number): void => {
-    const i = y * width + x;
-    if ((sand[i] === 0) === (tone === 0)) {
+  /** The only way sand is put or taken, so that what is counted stays right. */
+  const setSand = (i: number, tone: number): void => {
+    const was = sand[i];
+    if ((was === 0) === (tone === 0)) {
       sand[i] = tone;
       return;
     }
-    const c = squareAt(x, y);
-    const by = tone === 0 ? 1 : -1;
-    open[c] += by;
-    if (want[i] === OPEN) todo[c] -= by;
-    if (want[i] === FILL) hollows[c] += by;
-    if (y > ground[x]) openBelow += by;
+    const x = i % width;
+    const y = (i - x) / width;
     sand[i] = tone;
-    if (tone === 0) {
-      if (y === top[x]) {
-        let down = y;
-        while (down < height && sand[down * width + x] === 0) down++;
-        top[x] = down;
-        profileOld = true;
-      }
-    } else if (y < top[x]) {
-      top[x] = y;
-      profileOld = true;
-    }
+    const opened = tone === 0 ? 1 : -1;
+    if (want[i] === OPEN) todo -= opened;
+    else if (want[i] === FILL) gaps += opened;
+    if (y >= ground[x]) openBelow += opened;
+    changed = true;
     mark(x, y);
   };
 
-  const setWant = (x: number, y: number, to: number): void => {
-    const i = y * width + x;
-    if (want[i] === to) return;
-    const c = squareAt(x, y);
-    const full = sand[i] !== 0;
-    if (want[i] === OPEN && full) todo[c]--;
-    if (want[i] === FILL && !full) hollows[c]--;
-    want[i] = to;
-    if (to === OPEN && full) todo[c]++;
-    if (to === FILL && !full) hollows[c]++;
-  };
-
-  /** Visit the cells of an ellipse. */
-  const each = (
-    x: number,
-    y: number,
-    rx: number,
-    ry: number,
-    visit: (x: number, y: number) => void,
-  ): void => {
-    const y0 = Math.max(0, Math.ceil(y - ry));
-    const y1 = Math.min(height - 1, Math.floor(y + ry));
-    for (let cy = y0; cy <= y1; cy++) {
-      const half = rx * Math.sqrt(Math.max(0, 1 - ((cy - y) / ry) ** 2));
-      const x1 = Math.min(width - 1, Math.floor(x + half));
-      for (let cx = Math.max(0, Math.ceil(x - half)); cx <= x1; cx++) visit(cx, cy);
-    }
-  };
-
-  const planOpen = (x: number, y: number): void => setWant(x, y, OPEN);
-  const planFill = (x: number, y: number): void => setWant(x, y, FILL);
-  const planNothing = (x: number, y: number): void => {
-    if (want[y * width + x] === FILL) setWant(x, y, LEAVE);
-  };
-  let counted = 0;
-  const countSand = (x: number, y: number): void => {
-    if (sand[y * width + x] !== 0) counted++;
-  };
-  const countOpen = (x: number, y: number): void => {
-    if (sand[y * width + x] === 0) counted++;
-  };
-
-  // The outline of the ground -------------------------------------------------
-
-  /**
-   * Carry the outline across every gap too narrow to be a valley. What is left
-   * between the two outlines is a way in, whoever dug it and wherever the hill
-   * round it has grown to.
-   */
-  const outline = (): void => {
-    profileOld = false;
-    for (let x = 0; x < width; x++) {
-      let high = height;
-      const to = Math.min(width - 1, x + BRIDGE);
-      for (let n = Math.max(0, x - BRIDGE); n <= to; n++) if (top[n] < high) high = top[n];
-      widened[x] = high;
-    }
-    holes = [];
-    let from = -1;
-    for (let x = 0; x < width; x++) {
-      let low = 0;
-      const to = Math.min(width - 1, x + BRIDGE);
-      for (let n = Math.max(0, x - BRIDGE); n <= to; n++) if (widened[n] > low) low = widened[n];
-      // A dip that shallow is a valley between two hills, and open to the sky.
-      if (top[x] - low <= WAY_IN) low = top[x];
-      // The outline is where a cell stops being sky, so its colour changes too.
-      if (low !== bridge[x]) {
-        for (let y = Math.min(low, bridge[x]); y <= Math.max(low, bridge[x]); y += 8) mark(x, y);
-        bridge[x] = low;
-      }
-      const hole = top[x] - low > WAY_IN;
-      if (hole && from < 0) from = x;
-      if ((!hole || x === width - 1) && from >= 0) {
-        if (x - from >= 6) holes.push((from + x - 1) / 2);
-        from = -1;
-      }
-    }
-    starts = [];
-    from = -1;
-    for (let x = 0; x <= width; x++) {
-      const start =
-        x < width &&
-        top[x] < height &&
-        top[x] - bridge[x] <= WAY_IN &&
-        want[top[x] * width + x] === OPEN;
-      if (start && from < 0) from = x;
-      if (start || from < 0) continue;
-      starts.push((from + x - 1) / 2);
-      from = -1;
-    }
-  };
-
-  /** The ground an ant walks on, evened out over its own length. */
-  const surface = (x: number): number => {
-    const at = clamp(Math.round(x), 0, width - 1);
-    let sum = 0;
-    for (let d = -4; d <= 4; d += 2) sum += bridge[clamp(at + d, 0, width - 1)];
-    return sum / 5;
-  };
-
-  // The maps ------------------------------------------------------------------
-
-  const survey = (): void => {
-    for (let cy = 0; cy < ch; cy++) {
-      const y = cy * COARSE + 2;
-      for (let cx = 0; cx < cw; cx++) {
-        const c = cy * cw + cx;
-        const x = Math.min(width - 1, cx * COARSE + 2);
-        walkable[c] = open[c] >= WALKABLE && y > bridge[x] ? 1 : 0;
-      }
-    }
-  };
-
-  /** Fill in the distance to the nearest of the squares already in the queue. */
-  const spread = (map: Uint16Array, count: number): void => {
-    for (let n = 0; n < count; n++) {
-      const c = queue[n];
-      const cx = c % cw;
-      const next = map[c] + 1;
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          const nx = cx + dx;
-          const to = c + dy * cw + dx;
-          if (nx < 0 || nx >= cw || to < 0 || to >= coarse) continue;
-          if (walkable[to] === 0 || map[to] <= next) continue;
-          // Never across a corner of sand. So a straight line from anywhere in one
-          // square to the middle of the next is open all the way.
-          if (dx !== 0 && dy !== 0 && !(walkable[c + dx] && walkable[c + dy * cw])) continue;
-          map[to] = next;
-          queue[count++] = to;
-        }
-      }
-    }
-  };
-
-  const chart = (map: Uint16Array, is: (c: number, cx: number, cy: number) => boolean): void => {
-    let count = 0;
-    for (let c = 0; c < coarse; c++) {
-      map[c] = FAR;
-      if (walkable[c] !== 0 && is(c, c % cw, (c / cw) | 0)) {
-        map[c] = 0;
-        queue[count++] = c;
-      }
-    }
-    spread(map, count);
-  };
-
-  /** Does this square, or one beside it, have any of these cells. */
-  const beside = (counts: Uint8Array, cx: number, cy: number): boolean => {
-    const x1 = Math.min(cw - 1, cx + 1);
-    const y1 = Math.min(ch - 1, cy + 1);
-    for (let y = Math.max(0, cy - 1); y <= y1; y++) {
-      for (let x = Math.max(0, cx - 1); x <= x1; x++) if (counts[y * cw + x] > 0) return true;
-    }
-    return false;
-  };
-
-  const chartOut = (): void =>
-    chart(toOut, (_c, cx, cy) => {
-      const x = Math.min(width - 1, cx * COARSE + 2);
-      return top[x] - bridge[x] > WAY_IN && cy * COARSE < bridge[x] + 7;
-    });
-  const chartDig = (): void => {
-    // A tunnel somebody dug by hand is joined up before anything else is done.
-    const first = heads.find((head) => head.goal);
-    chart(toDig, (_c, cx, cy) => {
-      if (first && Math.hypot(first.x - cx * COARSE - 2, first.y - cy * COARSE - 2) > 20)
-        return false;
-      return beside(todo, cx, cy);
-    });
-  };
-  /** The far end first, or the near one would shut the rest off half filled. */
-  const chartFill = (): void => {
-    let far = -1;
-    for (let c = 0; job && c < coarse; c++) {
-      if (walkable[c] === 0 || toOut[c] === FAR || toOut[c] <= far) continue;
-      if (beside(hollows, c % cw, (c / cw) | 0)) far = toOut[c];
-    }
-    if (job) job.shut = far < 0 ? job.shut + 1 : 0;
-    chart(toFill, (c, cx, cy) => far >= 0 && toOut[c] >= far - 2 && beside(hollows, cx, cy));
-  };
-  const chartFood = (): void => {
-    chart(toFood, (_c, cx, cy) => {
-      for (const f of food) {
-        const near = Math.abs(f.x - cx * COARSE - 2) < 8 && Math.abs(f.y - cy * COARSE - 2) < 8;
-        if (near && f.left > 0 && isInside(f)) return true;
-      }
-      return false;
-    });
-  };
-  /** Food goes to the newest finished chamber, or else to the end of a tunnel. */
-  const larder = { x: 0, y: 0, rx: 5, ry: 4, any: false };
-  const chartStore = (): void => {
-    larder.any = false;
-    for (const path of paths) {
-      if (job?.path === path || heads.some((head) => head.path === path)) continue;
-      const last = path.xs.length - 1;
-      const { x, y, rx, ry } = path.room ?? { x: path.xs[last], y: path.ys[last], rx: 5, ry: 4 };
-      if (larder.any && !path.room) continue;
-      if (!inside(Math.round(x), Math.round(y)) || toOut[squareAt(x, y)] === FAR) continue;
-      Object.assign(larder, { x, y, rx, ry, any: true });
-    }
-    chart(toStore, (_c, cx, cy) => {
-      const dx = cx * COARSE + 2 - larder.x;
-      const dy = cy * COARSE + 2 - larder.y;
-      return larder.any && dx * dx + dy * dy < 40;
-    });
-  };
-  const charts = [chartOut, chartDig, chartFood, chartStore, chartFill];
-
-  // Loose sand ----------------------------------------------------------------
-
-  const loosen = (x: number, y: number, tone: number): void => {
-    if (looseCount === MAX_LOOSE) return;
-    looseX[looseCount] = clamp(Math.round(x), 0, width - 1);
-    looseY[looseCount] = Math.max(0, Math.round(y));
-    looseV[looseCount] = 0.5;
-    looseTone[looseCount++] = tone;
-  };
-
-  const settle = (n: number): void => {
-    const y = Math.floor(looseY[n]);
-    if (y >= 0) setSand(looseX[n], y, looseTone[n]);
-    looseCount--;
-    looseX[n] = looseX[looseCount];
-    looseY[n] = looseY[looseCount];
-    looseV[n] = looseV[looseCount];
-    looseTone[n] = looseTone[looseCount];
-  };
-
-  const fall = (): void => {
-    for (let n = looseCount - 1; n >= 0; n--) {
-      looseV[n] = Math.min(3.5, looseV[n] + 0.09);
-      // Another came to rest here first. It goes on top and rolls from there, or
-      // grains that land together would stand on each other as a pole.
-      while (looseY[n] >= 0 && solid(looseX[n], Math.floor(looseY[n]))) looseY[n]--;
-      let y = Math.floor(looseY[n]);
-      const end = looseY[n] + looseV[n];
-      let resting = false;
-      while (y < end) {
-        const x = looseX[n];
-        if (!solid(x, y + 1)) {
-          y++;
-          continue;
-        }
-        // It rolls to where the ground is lower, one step along or two, which
-        // is what makes a hill lie at a gentle slope and not at a steep one.
-        const first = rng.next() < 0.5 ? -1 : 1;
-        let rolled = 0;
-        for (const way of [first, -first]) {
-          if (solid(x + way, y)) continue;
-          if (!solid(x + way, y + 1)) rolled = way;
-          else if (!solid(x + 2 * way, y) && !solid(x + 2 * way, y + 1)) rolled = 2 * way;
-          if (rolled === 0) continue;
-          // Not down a way in: a hill has to grow round it, not into it.
-          const to = x + rolled;
-          if (top[to] - bridge[to] > WAY_IN && top[x] - bridge[x] <= WAY_IN) rolled = 0;
-          else break;
-        }
-        if (rolled === 0) {
-          resting = true;
-          break;
-        }
-        looseX[n] = x + rolled;
-        looseV[n] = Math.min(looseV[n], 1.5);
-        y++;
-      }
-      looseY[n] = resting ? y : end;
-      if (resting) settle(n);
-    }
-  };
-
-  // Planning ------------------------------------------------------------------
-
-  /** How little room there is that way: 0 is all untouched sand. */
-  const crowd = (x: number, y: number, a: number): number => {
-    let cost = 0;
-    const dx = Math.cos(a);
-    const dy = Math.sin(a);
-    for (let d = 14; d <= 38; d += 6) {
-      for (let s = -10; s <= 10; s += 10) {
-        const px = Math.round(x + dx * d - dy * s);
-        const py = Math.round(y + dy * d + dx * s);
-        if (px < 12 || px > width - 12 || py > height - 12) cost += 1.6;
-        else if (py < bridge[px] + 26 || py < ground[px] + 14) cost += 1.2;
-        else if (sand[py * width + px] === 0 || want[py * width + px] !== LEAVE) cost += 1;
-      }
-    }
-    return cost;
-  };
-
-  const headAt = (path: Path, x: number, y: number, a: number, left: number): Head => {
-    const head: Head = { path, x, y, a, turn: 0, left, waited: 0, goal: null };
-    heads.push(head);
-    return head;
-  };
-
-  const newPath = (parent: Path | null, shaft: boolean, loose = false): Path => {
-    const path: Path = { xs: [], ys: [], parent, room: null, shaft, loose };
-    paths.push(path);
-    return path;
-  };
-
-  /** Creep on by one step, and add that to the plan. False once it is done. */
-  const creep = (head: Head): boolean => {
-    const { path, goal } = head;
-    if (goal) {
-      head.a = Math.atan2(goal.y - head.y, goal.x - head.x) + head.turn;
-      head.turn = clamp(head.turn + rng.normal() * 0.12, -0.5, 0.5);
-      if (Math.hypot(goal.x - head.x, goal.y - head.y) < TUNNEL) return false;
-    } else if (path.shaft && path.xs.length < 14) {
-      // Straight down at first, or the hole would be too wide to be a way in.
-      head.a = damp(head.a, Math.PI / 2, 4, 0.1);
+  const setWant = (i: number, value: number): void => {
+    const was = want[i];
+    if (was === value) return;
+    if (sand[i] !== 0) {
+      if (was === OPEN) todo--;
+      if (value === OPEN) todo++;
     } else {
-      let best = Infinity;
-      let bend = 0;
-      for (let k = -4; k <= 4; k++) {
-        const cost = crowd(head.x, head.y, head.a + k * 0.3) + Math.abs(k) * 0.3;
-        if (cost < best) {
-          best = cost;
-          bend = k * 0.3;
-        }
-      }
-      if (best > 8) return false;
-      head.turn = clamp(head.turn * 0.88 + rng.normal() * 0.05 + bend * 0.12, -0.3, 0.3);
-      head.a += head.turn;
+      if (was === FILL) gaps--;
+      if (value === FILL) gaps++;
     }
-    head.x += Math.cos(head.a) * 2;
-    head.y += Math.sin(head.a) * 2;
-    head.left -= 2;
-    path.xs.push(head.x);
-    path.ys.push(head.y);
-    const r = TUNNEL * (0.94 + 0.12 * rng.next());
-    each(head.x, head.y, r, r, planOpen);
-    return head.left > 0 || goal !== null;
+    want[i] = value;
   };
 
-  /** Some tunnels end in a chamber. */
-  const finish = (head: Head): void => {
-    const { path } = head;
-    if (head.goal || path.xs.length < 12 || rng.next() > 0.7) return;
-    const rx = rng.range(17, 27);
-    const ry = rng.range(9, 12.5);
-    const x = clamp(head.x + Math.cos(head.a) * rx * 0.6, rx + 5, width - rx - 5);
-    const y = clamp(head.y + Math.sin(head.a) * ry * 0.6, 0, height - ry - 6);
-    if (y - ry < bridge[Math.round(x)] + 18) return;
-    path.room = { x, y, rx, ry };
-    each(x, y, rx, ry, planOpen);
+  /** A number from 0 to 1 for a cell, with no pattern to it from one cell to the next. */
+  const grain = (i: number): number => {
+    let h = Math.imul(i ^ (i >>> 15), 0x2c1b3c6d);
+    h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+    return ((h ^ (h >>> 15)) >>> 24) / 255;
   };
 
-  /** How many tunnels are dug at a time. A larger colony gets on with more. */
-  const headsWanted = (): number =>
-    clamp(Math.round(width / 220), 1, 4) + Math.floor(ants.length / 50);
-  const shaftsWanted = clamp(Math.round(width / 230), 1, 4);
-
-  /** Look for a place with room round it, and set out from there. */
-  const setOut = (): boolean => {
-    const shafts = paths.filter((path) => path.shaft);
-    // The ways in come first, and after that now and then.
-    const none = shafts.length === paths.length;
-    if (shafts.length < shaftsWanted && (none || rng.next() < 0.3)) {
-      for (let attempt = 0; attempt < 12; attempt++) {
-        const x = Math.round(rng.range(width * 0.12, width * 0.88));
-        if (shafts.some((path) => Math.abs(path.xs[0] - x) < width / (shaftsWanted + 1.5)))
-          continue;
-        if (crowd(x, bridge[x] + 24, Math.PI / 2) > 3) continue;
-        const path = newPath(null, true);
-        path.xs.push(x);
-        path.ys.push(top[x]);
-        each(x, top[x], TUNNEL, TUNNEL, planOpen);
-        headAt(path, x, top[x], Math.PI / 2, rng.range(130, 260));
-        return true;
-      }
-    }
-    let best = 4.5;
-    let from: Path | null = null;
-    let at = 0;
-    let a = 0;
-    for (let attempt = 0; attempt < 30 && paths.length > 0; attempt++) {
-      const path = rng.pick(paths);
-      const last = path.xs.length - 1;
-      if (last < 18 || path === job?.path || path.loose) continue;
-      const n = rng.int(path.shaft ? 16 : 8, last);
-      const along = Math.atan2(path.ys[n] - path.ys[n - 4], path.xs[n] - path.xs[n - 4]);
-      const way = along + (rng.next() < 0.5 ? -1 : 1) * rng.range(0.8, 1.6);
-      // Across and down is where a colony likes to go.
-      const cost = crowd(path.xs[n], path.ys[n], way) + (Math.sin(way) < -0.3 ? 1.5 : 0);
-      if (cost >= best || toOut[squareAt(path.xs[n], path.ys[n])] === FAR) continue;
-      best = cost;
-      from = path;
-      at = n;
-      a = way;
-    }
-    if (!from) return false;
-    headAt(newPath(from, false), from.xs[at], from.ys[at], a, rng.range(70, 210));
-    return true;
-  };
-
-  /** Is an ellipse well clear of every tunnel and chamber but this one's. */
-  const isApart = (path: Path, x: number, y: number, rx: number, ry: number): boolean => {
-    const wide = rx + TUNNEL + 1;
-    const high = ry + TUNNEL + 1;
-    for (const other of paths) {
-      if (other === path) continue;
-      const { room, xs, ys } = other;
-      if (room && ((room.x - x) / (rx + room.rx)) ** 2 + ((room.y - y) / (ry + room.ry)) ** 2 < 1) {
-        return false;
-      }
-      for (let n = 0; n < xs.length; n += 2) {
-        if (((xs[n] - x) / wide) ** 2 + ((ys[n] - y) / high) ** 2 < 1) return false;
-      }
-    }
-    return true;
-  };
-
-  /** Fill the oldest dead end, so that there is always sand left to dig. */
-  const fillOldest = (): void => {
-    for (const path of paths) {
-      if (path.shaft || heads.some((head) => head.path === path)) continue;
-      if (paths.some((other) => other.parent === path)) continue;
-      job = { path, at: path.xs.length - 1, room: path.room !== null, waited: 0, shut: 0 };
-      planJob();
-      return;
-    }
-  };
-  /** The part of it that is filled next. Never where that would shut another too. */
-  const planJob = (): void => {
-    if (!job) return;
-    const { x, y, rx, ry } = part(job);
-    if (isApart(job.path, x, y, rx, ry)) each(x, y, rx, ry, planFill);
-  };
-  const part = ({ path, at, room }: { path: Path; at: number; room: boolean }): Room => {
-    if (room && path.room) {
-      const { x, y, rx, ry } = path.room;
-      return { x, y, rx: rx + 1, ry: ry + 1 };
-    }
-    // Wider than it was dug, to take in the mouths of side tunnels already filled.
-    return { x: path.xs[at], y: path.ys[at], rx: TUNNEL + 4, ry: TUNNEL + 4 };
-  };
-  const fillOn = (dt: number): void => {
-    if (!job) return;
-    const { path } = job;
-    const { x, y, rx, ry } = part(job);
-    counted = 0;
-    each(x, y, rx, ry, (cx, cy) => {
-      if (want[cy * width + cx] === FILL && sand[cy * width + cx] === 0) counted++;
-    });
-    job.waited += dt;
-    const done = counted < rx * ry * 0.4;
-    if (!done && job.waited < 60 && job.shut < 3) return;
-    // The last of it trickles in from the sides, and so does what is shut off.
-    each(x, y, rx, ry, (cx, cy) => {
-      if (want[cy * width + cx] !== FILL || sand[cy * width + cx] !== 0) return;
-      if (done || rng.next() < 0.3) setSand(cx, cy, toneOf(layerAt(cx, cy), rng.next()));
-    });
-    if (!done) return;
-    each(x, y, rx, ry, planNothing);
-    job.waited = 0;
-    job.shut = 0;
-    if (job.room) job.room = false;
-    else job.at -= 4;
-    if (job.at < 0) {
-      paths = paths.filter((other) => other !== path);
-      job = null;
-    } else planJob();
-  };
-
-  /** Give a tunnel dug by hand a way to the others, if it has none. */
-  const joinUp = (): void => {
-    for (const path of paths) {
-      if (!path.loose || path === hand) continue;
-      const last = path.xs.length - 1;
-      let nearest = Infinity;
-      let to = 0;
-      let from: Path | null = null;
-      let at = 0;
-      for (let n = 0; n <= last; n += 2) {
-        const x = path.xs[n];
-        const y = path.ys[n];
-        if (toOut[squareAt(x, y)] !== FAR) {
-          path.loose = false;
-          break;
-        }
-        // Straight up is one way out.
-        const rise = y - bridge[clamp(Math.round(x), 0, width - 1)] + 10;
-        if (rise < nearest && x > 14 && x < width - 14) {
-          nearest = rise;
-          to = n;
-          from = null;
-        }
-        for (const other of paths) {
-          if (other.loose || other === job?.path) continue;
-          for (let m = other.shaft ? 14 : 0; m < other.xs.length; m += 3) {
-            const gap = Math.hypot(other.xs[m] - x, other.ys[m] - y);
-            if (gap >= nearest || toOut[squareAt(other.xs[m], other.ys[m])] === FAR) continue;
-            nearest = gap;
-            to = n;
-            from = other;
-            at = m;
+  /** Add a round piece to the plan. Its edge is ragged, as bitten sand is. */
+  const stamp = (cx: number, cy: number, rx: number, ry: number, value: number): void => {
+    const x0 = Math.max(2, Math.floor(cx - rx - 1));
+    const x1 = Math.min(width - 3, Math.ceil(cx + rx + 1));
+    const y0 = Math.max(0, Math.floor(cy - ry - 1));
+    const y1 = Math.min(height - 3, Math.ceil(cy + ry + 1));
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const i = y * width + x;
+        const dx = (x + 0.5 - cx) / rx;
+        // A room has a flatter floor than roof.
+        const dy = (y + 0.5 - cy) / (rx !== ry && y + 0.5 > cy ? ry * 0.72 : ry);
+        const edge = 1 + (grain(i) - 0.5) * (0.9 / rx);
+        if (dx * dx + dy * dy > edge * edge) continue;
+        if (value === FILL) {
+          // What is filled in is no longer wanted open, or it would be dug again.
+          setWant(i, sand[i] === 0 && y > skin[x] + 2 ? FILL : LEAVE);
+        } else {
+          setWant(i, value);
+          if (asking) asked[i] = 1;
+          if (instant && sand[i] !== 0) {
+            spoil.push(sand[i]);
+            setSand(i, 0);
           }
         }
       }
-      if (!path.loose) continue;
-      const goal = { x: path.xs[to], y: path.ys[to] };
-      const link = newPath(from, from === null);
-      const x = from ? from.xs[at] : Math.round(goal.x);
-      const y = from ? from.ys[at] : top[Math.round(goal.x)];
-      link.xs.push(x);
-      link.ys.push(y);
-      each(x, y, TUNNEL, TUNNEL, planOpen);
-      headAt(link, x, y, 0, 0).goal = goal;
-      path.parent = link;
-      path.loose = false;
-      return;
     }
   };
 
-  const advance = (dt: number): void => {
-    let done = false;
-    for (const head of heads) {
-      counted = 0;
-      each(head.x, head.y, TUNNEL * 0.8, TUNNEL * 0.8, countSand);
-      if (counted > 14) {
-        // Cut off, perhaps, by sand someone poured. The colony gives it up.
-        head.waited += dt;
-        if (head.waited < 60 || head.goal) continue;
-        each(head.x, head.y, TUNNEL + 1, TUNNEL + 1, (x, y) => {
-          if (sand[y * width + x] !== 0) setWant(x, y, LEAVE);
-        });
-        head.left = -1;
-        done = true;
-        continue;
-      }
-      head.waited = 0;
-      if (creep(head)) continue;
-      finish(head);
-      head.left = -1;
-      head.goal = null;
-      done = true;
+  /** Bring the outline, and how far every open cell is from sand, up to date. */
+  const survey = (): void => {
+    changed = false;
+    for (let x = 0; x < width; x++) {
+      let y = 0;
+      while (y < height && sand[y * width + x] === 0) y++;
+      top[x] = y;
+      skin[x] = y;
     }
-    if (done) heads = heads.filter((head) => head.left > 0 || head.goal !== null);
-  };
-
-  /** A way in that sand has closed is dug out again, from the top. */
-  const reopen = (): void => {
+    // The ground's line does not drop into a hole: it crosses it.
+    for (let x = 1; x < width; x++) skin[x] = Math.min(skin[x], skin[x - 1] + 2);
+    for (let x = width - 2; x >= 0; x--) skin[x] = Math.min(skin[x], skin[x + 1] + 2);
+    mouth.fill(0);
+    hole.fill(0);
+    for (let x = 0; x < width; x++) if (top[x] - skin[x] > 4) hole[x] = 1;
+    // A way in is one even while sand lies in it.
     for (const path of paths) {
       if (!path.shaft) continue;
-      const x = clamp(Math.round(path.xs[0]), 0, width - 1);
-      if (top[x] - bridge[x] > WAY_IN) continue;
-      for (let cx = Math.max(0, x - 6); cx <= Math.min(width - 1, x + 6); cx++) {
-        for (let y = top[cx]; y < Math.min(height, path.ys[0] + 8); y++) setWant(cx, y, OPEN);
+      const x = Math.floor(path.xs[0]);
+      for (let n = Math.max(0, x - 3); n <= Math.min(width - 1, x + 3); n++) hole[n] = 1;
+    }
+    for (let x = 0; x < width; x++) {
+      if (hole[x] === 0) continue;
+      const to = Math.min(width - 1, x + 9);
+      for (let n = Math.max(0, x - 9); n <= to; n++) mouth[n] = 1;
+    }
+
+    for (let y = 0, i = 0; y < height; y++) {
+      for (let x = 0; x < width; x++, i++) {
+        if (sand[i] !== 0) {
+          near[i] = 0;
+          continue;
+        }
+        let v = NEAR_FAR;
+        if (x > 0 && near[i - 1] + 3 < v) v = near[i - 1] + 3;
+        if (y > 0) {
+          const up = i - width;
+          if (near[up] + 3 < v) v = near[up] + 3;
+          if (x > 0 && near[up - 1] + 4 < v) v = near[up - 1] + 4;
+          if (x < width - 1 && near[up + 1] + 4 < v) v = near[up + 1] + 4;
+        }
+        near[i] = v;
       }
-      profileOld = true;
+    }
+    for (let y = height - 1, i = size - 1; y >= 0; y--) {
+      for (let x = width - 1; x >= 0; x--, i--) {
+        let v = near[i];
+        if (v === 0) continue;
+        // The floor of the farm is as good as sand to stand on.
+        if (y === height - 1) v = Math.min(v, 3);
+        else {
+          const down = i + width;
+          if (near[down] + 3 < v) v = near[down] + 3;
+          if (x > 0 && near[down - 1] + 4 < v) v = near[down - 1] + 4;
+          if (x < width - 1 && near[down + 1] + 4 < v) v = near[down + 1] + 4;
+        }
+        if (x < width - 1 && near[i + 1] + 3 < v) v = near[i + 1] + 3;
+        near[i] = v;
+      }
+    }
+    for (let y = 0, i = 0; y < height; y++) {
+      for (let x = 0; x < width; x++, i++) {
+        const v = near[i];
+        ok[i] = v >= ROOM_MIN && v <= (y < skin[x] + 2 ? ROOM_OUT : ROOM_IN) ? 1 : 0;
+      }
+    }
+    for (let n = 0; n < stale.length; n++) {
+      if (stale[n] === 0) continue;
+      stale[n] = 0;
+      dirty[n] = 1;
     }
   };
 
-  const plan = (dt: number): void => {
-    reopen();
-    joinUp();
-    fillOn(dt);
-    const hollow = openBelow / below;
-    if (!job && hollow > HOLLOW) fillOldest();
-    if (heads.length < headsWanted() && hollow < HOLLOW) {
-      // With no room left anywhere, room is made.
-      if (!setOut() && heads.length === 0 && !job) fillOldest();
-    }
+  const walk = (i: number): boolean => ok[i] === 1;
+  const walkAt = (x: number, y: number): boolean =>
+    x >= 0 && y >= 0 && x < width && y < height && walk(Math.floor(y) * width + Math.floor(x));
+  const outside = (x: number, y: number): boolean => y < skin[x] + 1;
+  const free = (x: number, y: number): boolean =>
+    x >= 0 && x < width && y < height && (y < 0 || sand[y * width + x] === 0);
+
+  // Ways through the tunnels ---------------------------------------------------
+
+  let seeds = 0;
+  const seed = (field: Uint16Array, i: number): void => {
+    if (field[i] === 0) return;
+    field[i] = 0;
+    queue[seeds++] = i;
   };
-
-  // The ants ------------------------------------------------------------------
-
-  const isInside = (f: Food): boolean => f.y > bridge[clamp(Math.round(f.x), 0, width - 1)] + 7;
-
-  /** Take a mouthful of planned sand, starting with the nearest grain. */
-  const bite = (ant: Ant): boolean => {
-    let nearest = 13 * 13;
-    let nx = -1;
-    let ny = -1;
-    const cx = Math.round(ant.x);
-    const cy = Math.round(ant.y);
-    for (let y = Math.max(0, cy - 12); y <= Math.min(height - 1, cy + 12); y++) {
-      for (let x = Math.max(0, cx - 12); x <= Math.min(width - 1, cx + 12); x++) {
+  /** Every cell an ant can stand on, within reach of a place, is where to go. */
+  const seedRound = (field: Uint16Array, cx: number, cy: number, r: number): void => {
+    const x0 = Math.max(0, Math.floor(cx - r));
+    const x1 = Math.min(width - 1, Math.ceil(cx + r));
+    const y0 = Math.max(0, Math.floor(cy - r));
+    const y1 = Math.min(height - 1, Math.ceil(cy + r));
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
         const i = y * width + x;
-        if (want[i] !== OPEN || sand[i] === 0) continue;
-        const d = (x - ant.x) ** 2 + (y - ant.y) ** 2;
-        if (d >= nearest) continue;
-        nearest = d;
-        nx = x;
-        ny = y;
+        if (!walk(i)) continue;
+        const dx = x + 0.5 - cx;
+        const dy = y + 0.5 - cy;
+        if (dx * dx + dy * dy <= r * r) seed(field, i);
       }
     }
-    if (nx < 0) return false;
-    ant.load = 0;
-    ant.tone = sand[ny * width + nx];
-    ant.a += clamp(turnTo(ant.a, Math.atan2(ny - ant.y, nx - ant.x)), -0.6, 0.6);
-    each(nx, ny, 3.6, 3.6, (x, y) => {
-      const i = y * width + x;
-      if (want[i] !== OPEN || sand[i] === 0 || ant.load >= BITE) return;
-      setSand(x, y, 0);
-      ant.load++;
-    });
+  };
+  /** How many steps it is to the nearest seed, for every cell an ant can stand on. */
+  const flood = (field: Uint16Array): void => {
+    let head = 0;
+    let tail = seeds;
+    seeds = 0;
+    while (head < tail) {
+      const i = queue[head++];
+      const d = field[i] + 1;
+      const x = i % width;
+      for (let k = 0; k < 8; k++) {
+        const dx = DX[k];
+        if ((dx < 0 && x === 0) || (dx > 0 && x === width - 1)) continue;
+        const n = i + DY[k] * width + dx;
+        if (n < 0 || n >= size || field[n] <= d) continue;
+        if (ok[n] === 0) continue;
+        field[n] = d;
+        queue[tail++] = n;
+      }
+    }
+  };
+
+  const floodOut = (): void => {
+    toOut.fill(FAR);
+    for (let x = 0; x < width; x++) {
+      const to = Math.min(height - 1, skin[x]);
+      for (let y = Math.max(0, skin[x] - 8); y <= to; y++) {
+        if (walk(y * width + x)) seed(toOut, y * width + x);
+      }
+    }
+    flood(toOut);
+    // How far along the ground it is from each hole, whether or not the hole
+    // is open: were it measured from inside, a hole that sand had fallen into
+    // would get every load tipped on top of it, and never be cleared.
+    away.fill(FAR);
+    for (let x = 0; x < width; x++) {
+      if (hole[x] === 0) continue;
+      const to = Math.min(height - 1, skin[x]);
+      for (let y = Math.max(0, skin[x] - 8); y <= to; y++) {
+        if (toOut[y * width + x] === 0) seed(away, y * width + x);
+      }
+    }
+    flood(away);
+  };
+
+  const exposed = (i: number, x: number, y: number): boolean =>
+    (x > 0 && sand[i - 1] === 0) ||
+    (x < width - 1 && sand[i + 1] === 0) ||
+    (y > 0 && sand[i - width] === 0) ||
+    (y < height - 1 && sand[i + width] === 0);
+
+  const exposedToSand = (i: number, x: number): boolean =>
+    (x > 0 && sand[i - 1] !== 0) ||
+    (x < width - 1 && sand[i + 1] !== 0) ||
+    sand[i - width] !== 0 ||
+    sand[i + width] !== 0;
+
+  /**
+   * Bring one of the maps of the digging up to date. Faces that are near each
+   * other are one piece of work, and each piece stays on the map it was on,
+   * or the ants on their way to it would all have to turn round.
+   */
+  const floodDig = (digging: boolean, site: number): void => {
+    digOn[site] = false;
+    room[site] = 0;
+    if (!digging || todo === 0) return;
+    tileGroup.fill(-1);
+    let count = 0;
+    for (let y = 0, i = 0; y < height; y++) {
+      for (let x = 0; x < width; x++, i++) {
+        if (want[i] !== OPEN || sand[i] === 0 || !exposed(i, x, y)) continue;
+        if (asked[i] === 0) tileGroup[(y >> 4) * tilesX + (x >> 4)] = -2;
+        if (count < FACES) faceAt[count++] = i;
+      }
+    }
+    // Tiles with digging in them that touch are one group.
+    let groups = 0;
+    siteLoad.fill(0);
+    for (let t = 0; t < tileGroup.length; t++) {
+      if (tileGroup[t] !== -2) continue;
+      const group = Math.min(groups++, groupSite.length - 1);
+      let kept = -1;
+      let listed = 0;
+      tileGroup[t] = group;
+      tileList[listed++] = t;
+      for (let n = 0; n < listed; n++) {
+        const u = tileList[n];
+        if (kept < 0) kept = tileSite[u];
+        const ux = u % tilesX;
+        const uy = (u - ux) / tilesX;
+        for (let k = 0; k < 8; k++) {
+          const vx = ux + DX[k];
+          const vy = uy + DY[k];
+          if (vx < 0 || vy < 0 || vx >= tilesX || vy >= tilesY) continue;
+          const v = vy * tilesX + vx;
+          if (tileGroup[v] !== -2) continue;
+          tileGroup[v] = group;
+          tileList[listed++] = v;
+        }
+      }
+      groupSite[group] = kept;
+      if (kept >= 0) siteLoad[kept]++;
+    }
+    // A new piece of work goes on the map with the least on it.
+    for (let group = 0; group < Math.min(groups, groupSite.length); group++) {
+      if (groupSite[group] >= 0) continue;
+      let least = 1;
+      for (let k = 2; k < SITES; k++) if (siteLoad[k] < siteLoad[least]) least = k;
+      groupSite[group] = least;
+      siteLoad[least]++;
+    }
+    for (let t = 0; t < tileGroup.length; t++) {
+      tileSite[t] = tileGroup[t] < 0 ? -1 : groupSite[tileGroup[t]];
+    }
+
+    const field = toDigs[site];
+    field.fill(FAR);
+    for (let f = 0; f < count; f++) {
+      const x = faceAt[f] % width;
+      const y = (faceAt[f] - x) / width;
+      const on = asked[faceAt[f]] === 1 ? 0 : tileSite[(y >> 4) * tilesX + (x >> 4)];
+      if (on === site) seedRound(field, x + 0.5, y + 0.5, REACH);
+    }
+    digOn[site] = seeds > 0;
+    // As many ants as can get at it, and a few on their way.
+    room[site] = seeds > 0 ? (site === 0 ? 6 : 2) + Math.floor(seeds / 5) : 0;
+    flood(field);
+  };
+
+  const floodFood = (): void => {
+    foodOn = food.length > 0;
+    if (!foodOn) return;
+    toFood.fill(FAR);
+    for (const f of food) seedRound(toFood, f.x, f.y, foodRadius(f) + 4);
+    flood(toFood);
+  };
+
+  const floodStore = (): void => {
+    toStore.fill(FAR);
+    for (const room of rooms) seedRound(toStore, room.x, room.y + room.ry * 0.25, room.rx * 0.45);
+    if (seeds === 0) {
+      // No room yet: the far end of every tunnel will do for a larder.
+      for (const path of paths) {
+        const end = path.xs.length - 1;
+        if (end > 6 && !path.shaft) seedRound(toStore, path.xs[end], path.ys[end], 7);
+      }
+    }
+    storeOn = seeds > 0;
+    flood(toStore);
+  };
+
+  const floodHaunt = (): void => {
+    hauntOn = false;
+    if (haunts.length === 0) return;
+    toHaunt.fill(FAR);
+    for (let n = 0; n < haunts.length; n += 2) seedRound(toHaunt, haunts[n], haunts[n + 1], 4);
+    hauntOn = seeds > 0;
+    flood(toHaunt);
+  };
+
+  /** A column of a hill, with sand to spare that is not at a tunnel's mouth. */
+  const hill = (x: number): boolean => top[x] <= ground[x] - 2 && mouth[x] === 0;
+
+  const floodFill = (digging: boolean): void => {
+    fillOn = false;
+    if (!job || !digging) return;
+    toHill.fill(FAR);
+    for (let x = 2; x < width - 2; x++) {
+      if (!hill(x)) continue;
+      for (let y = Math.max(0, top[x] - 6); y < top[x]; y++) {
+        if (walk(y * width + x)) seed(toHill, y * width + x);
+      }
+    }
+    const hills = seeds > 0;
+    hillsLeft = hills;
+    flood(toHill);
+    toFill.fill(FAR);
+    // Ants pack the far end first, the cells furthest from the way out, or they
+    // would wall off the part of the tunnel behind them and leave it hollow.
+    let deepest = -1;
+    for (let i = width; i < size; i++) {
+      if (want[i] !== FILL || ok[i] === 0 || toOut[i] === FAR) continue;
+      if (toOut[i] > deepest) deepest = toOut[i];
+    }
+    job.done = deepest < 0;
+    for (let i = width; i < size && deepest >= 0; i++) {
+      if (want[i] !== FILL || ok[i] === 0 || toOut[i] === FAR) continue;
+      if (toOut[i] >= deepest - 5) seed(toFill, i);
+    }
+    fillOn = hills && seeds > 0;
+    flood(toFill);
+  };
+
+  // Loose sand -----------------------------------------------------------------
+
+  const spill = (x: number, y: number, vx: number, vy: number, tone: number): void => {
+    if (looseCount >= MAX_LOOSE) return;
+    const n = looseCount++;
+    looseX[n] = clamp(x, 0.5, width - 0.5);
+    looseY[n] = y;
+    looseVX[n] = vx;
+    looseVY[n] = vy;
+    looseTone[n] = tone;
+  };
+
+  const fall = (dt: number): void => {
+    for (let n = looseCount - 1; n >= 0; n--) {
+      let x = looseX[n];
+      let y = looseY[n];
+      let vx = looseVX[n];
+      const vy = Math.min(TERMINAL, looseVY[n] + GRAVITY * dt);
+      const steps = Math.max(1, Math.ceil(Math.max(Math.abs(vx), Math.abs(vy)) * dt));
+      let sx = (vx * dt) / steps;
+      const sy = (vy * dt) / steps;
+      let hit = false;
+      for (let s = 0; s < steps; s++) {
+        let nx = x + sx;
+        const ny = y + sy;
+        if (nx < 0.5 || nx > width - 0.5) {
+          vx = -vx * 0.3;
+          sx = -sx * 0.3;
+          nx = x;
+        }
+        if (!free(Math.floor(nx), Math.floor(ny))) {
+          hit = true;
+          break;
+        }
+        x = nx;
+        y = ny;
+      }
+      if (!hit) {
+        looseX[n] = x;
+        looseY[n] = y;
+        looseVX[n] = vx;
+        looseVY[n] = vy;
+        continue;
+      }
+      const cx = Math.floor(x);
+      let cy = Math.floor(y);
+      // Something may have come to rest here since: lie on top of it.
+      while (cy > 0 && !free(cx, cy)) cy--;
+      let to = 0;
+      if (free(cx, cy + 1)) {
+        // It only caught a corner.
+        looseX[n] = cx + 0.5;
+        looseY[n] = cy + 1.5;
+        looseVX[n] = vx * 0.5;
+        looseVY[n] = 40;
+        continue;
+      }
+      const first = vx > 2 ? 1 : vx < -2 ? -1 : rng.next() < 0.5 ? 1 : -1;
+      for (let s = 0; s < 2 && to === 0; s++) {
+        const d = s === 0 ? first : -first;
+        if (!free(cx + d, cy)) continue;
+        if (free(cx + d, cy + 1)) to = d;
+        // A grain rolls on over a ledge two grains wide, and half of them over
+        // one of three, so a heap lies far flatter than the diagonal of the cells.
+        else if (!free(cx + 2 * d, cy)) continue;
+        else if (free(cx + 2 * d, cy + 1)) to = 2 * d;
+        else if (rng.next() < 0.5 && free(cx + 3 * d, cy) && free(cx + 3 * d, cy + 1)) to = 3 * d;
+      }
+      if (to !== 0) {
+        looseX[n] = cx + to + 0.5;
+        looseY[n] = cy + 1.5;
+        looseVX[n] = to * 12;
+        looseVY[n] = 30;
+        continue;
+      }
+      if (cy >= 0) {
+        setSand(cy * width + cx, looseTone[n]);
+        if (cy < top[cx]) top[cx] = cy;
+      }
+      const last = --looseCount;
+      looseX[n] = looseX[last];
+      looseY[n] = looseY[last];
+      looseVX[n] = looseVX[last];
+      looseVY[n] = looseVY[last];
+      looseTone[n] = looseTone[last];
+    }
+  };
+
+  // The plan -------------------------------------------------------------------
+
+  /** What a head would run into at a place: 0 is untouched sand. */
+  const busy = (x: number, y: number, shaft: boolean): number => {
+    const cx = Math.floor(x);
+    const cy = Math.floor(y);
+    if (cx < 12 || cx > width - 13 || cy > height - 10 || cy < 0) return 2;
+    if (!shaft && cy < skin[cx] + 14) return 2;
+    const i = cy * width + cx;
+    if (want[i] === OPEN) return 1;
+    return sand[i] === 0 && cy > skin[cx] ? 1 : 0;
+  };
+  const crowd = (x: number, y: number, a: number, shaft: boolean): number => {
+    let sum = 0;
+    for (const far of [9, 13, 18]) {
+      for (const off of [-0.45, 0, 0.45]) {
+        sum += busy(x + Math.cos(a + off) * far, y + Math.sin(a + off) * far, shaft);
+      }
+    }
+    return sum;
+  };
+  /** Sand still to dig near a head. It does not run ahead of the ants. */
+  const pending = (cx: number, cy: number): number => {
+    let count = 0;
+    const x0 = Math.max(0, Math.floor(cx - 11));
+    const x1 = Math.min(width - 1, Math.ceil(cx + 11));
+    const y0 = Math.max(0, Math.floor(cy - 11));
+    const y1 = Math.min(height - 1, Math.ceil(cy + 11));
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const i = y * width + x;
+        if (want[i] === OPEN && sand[i] !== 0) count++;
+      }
+    }
+    return count;
+  };
+
+  const depth = (): number => height - ground[width >> 1];
+  /** Lengths are in cells of a farm of the usual size, and shorter in a small one. */
+  const scale = (): number => clamp(Math.min(width / 560, depth() / 220), 0.35, 1.4);
+
+  const begin = (parent: Path | null, x: number, y: number, a: number, dir: number): Head => {
+    const path: Path = {
+      xs: [x],
+      ys: [y],
+      parent,
+      kids: 0,
+      shaft: dir === 0,
+      room: null,
+      growing: true,
+      kept: false,
+    };
+    if (parent) parent.kids++;
+    paths.push(path);
+    const left = dir === 0 ? depth() * rng.range(0.2, 0.42) : rng.range(45, 130) * scale();
+    const head: Head = { path, x, y, a, left, dir, wobble: rng.range(0, TAU), wait: 0 };
+    heads.push(head);
+    // A way in is worn wide at the top, where everything comes and goes.
+    if (dir === 0) stamp(x, y + 3, WAY_IN, WAY_IN, OPEN);
+    else stamp(x, y, TUNNEL, TUNNEL, OPEN);
+    return head;
+  };
+
+  const branch = (path: Path, k: number, dir: number, steep: boolean): boolean => {
+    const x = path.xs[k];
+    const y = path.ys[k];
+    if (y < skin[Math.floor(x)] + 18) return false;
+    const slant = steep ? rng.range(0.9, 1.4) : rng.range(0.12, 0.75);
+    const a = dir > 0 ? slant : Math.PI - slant;
+    if (crowd(x, y, a, false) > 0) return false;
+    begin(path, x, y, a, dir);
     return true;
   };
 
-  /** Pack a mouthful into the nearest place that is to be filled. */
-  const pack = (ant: Ant): void => {
-    for (let r = 0; r <= 13 && ant.load > 0; r++) {
-      const x0 = Math.round(ant.x);
-      const y0 = Math.round(ant.y);
-      for (let dy = -r; dy <= r && ant.load > 0; dy++) {
-        // Only the edge of each larger square, for the rest has been looked at.
-        const hop = Math.abs(dy) === r ? 1 : Math.max(1, 2 * r);
-        for (let dx = -r; dx <= r && ant.load > 0; dx += hop) {
-          const x = x0 + dx;
-          const y = y0 + dy;
-          if (!inside(x, y) || want[y * width + x] !== FILL || sand[y * width + x] !== 0) continue;
-          setSand(x, y, likeIt(ant.tone, rng));
-          ant.load--;
-        }
-      }
-    }
-    ant.load = 0;
-  };
-
-  /** Are there enough of them just inside already. */
-  const crowdedAt = (x: number): boolean => {
-    const y = bridge[Math.round(x)] + 10;
-    let there = 0;
-    for (const ant of ants) {
-      if (!ant.outside && Math.abs(ant.x - x) < 22 && Math.abs(ant.y - y) < 30) there++;
-    }
-    return there > 5;
-  };
-
-  /** Which way in to take: the nearest, counting the walk once inside. */
-  const wayIn = (ant: Ant, map: Uint16Array | null): number => {
-    let best = Infinity;
-    let at = -1;
-    for (const x of holes) {
-      let walk = 0;
-      if (map) {
-        const c = squareAt(x, bridge[Math.round(x)] + 10);
-        walk = Math.min(map[c], map[Math.min(coarse - 1, c + cw)]);
-        if (walk === FAR || (map === toDig && crowdedAt(x))) continue;
-      }
-      const cost = Math.abs(x - ant.x) + walk * COARSE;
-      if (cost >= best) continue;
-      best = cost;
-      at = x;
-    }
-    return at;
-  };
-
-  /** Somewhere to put a mouthful: past the rim, on the lower side as a rule. */
-  const dumpAt = (ant: Ant): number => {
-    let best = -Infinity;
-    let at = ant.x;
-    for (let attempt = 0; attempt < 5; attempt++) {
-      const x = ant.x + (rng.next() < 0.5 ? -1 : 1) * (15 + Math.abs(rng.normal()) * 34);
-      if (x < 5 || x > width - 6) continue;
-      if (holes.some((hole) => Math.abs(hole - x) < 13)) continue;
-      const score = bridge[Math.round(x)] - Math.abs(x - ant.x) * 0.25 + rng.next() * 16;
-      if (score <= best) continue;
-      best = score;
-      at = x;
-    }
-    return at;
-  };
-
-  /** Somewhere to fetch sand from: high up on a hill, and not far. -1 for none. */
-  const hillAt = (ant: Ant): number => {
-    let best = 4;
-    let at = -1;
-    for (let attempt = 0; attempt < 8; attempt++) {
-      const x = Math.round(ant.x + rng.normal() * width * 0.25);
-      if (x < 6 || x > width - 7 || holes.some((hole) => Math.abs(hole - x) < 14)) continue;
-      const rise = ground[x] - bridge[x];
-      const score = rise - Math.abs(x - ant.x) * 0.06;
-      if (rise < 4 || score <= best) continue;
-      best = score;
-      at = x;
-    }
-    return at;
-  };
-
-  /** Take a mouthful off the top of a hill, and none from below the ground. */
-  const scoop = (ant: Ant): void => {
-    const x0 = Math.max(1, Math.round(ant.x) - 7);
-    const x1 = Math.min(width - 2, Math.round(ant.x) + 7);
-    const isHole = (x: number): boolean => top[x] - bridge[x] > WAY_IN;
-    while (ant.load < BITE) {
-      let high = -1;
-      for (let x = x0; x <= x1; x++) {
-        if (top[x] >= ground[x] || isHole(x)) continue;
-        if (high < 0 || top[x] < top[high]) high = x;
-      }
-      if (high < 0) break;
-      ant.tone = sand[top[high] * width + high];
-      setSand(high, top[high], 0);
-      ant.load++;
-    }
-    // The dip it leaves has steep sides, and they slide in.
-    for (let x = x0 - 1; x <= x1 + 1; x++) {
-      for (const to of [x - 1, x + 1]) {
-        if (to < 0 || to >= width || isHole(x) || isHole(to) || top[x] >= ground[x]) continue;
-        if (top[to] - top[x] < 3) continue;
-        const y = top[x];
-        const tone = sand[y * width + x];
-        setSand(x, y, 0);
-        loosen(to, y, tone);
-      }
-    }
-    ant.task = ant.load > 0 ? 'pack' : 'idle';
-  };
-
-  let foraging = 0;
-  let diggers = 0;
-  let fillers = 0;
-  /** Decide what to do next. An ant with something in its jaws does not. */
-  const rethink = (ant: Ant, digging: boolean): void => {
-    ant.think = rng.range(0.8, 2.6);
-    let bites = 0;
-    let found = 0;
-    for (const f of food) {
-      bites += f.left;
-      found += f.taken;
-    }
-    // Two or three find it, and the more they bring home the more follow.
-    if (bites > 0 && foraging < Math.min(bites, 3 + found * 1.4, ants.length * 0.35)) {
-      ant.task = 'forage';
-      foraging++;
+  const finish = (head: Head, room: boolean): void => {
+    const { path } = head;
+    path.growing = false;
+    heads.splice(heads.indexOf(head), 1);
+    const end = path.xs.length - 1;
+    if (path.shaft) {
+      // A way down is no use by itself.
+      const first = rng.next() < 0.5 ? 1 : -1;
+      branch(path, end, first, false);
+      if (rng.next() < 0.7) branch(path, Math.max(0, end - 4), -first, false);
       return;
     }
-    // No more to a tunnel than fit, or they stand on each other.
-    if (digging && diggers < 4 + heads.length * 8 && rng.next() < 0.8) {
-      const c = squareAt(ant.x, ant.y);
-      // Where it is there may be nothing to do, and then it goes over to where there is.
-      const work = ant.outside
-        ? starts.length > 0 || wayIn(ant, toDig) >= 0
-        : toDig[c] !== FAR || (toOut[c] !== FAR && heads.length > 0);
-      if (work) {
-        ant.task = 'dig';
-        diggers++;
+    if (!room || end < 8 || rng.next() > 0.75) return;
+    const rx = rng.range(11, 18) * clamp(scale(), 0.6, 1.1);
+    const ry = rng.range(7.2, 9.4);
+    const x = head.x + Math.cos(head.a) * rx * 0.5;
+    const y = head.y;
+    for (let n = 0; n < 8; n++) {
+      const a = (n / 8) * TAU;
+      const far = busy(x + Math.cos(a) * (rx + 7), y + Math.sin(a) * (ry + 7), false);
+      // Its own tunnel comes in from behind, and is no reason not to make a room.
+      if (far > 0 && Math.cos(a - head.a) > -0.3) return;
+    }
+    path.room = { x, y, rx, ry };
+    rooms.push(path.room);
+    stamp(x, y, rx, ry, OPEN);
+  };
+
+  const creep = (head: Head): void => {
+    if (!instant && pending(head.x, head.y) > 90) {
+      head.wait += 0.25;
+      // Ants that cannot get to it never will.
+      if (head.wait > 60) finish(head, false);
+      return;
+    }
+    head.wait = 0;
+    const shaft = head.dir === 0;
+    const sway = Math.sin(head.wobble);
+    const aim = shaft
+      ? Math.PI / 2 + sway * 0.45
+      : (head.dir > 0 ? 0.4 : Math.PI - 0.4) + sway * 0.4;
+    let best = head.a;
+    let least = Infinity;
+    let inWay = 0;
+    for (let k = -2; k <= 2; k++) {
+      const a = head.a + k * 0.11;
+      const met = crowd(head.x, head.y, a, shaft);
+      const cost = Math.abs(turnBy(a, aim)) * 1.3 + met * 0.9 + rng.next() * 0.12;
+      if (cost >= least) continue;
+      least = cost;
+      best = a;
+      inWay = met;
+    }
+    if (inWay >= 3 && head.path.xs.length > 5) {
+      finish(head, inWay < 6);
+      return;
+    }
+    head.a = best;
+    head.x += Math.cos(best) * 2;
+    head.y += Math.sin(best) * 2;
+    head.wobble += rng.range(0.16, 0.3);
+    head.left -= 2;
+    const r = TUNNEL + Math.sin(head.wobble * 1.7) * 0.5;
+    stamp(head.x, head.y, r, r, OPEN);
+    head.path.xs.push(head.x);
+    head.path.ys.push(head.y);
+    if (head.left <= 0) finish(head, true);
+  };
+
+  const advance = (): void => {
+    for (let n = heads.length - 1; n >= 0; n--) creep(heads[n]);
+    if (job) pack();
+  };
+
+  /** A tunnel with nothing growing from it is to be filled in again. */
+  const fillIn = (path: Path): void => {
+    job = { path, done: false };
+    // A stub is left where it joined the tunnel it grew from.
+    for (let k = path.xs.length - 1; k >= 5; k--) {
+      stamp(path.xs[k], path.ys[k], TUNNEL + 2, TUNNEL + 2, FILL);
+    }
+    if (!path.room) return;
+    const { x, y, rx, ry } = path.room;
+    stamp(x, y, rx + 1.6, ry + 1.6, FILL);
+    rooms.splice(rooms.indexOf(path.room), 1);
+    path.room = null;
+  };
+
+  /** See how the filling in goes. */
+  const pack = (): void => {
+    if (!job) return;
+    const { path } = job;
+    if (!job.done) {
+      if (hillsLeft) return;
+      // No sand left on the ground to do it with. Leave the tunnel as it is.
+      for (let i = 0; i < size; i++) if (want[i] === FILL) setWant(i, LEAVE);
+      path.kept = true;
+      job = null;
+      return;
+    }
+    // What the ants could not get at trickles in by itself.
+    for (let i = width; i < size - width && gaps > 0; i++) {
+      if (want[i] !== FILL || sand[i] !== 0) continue;
+      setSand(i, lastTone);
+      setWant(i, LEAVE);
+    }
+    paths.splice(paths.indexOf(path), 1);
+    if (path.parent) path.parent.kids--;
+    job = null;
+  };
+
+  const plan = (): void => {
+    // A way in that sand has fallen on, or been poured on, is wanted open again.
+    for (const path of paths) {
+      if (!path.shaft) continue;
+      // All the way up through whatever hill has grown beside it, too: sand
+      // that leans in from one side can shut a hole without lying in it.
+      const x = Math.floor(path.xs[0]);
+      let high = top[x];
+      for (let n = Math.max(0, x - 6); n <= Math.min(width - 1, x + 6); n++) {
+        high = Math.min(high, top[n]);
+      }
+      for (let y = high; y < path.ys[0] + 4; y += 2) stamp(x + 0.5, y, WAY_IN, WAY_IN, OPEN);
+    }
+    if (heads.length >= clamp(Math.round(ants.length / 22), 2, 6)) return;
+    if ((openBelow + todo) / below >= HOLLOW) {
+      if (job || heads.length > 0) return;
+      const old = paths.find(
+        (path) =>
+          path.kids === 0 && !path.shaft && !path.growing && !path.kept && path.xs.length > 8,
+      );
+      if (old) fillIn(old);
+      return;
+    }
+    let shafts = 0;
+    for (const path of paths) if (path.shaft) shafts++;
+    if (shafts < clamp(Math.round(width / 300), 1, 3)) {
+      let best = -1;
+      let room = 0;
+      for (let n = 0; n < 14; n++) {
+        const x = rng.int(Math.floor(width * 0.12), Math.ceil(width * 0.88));
+        let clear = Math.min(x, width - x) * 1.5;
+        for (const path of paths) {
+          if (path.shaft) clear = Math.min(clear, Math.abs(path.xs[0] - x));
+        }
+        if (clear > room) {
+          room = clear;
+          best = x;
+        }
+      }
+      if (best >= 0 && room > Math.min(70, width * 0.2)) {
+        begin(null, best + 0.5, top[best] + 1, Math.PI / 2, 0);
         return;
       }
     }
-    if (digging && job && fillers < 14 && rng.next() < 0.8) {
-      if (ant.outside ? wayIn(ant, toFill) >= 0 : toOut[squareAt(ant.x, ant.y)] !== FAR) {
-        ant.goal = hillAt(ant);
-        if (ant.goal >= 0) {
-          ant.task = 'fetch';
-          fillers++;
-          return;
-        }
-      }
+    for (let n = 0; n < 12; n++) {
+      const path = rng.pick(paths);
+      if (!path || path.kids >= 3 || path.xs.length < 6) continue;
+      const end = path.xs.length - 1;
+      const k = rng.next() < 0.4 ? end : rng.int(3, end + 1);
+      if (branch(path, k, rng.next() < 0.5 ? 1 : -1, rng.next() < 0.25)) return;
     }
+  };
+
+  // The ants -------------------------------------------------------------------
+
+  const place = (ant: Ant, inside: boolean): void => {
+    for (let n = 0; n < 300; n++) {
+      const x = rng.int(2, width - 2);
+      const y = rng.int(0, height);
+      const i = y * width + x;
+      if (!walk(i) || toOut[i] === FAR || outside(x, y) === inside) continue;
+      ant.x = x + 0.5;
+      ant.y = y + 0.5;
+      return;
+    }
+    const x = rng.int(4, width - 4);
+    ant.x = x + 0.5;
+    ant.y = skin[x] - 3.5;
+  };
+
+  const newAnt = (): Ant => ({
+    x: 0,
+    y: 0,
+    a: rng.range(0, TAU),
+    task: 'idle',
+    load: 0,
+    tone: 0,
+    work: 0,
+    aim: -1,
+    rest: 0,
+    site: 0,
+    think: rng.range(0, 1.5),
+    reach: -1,
+    stride: rng.range(0, 20),
+    pace: rng.range(0.85, 1.15),
+    stuck: 0,
+    drift: 0,
+    roam: 0,
+  });
+
+  const idle = (ant: Ant, think = 0.3): void => {
     ant.task = 'idle';
-    if (rng.next() < 0.4) ant.rest = rng.range(0.6, 3);
-    if (ant.outside) {
-      // Back in, now and then, and otherwise a stroll.
-      ant.goal = clamp(ant.x + rng.normal() * 60, 8, width - 8);
+    ant.roam = 0;
+    ant.work = 0;
+    ant.aim = -1;
+    ant.stuck = 0;
+    ant.think = think;
+  };
+
+  /** Turn towards a way and walk it, sliding along whatever is in the way. */
+  const go = (ant: Ant, dx: number, dy: number, far: number, turn: number): number => {
+    const off = turnBy(ant.a, Math.atan2(dy, dx));
+    ant.a += clamp(off, -turn, turn);
+    // An ant that has to turn round does it nearly on the spot.
+    const step = far * Math.max(0.12, Math.cos(off));
+    const nx = ant.x + Math.cos(ant.a) * step;
+    const ny = ant.y + Math.sin(ant.a) * step;
+    let moved = step;
+    if (walkAt(nx, ny)) {
+      ant.x = nx;
+      ant.y = ny;
+    } else if (walkAt(nx, ant.y)) {
+      moved = Math.abs(nx - ant.x);
+      ant.x = nx;
+    } else if (walkAt(ant.x, ny)) {
+      moved = Math.abs(ny - ant.y);
+      ant.y = ny;
+    } else {
+      moved = 0;
+    }
+    ant.stride += moved;
+    return moved;
+  };
+
+  let wayX = 0;
+  let wayY = 0;
+  /** The very next cell of that way, which can always be walked to. */
+  let stepX = 0;
+  let stepY = 0;
+  /** Which way is downhill on a map, looking a few steps ahead. */
+  const follow = (field: Uint16Array, ant: Ant): boolean => {
+    let cx = Math.floor(ant.x);
+    let cy = Math.floor(ant.y);
+    let d = field[cy * width + cx];
+    if (d === FAR) return false;
+    const hx = Math.cos(ant.a);
+    const hy = Math.sin(ant.a);
+    let hops = 0;
+    for (; hops < 5 && d > 0; hops++) {
+      let best = -1;
+      let least = d;
+      let straight = -9;
+      for (let k = 0; k < 8; k++) {
+        const x = cx + DX[k];
+        const y = cy + DY[k];
+        if (x < 0 || y < 0 || x >= width || y >= height) continue;
+        const f = field[y * width + x];
+        if (f >= d || f > least) continue;
+        // Of two ways as short, the one that needs the least turning.
+        const along = (DX[k] * hx + DY[k] * hy) * (k < 4 ? 1 : 0.7071);
+        if (f === least && along <= straight) continue;
+        least = f;
+        straight = along;
+        best = k;
+      }
+      if (best < 0) break;
+      cx += DX[best];
+      cy += DY[best];
+      d = least;
+      if (hops === 0) {
+        stepX = cx + 0.5;
+        stepY = cy + 0.5;
+      }
+    }
+    if (hops === 0) return false;
+    const dx = cx + 0.5 - ant.x;
+    const dy = cy + 0.5 - ant.y;
+    const far = Math.hypot(dx, dy) || 1;
+    // Keep to the right, so that two files can pass in a tunnel.
+    wayX = dx / far - (dy / far) * 0.45;
+    wayY = dy / far + (dx / far) * 0.45;
+    return true;
+  };
+
+  /** Which way leads on from the nearest way in, out on the ground. */
+  const climb = (ant: Ant): boolean => {
+    let cx = Math.floor(ant.x);
+    let cy = Math.floor(ant.y);
+    let d = away[cy * width + cx];
+    const hx = Math.cos(ant.a);
+    const hy = Math.sin(ant.a);
+    let hops = 0;
+    for (; hops < 5; hops++) {
+      let best = -1;
+      let straight = -9;
+      for (let k = 0; k < 8; k++) {
+        const x = cx + DX[k];
+        const y = cy + DY[k];
+        if (x < 0 || y < 0 || x >= width || y >= height) continue;
+        const f = away[y * width + x];
+        if (f === FAR || f <= d) continue;
+        const along = (DX[k] * hx + DY[k] * hy) * (k < 4 ? 1 : 0.7071);
+        if (along <= straight) continue;
+        straight = along;
+        best = k;
+      }
+      if (best < 0) break;
+      cx += DX[best];
+      cy += DY[best];
+      d++;
+      if (hops === 0) {
+        stepX = cx + 0.5;
+        stepY = cy + 0.5;
+      }
+    }
+    if (hops === 0) return false;
+    const dx = cx + 0.5 - ant.x;
+    const dy = cy + 0.5 - ant.y;
+    const far = Math.hypot(dx, dy) || 1;
+    wayX = dx / far;
+    wayY = dy / far;
+    return true;
+  };
+
+  /** Stroll: a way that curves a little, and turns at a wall. */
+  const stroll = (ant: Ant, n: number, far: number, turn: number, dt: number): void => {
+    ant.drift = clamp(ant.drift + rng.normal() * dt * 5, -1.6, 1.6);
+    const a = ant.a + ant.drift * dt * 3;
+    const moved = go(ant, Math.cos(a) + pushX[n], Math.sin(a) + pushY[n], far, turn);
+    if (moved > far * 0.3) return;
+    // Look for a way on, one side first and then the other.
+    const first = rng.next() < 0.5 ? 1 : -1;
+    for (let k = 1; k <= 4; k++) {
+      for (const side of [first, -first]) {
+        const b = ant.a + side * k * 0.7;
+        if (!walkAt(ant.x + Math.cos(b) * 2.5, ant.y + Math.sin(b) * 2.5)) continue;
+        ant.a += side * turn * 2;
+        ant.drift = 0;
+        return;
+      }
     }
   };
 
-  const face = (ant: Ant, to: number, dt: number, speed: number): number => {
-    const gap = turnTo(ant.a, to);
-    const most = 7 * dt * Math.max(1, speed);
-    ant.a = turnTo(0, ant.a + clamp(gap, -most, most));
-    return Math.max(0.2, Math.cos(gap));
-  };
-
-  /** Walk the outline to a place on it. True once there. */
-  const walkTo = (ant: Ant, x: number, dt: number, speed: number): boolean => {
-    const gap = x - ant.x;
-    const way = Math.sign(gap);
-    const slope = (surface(ant.x + 5) - surface(ant.x - 5)) / 10;
-    const reach = (WALK * speed * ant.pace * dt) / Math.sqrt(1 + slope * slope);
-    if (Math.abs(gap) <= Math.max(1, reach)) {
-      ant.x = x;
-      return true;
-    }
-    const before = ant.x;
-    // On top it turns at once: it has the whole of the ground to do it on.
-    ant.x += way * reach * face(ant, Math.atan2(slope * way, way), dt, speed * 2);
-    ant.stride += Math.abs(ant.x - before) * Math.sqrt(1 + slope * slope);
-    return false;
-  };
-
-  const walkOutside = (ant: Ant, dt: number, speed: number): void => {
-    ant.y = damp(ant.y, surface(ant.x) - 3.5, 14, dt * Math.max(1, speed));
-    let x = ant.goal;
-    let enter = false;
-    if (ant.task === 'dig') {
-      x = wayIn(ant, toDig);
-      enter = x >= 0;
-      if (!enter && starts.length > 0) {
-        // Each has one it favours, so they share the work out.
-        x = starts[Math.floor(ant.pace * 1000) % starts.length];
-        // Bite from beside the hole and not from over it.
-        if (Math.abs(x - ant.x) < 7) {
-          ant.think = 0.5;
-          if (bite(ant)) {
-            ant.task = 'haul';
-            ant.goal = dumpAt(ant);
-            ant.rest = 0.5 / Math.max(1, speed);
-          } else ant.task = 'idle';
-          return;
+  /** An ant where no ant can stand: sand fell on it, or was packed round it. */
+  const rescue = (ant: Ant, far: number): void => {
+    const cx = Math.floor(ant.x);
+    const cy = Math.floor(ant.y);
+    let best = -1;
+    let least = Infinity;
+    for (let wide = 0; wide < 2 && best < 0; wide++) {
+      const reach = wide === 0 ? 6 : 18;
+      const stride = wide === 0 ? 1 : 2;
+      for (let dy = -reach; dy <= reach; dy += stride) {
+        for (let dx = -reach; dx <= reach; dx += stride) {
+          const x = cx + dx;
+          const y = cy + dy;
+          if (x < 0 || y < 0 || x >= width || y >= height || !walk(y * width + x)) continue;
+          const d = dx * dx + dy * dy;
+          if (d < least) {
+            least = d;
+            best = y * width + x;
+          }
         }
-      } else if (!enter) {
-        ant.task = 'idle';
-        return;
-      }
-    } else if (ant.task === 'forage') {
-      let near = Infinity;
-      for (const f of food) {
-        if (f.left <= 0 || isInside(f) || Math.abs(f.x - ant.x) >= near) continue;
-        near = Math.abs(f.x - ant.x);
-        x = f.x;
-      }
-      if (near === Infinity) {
-        x = wayIn(ant, toFood);
-        enter = x >= 0;
-        if (!enter) ant.task = 'idle';
-      } else if (near < 9 && taste(ant, speed)) return;
-    } else if (ant.task === 'pack') {
-      x = wayIn(ant, toFill);
-      enter = x >= 0;
-      if (!enter) {
-        // Filled already, so it goes back on the hill.
-        ant.task = 'haul';
-        ant.goal = x = dumpAt(ant);
-      }
-    } else if (ant.task === 'store') {
-      x = wayIn(ant, toStore);
-      enter = x >= 0;
-      if (!enter) {
-        // Nowhere to keep it, so it is eaten.
-        ant.rest = 1;
-        ant.load = 0;
-        ant.task = 'idle';
-        return;
       }
     }
-    if (!walkTo(ant, x, dt, speed)) return;
-    if (enter) {
-      ant.outside = false;
-      ant.y = bridge[Math.round(ant.x)] + 5;
-      return;
+    let dx = 0;
+    let dy = -1;
+    if (best >= 0) {
+      dx = (best % width) + 0.5 - ant.x;
+      dy = Math.floor(best / width) + 0.5 - ant.y;
     }
-    if (ant.task === 'haul') {
-      const grains = Math.round(ant.load * HAULED);
-      for (let n = 0; n < grains; n++) {
-        loosen(ant.x + (n % 3) - 1, ant.y - ((n / 3) | 0), likeIt(ant.tone, rng));
-      }
-      ant.load = 0;
-      ant.task = 'dig';
-      ant.think = 0;
-    } else if (ant.task === 'fetch') {
-      scoop(ant);
-      ant.rest = 0.5 / Math.max(1, speed);
-    } else if (ant.task === 'idle' && rng.next() < 0.35) {
-      // A stroll ends at the door as often as not.
-      const door = wayIn(ant, null);
-      if (door >= 0 && Math.abs(door - ant.x) < 2) {
-        ant.outside = false;
-        ant.y = bridge[Math.round(ant.x)] + 5;
-      } else if (door >= 0) ant.goal = door;
-    }
+    const d = Math.hypot(dx, dy) || 1;
+    ant.a += clamp(turnBy(ant.a, Math.atan2(dy, dx)), -0.3, 0.3);
+    const step = Math.min(d, Math.max(far, 0.25));
+    ant.x = clamp(ant.x + (dx / d) * step, 1, width - 1);
+    ant.y = clamp(ant.y + (dy / d) * step, 1, height - 1);
+    ant.stride += step;
   };
 
-  /** Take a bite of the food within reach, if there is any. */
-  const taste = (ant: Ant, speed: number): boolean => {
-    for (const f of food) {
-      if (f.left <= 0 || Math.hypot(f.x - ant.x, f.y - ant.y) > 15) continue;
-      f.left--;
-      f.taken++;
-      ant.load = 1;
-      ant.tone = f.kind;
-      ant.task = 'store';
-      ant.rest = 0.5 / Math.max(1, speed);
-      return true;
-    }
-    return false;
-  };
-
-  const comeOut = (ant: Ant): void => {
-    ant.outside = true;
-    if (ant.task === 'haul') ant.goal = dumpAt(ant);
-    else if (ant.task !== 'fetch') ant.goal = ant.x;
-  };
-
-  /** Sand has come down on it, or the tunnel was filled: struggle to the open. */
-  const struggle = (ant: Ant, dt: number, speed: number): void => {
-    const cx = clamp(Math.floor(ant.x / COARSE), 0, cw - 1);
-    const cy = clamp(Math.floor(ant.y / COARSE), 0, ch - 1);
-    let near = Infinity;
-    let tx = ant.x;
-    let ty = -10;
-    for (let y = Math.max(0, cy - 14); y <= Math.min(ch - 1, cy + 14); y++) {
-      for (let x = Math.max(0, cx - 14); x <= Math.min(cw - 1, cx + 14); x++) {
-        if (walkable[y * cw + x] === 0) continue;
-        const d = (x - cx) ** 2 + (y - cy) ** 2;
-        if (d >= near) continue;
-        near = d;
-        tx = x * COARSE + 2;
-        ty = y * COARSE + 2;
-      }
-    }
-    // A step to the side is a step. More than that is through the sand, slowly.
-    const reach = WALK * speed * dt * (near < 5 ? 0.9 : 0.35);
-    const a = Math.atan2(ty - ant.y, tx - ant.x);
-    face(ant, a, dt, speed);
-    ant.x += Math.cos(a) * reach;
-    ant.y += Math.sin(a) * reach;
-    ant.stride += reach * 1.5;
-    if (ant.y < bridge[clamp(Math.round(ant.x), 0, width - 1)]) comeOut(ant);
-  };
-
-  /** The neighbour of a square that is nearest to what the map leads to. */
-  const downhill = (map: Uint16Array, c: number): number => {
-    let best = c;
-    const cx = c % cw;
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        const nx = cx + dx;
-        const to = c + dy * cw + dx;
-        if (nx < 0 || nx >= cw || to < 0 || to >= coarse || map[to] >= map[best]) continue;
-        if (dx !== 0 && dy !== 0 && !(walkable[c + dx] && walkable[c + dy * cw])) continue;
-        best = to;
+  /** The nearest sand in the plan within an ant's reach, or -1. */
+  const face = (ant: Ant): number => {
+    const cx = Math.floor(ant.x);
+    const cy = Math.floor(ant.y);
+    let best = -1;
+    let least = (REACH + 1.5) ** 2;
+    for (let dy = -6; dy <= 6; dy++) {
+      for (let dx = -6; dx <= 6; dx++) {
+        const x = cx + dx;
+        const y = cy + dy;
+        if (x < 0 || y < 0 || x >= width || y >= height) continue;
+        const i = y * width + x;
+        if (want[i] !== OPEN || sand[i] === 0 || !exposed(i, x, y)) continue;
+        const d = dx * dx + dy * dy;
+        if (d < least) {
+          least = d;
+          best = i;
+        }
       }
     }
     return best;
   };
 
-  const walkInside = (ant: Ant, dt: number, speed: number): void => {
-    const c = squareAt(ant.x, ant.y);
-    if (walkable[c] === 0) {
-      struggle(ant, dt, speed);
-      return;
-    }
-    let map: Uint16Array | null = null;
-    if (ant.task === 'dig') map = toDig[c] !== FAR ? toDig : toOut;
-    else if (ant.task === 'haul') map = job && toFill[c] !== FAR ? toFill : toOut;
-    else if (ant.task === 'forage') map = toFood[c] !== FAR ? toFood : toOut;
-    else if (ant.task === 'store') map = toStore;
-    else if (ant.task === 'fetch') map = toOut;
-    else if (ant.task === 'pack') map = toFill[c] !== FAR ? toFill : toOut;
-
-    if (map && map[c] === FAR) {
-      if (ant.load > 0) {
-        // No way out. It is tamped down, or eaten, sooner or later.
-        ant.rest = 2;
-        ant.load = 0;
+  /**
+   * Where an ant puts the next grain of what it packs: against sand, within its
+   * reach, and as far from the way out as it can, so nothing behind is left hollow.
+   */
+  const gap = (ant: Ant, outX: number, outY: number): number => {
+    const cx = Math.floor(ant.x);
+    const cy = Math.floor(ant.y);
+    let best = -1;
+    let most = -Infinity;
+    for (let dy = -7; dy <= 7; dy++) {
+      for (let dx = -7; dx <= 7; dx++) {
+        const d = dx * dx + dy * dy;
+        // Never onto the ant itself.
+        if (d > 49 || d < 3) continue;
+        const x = cx + dx;
+        const y = cy + dy;
+        if (x < 0 || y < 1 || x >= width || y >= height) continue;
+        const i = y * width + x;
+        if (want[i] !== FILL || sand[i] !== 0) continue;
+        if (y < height - 1 && !exposedToSand(i, x)) continue;
+        const deep = -(dx * outX + dy * outY) + dy * 0.3;
+        if (deep > most) {
+          most = deep;
+          best = i;
+        }
       }
-      ant.task = 'idle';
-      map = null;
     }
+    return best;
+  };
 
-    let reach = WALK * speed * ant.pace * dt * (ant.load > 0 ? 0.88 : 1);
-    if (!map) {
-      // A stroll: on along the tunnel, and round at the end of it.
-      if (rng.next() < dt * 1.2) ant.aim = ant.a + rng.normal() * 0.8;
-      const ahead = squareAt(ant.x + Math.cos(ant.aim) * 6, ant.y + Math.sin(ant.aim) * 6);
-      if (walkable[ahead] === 0) ant.aim += (rng.next() < 0.5 ? -1 : 1) * rng.range(0.3, 1.2);
-      reach *= 0.5 * face(ant, ant.aim, dt, speed);
-      const x = ant.x + Math.cos(ant.a) * reach;
-      const y = ant.y + Math.sin(ant.a) * reach;
-      if (walkable[squareAt(x, y)] !== 0) {
-        ant.x = x;
-        ant.y = y;
-        ant.stride += reach;
+  const bite = (ant: Ant, at: number): void => {
+    const cx = at % width;
+    const cy = Math.floor(at / width);
+    ant.tone = sand[at];
+    let taken = 0;
+    // The nearest first, so a mouthful is a lump and not a line.
+    for (let ring = 0; ring < RINGS.length; ring++) {
+      const reach = RINGS[ring];
+      for (let dy = -2; dy <= 2 && taken < BITE; dy++) {
+        for (let dx = -2; dx <= 2 && taken < BITE; dx++) {
+          if (dx * dx + dy * dy !== reach) continue;
+          const x = cx + dx;
+          const y = cy + dy;
+          if (x < 0 || y < 0 || x >= width || y >= height) continue;
+          const i = y * width + x;
+          if (want[i] !== OPEN || sand[i] === 0) continue;
+          setSand(i, 0);
+          taken++;
+        }
       }
-      return;
     }
+    ant.load = taken;
+    ant.task = taken > 0 ? 'haul' : 'idle';
+    ant.reach = -1;
+    ant.work = 0;
+    ant.aim = -1;
+    ant.stuck = 0;
+  };
 
-    if (map[c] === 0) {
-      arrive(ant, map, speed);
+  /** Take a mouthful off the top of a hill, a grain at a time from the highest of it. */
+  const scoop = (ant: Ant): void => {
+    const cx = Math.floor(ant.x);
+    const from = Math.max(2, cx - 5);
+    const to = Math.min(width - 3, cx + 5);
+    const share = Math.round(BITE * HAULED);
+    let taken = 0;
+    for (; taken < share; taken++) {
+      let best = -1;
+      for (let x = from; x <= to; x++) {
+        if (hill(x) && (best < 0 || top[x] < top[best])) best = x;
+      }
+      if (best < 0) break;
+      const i = top[best] * width + best;
+      ant.tone = sand[i];
+      setSand(i, 0);
+      top[best]++;
+    }
+    ant.work = 0;
+    ant.stuck = 0;
+    if (taken === 0) {
+      idle(ant);
       return;
     }
-    const next = downhill(map, c);
-    const after = downhill(map, next);
-    let tx = (after % cw) * COARSE + 2;
-    let ty = ((after / cw) | 0) * COARSE + 2;
-    // Each keeps to its own right, so the ones going down pass the ones coming up.
-    const way = Math.atan2(ty - ant.y, tx - ant.x);
-    tx -= Math.sin(way) * 2.6;
-    ty += Math.cos(way) * 2.6;
-    reach *= queueing(ant);
-    const turned = face(ant, Math.atan2(ty - ant.y, tx - ant.x), dt, speed);
-    let x = ant.x + Math.cos(ant.a) * reach * turned;
-    let y = ant.y + Math.sin(ant.a) * reach * turned;
-    const into = squareAt(x, y);
-    if (into !== c && map[into] >= map[c]) {
-      // It cut a corner. Every other step brings it nearer, so it always gets there.
-      const straight = Math.atan2(
-        ((next / cw) | 0) * COARSE + 2 - ant.y,
-        (next % cw) * COARSE + 2 - ant.x,
+    ant.load = BITE;
+    ant.task = 'pack';
+  };
+
+  const tip = (ant: Ant): void => {
+    const grains = Math.round(ant.load * HAULED);
+    for (let n = 0; n < grains; n++) {
+      spill(
+        ant.x + Math.cos(ant.a) * 2 + rng.range(-1, 1),
+        ant.y - rng.range(0, 1.5),
+        (Math.cos(ant.a) < 0 ? -1 : 1) * rng.range(3, 16),
+        -rng.range(2, 14),
+        ant.tone,
       );
-      x = ant.x + Math.cos(straight) * reach;
-      y = ant.y + Math.sin(straight) * reach;
     }
-    ant.x = x;
-    ant.y = y;
-    ant.stride += reach;
+    ant.load = 0;
+    idle(ant, 0);
+    ant.rest = 0.12;
   };
 
-  /** How fast it can go for the one ahead of it, if that goes the same way. */
-  const queueing = (ant: Ant): number => {
-    let pace = 1;
-    const dx = Math.cos(ant.a);
-    const dy = Math.sin(ant.a);
-    for (const other of ants) {
-      if (other === ant || other.outside) continue;
-      const gx = other.x - ant.x;
-      const gy = other.y - ant.y;
-      const ahead = gx * dx + gy * dy;
-      if (ahead < 1 || ahead > 13 || Math.abs(gx * dy - gy * dx) > 4) continue;
-      if (Math.cos(other.a) * dx + Math.sin(other.a) * dy > 0.4) {
-        pace = Math.min(pace, ahead < 9 ? 0.12 : 0.5);
+  const rethink = (ant: Ant, i: number, n: number): void => {
+    const count = ants.length;
+    ant.think = rng.range(0.5, 1.6);
+    if (foodOn && toFood[i] !== FAR) {
+      let morsels = 0;
+      for (const f of food) morsels += f.left;
+      if (nForage < Math.min(morsels, Math.ceil(count * 0.45))) {
+        ant.task = 'forage';
+        nForage++;
+        return;
       }
     }
-    return pace;
-  };
-
-  const arrive = (ant: Ant, map: Uint16Array, speed: number): void => {
-    const quick = Math.max(1, speed);
-    if (map === toDig) {
-      if (bite(ant)) {
-        ant.task = 'haul';
-        ant.rest = rng.range(0.4, 0.8) / quick;
-      } else {
-        // Someone else had the last of it, and the map does not know yet.
-        ant.task = 'idle';
-        ant.think = 0.5;
-      }
-    } else if (map === toFill) {
-      // Sand from a hill is loose, and takes up again what tamping took off it.
-      if (ant.task === 'pack') ant.load = Math.round(ant.load / HAULED);
-      ant.task = ant.task === 'pack' ? 'fetch' : 'dig';
-      ant.goal = hillAt(ant);
-      if (ant.goal < 0 && ant.task === 'fetch') ant.task = 'idle';
-      pack(ant);
-      ant.rest = 0.4 / quick;
-    } else if (map === toOut) {
-      comeOut(ant);
-    } else if (map === toFood) {
-      if (!taste(ant, speed)) ant.task = 'idle';
-    } else {
-      if (stores.length === MAX_STORES) stores.shift();
-      const x = clamp(larder.x + rng.normal() * 0.28 * larder.rx, 2, width - 3);
-      stores.push({ x, y: larder.y, kind: ant.tone, age: 0 });
-      ant.load = 0;
-      ant.task = 'idle';
-      ant.rest = 0.5 / quick;
+    // One ant in four keeps house: it fetches food, but never digs. A nest
+    // where every ant is at the one face has nobody at home in it.
+    const works = n % 4 !== 0;
+    // No more go to a face than can get at it, or most would walk all the way
+    // down to find it already bitten back.
+    for (let k = 0; works && k < SITES; k++) {
+      const site = k === 0 ? 0 : 1 + ((n + k + tick) % (SITES - 1));
+      if (!digOn[site] || toDigs[site][i] === FAR || diggers[site] >= room[site]) continue;
+      ant.task = 'dig';
+      ant.site = site;
+      diggers[site]++;
+      return;
     }
+    if (works && fillOn && toHill[i] !== FAR && nFill < Math.min(Math.ceil(count * 0.5), 24)) {
+      ant.task = 'scoop';
+      nFill++;
+      return;
+    }
+    // With nothing to do, some stand a while and the rest stroll: to a room,
+    // out of doors, or nowhere in particular.
+    const whim = rng.next();
+    ant.roam = 0;
+    if (whim < 0.2) ant.rest = rng.range(0.4, 2.2);
+    else if (whim < 0.5 && storeOn && toStore[i] !== FAR) ant.roam = 1;
+    else if (whim < 0.65 && hauntOn && toHaunt[i] !== FAR) ant.roam = 3;
+    else if (whim < 0.8 && toOut[i] !== FAR && toOut[i] > 0) ant.roam = 2;
+    if (ant.roam !== 0) ant.think = rng.range(4, 10);
   };
 
-  const move = (ant: Ant, dt: number, speed: number, digging: boolean): void => {
+  /** Work at something for a moment, facing it. True when the moment is over. */
+  const labour = (ant: Ant, x: number, y: number, dt: number, turn: number): boolean => {
+    ant.a += clamp(turnBy(ant.a, Math.atan2(y - ant.y, x - ant.x)), -turn, turn);
+    ant.work += dt / WORK;
+    return ant.work >= 1;
+  };
+
+  const move = (ant: Ant, n: number, dt: number): void => {
+    const cx = Math.floor(ant.x);
+    const cy = Math.floor(ant.y);
+    const i = cy * width + cx;
+    const far = WALK * ant.pace * dt * slow[n] * (ant.load > 0 ? 0.88 : 1);
+    if (!walk(i)) {
+      rescue(ant, far);
+      return;
+    }
+    const turn = TURN * dt;
+    // Ants give each other room, at work or at rest.
+    const px = ant.x + pushX[n] * dt * 7;
+    const py = ant.y + pushY[n] * dt * 7;
+    if (walkAt(px, py)) {
+      ant.x = px;
+      ant.y = py;
+    }
+    ant.think -= dt;
     if (ant.rest > 0) {
       ant.rest -= dt;
-      if (ant.outside) ant.y = damp(ant.y, surface(ant.x) - 3.5, 14, dt);
       return;
     }
-    ant.think -= dt * Math.max(1, speed);
-    if (ant.think <= 0 && ant.load === 0) {
-      if (ant.task === 'forage') foraging--;
-      if (ant.task === 'dig') diggers--;
-      if (ant.task === 'fetch') fillers--;
-      rethink(ant, digging);
+    let field: Uint16Array | null = null;
+    /** How far it walks this tick, along the map it follows. */
+    let reach = far;
+    switch (ant.task) {
+      case 'idle':
+        if (ant.think <= 0) rethink(ant, i, n);
+        if (ant.task !== 'idle' || ant.rest > 0) return;
+        if (ant.roam === 1) {
+          if (storeOn && toStore[i] !== FAR && toStore[i] > 1) field = toStore;
+          else {
+            // There. It stands about a while, as ants in a room do.
+            ant.roam = 0;
+            ant.rest = rng.range(0.5, 3);
+            return;
+          }
+        } else if (ant.roam === 2) {
+          if (toOut[i] !== FAR && toOut[i] > 0) field = toOut;
+          else ant.roam = 0;
+        } else if (ant.roam === 3) {
+          if (hauntOn && toHaunt[i] !== FAR && toHaunt[i] > 1) field = toHaunt;
+          else {
+            ant.roam = 0;
+            ant.rest = rng.range(0.3, 1.5);
+            return;
+          }
+        }
+        if (!field) {
+          stroll(ant, n, far * 0.55, turn, dt);
+          return;
+        }
+        reach = far * 0.65;
+        break;
+      case 'dig': {
+        const toDig = toDigs[ant.site];
+        if (!digOn[ant.site] || toDig[i] === FAR) {
+          idle(ant);
+          return;
+        }
+        if (toDig[i] > 1) {
+          field = toDig;
+          break;
+        }
+        if (ant.aim < 0 || sand[ant.aim] === 0) ant.aim = face(ant);
+        if (ant.aim < 0) {
+          // Somebody else had it first.
+          idle(ant, 0.2);
+          return;
+        }
+        const x = (ant.aim % width) + 0.5;
+        const y = Math.floor(ant.aim / width) + 0.5;
+        if (labour(ant, x, y, dt, turn)) bite(ant, ant.aim);
+        return;
+      }
+      case 'haul': {
+        if (toOut[i] === 0) {
+          if (ant.reach < 0) {
+            ant.reach = (8 + rng.next() ** 2 * 70) * clamp(width / 560, 0.4, 1.3);
+            ant.stuck = 0;
+          }
+          // Out in the open, it walks on from the way in until it has gone far
+          // enough, or until there is no further to go.
+          // A load put down on the slope that faces the way in, or on the very
+          // top of a hill, rolls back down into it and is all to carry again.
+          // So it goes over the top first, and a hill grows away from its hole.
+          const way = Math.cos(ant.a) < 0 ? -4 : 4;
+          const on = clamp(cx + way, 0, width - 1);
+          const back = clamp(cx - way, 0, width - 1);
+          const over = top[on] >= top[cx] && top[back] <= top[cx];
+          const gone = away[i];
+          if (gone === FAR) {
+            // No hole anywhere to walk away from. It wanders a little first.
+            ant.reach = Math.max(0, ant.reach - far);
+            if (ant.reach > 0) {
+              stroll(ant, n, far * 0.6, turn, dt);
+              return;
+            }
+          } else if (!(gone >= ant.reach && over) && climb(ant)) {
+            if (go(ant, wayX + pushX[n], wayY + pushY[n], far, turn) < far * 0.3) {
+              go(ant, stepX - ant.x, stepY - ant.y, far, turn * 4);
+            }
+            return;
+          }
+          // Far enough, or as far as there is. But never down a hole.
+          if (mouth[cx] !== 0 && ant.stuck < 4) {
+            ant.stuck += dt;
+            stroll(ant, n, far * 0.6, turn, dt);
+          } else tip(ant);
+          return;
+        }
+        if (toOut[i] === FAR) {
+          // Shut in. It puts its load down and waits to be dug out.
+          ant.stuck += dt;
+          if (ant.stuck > 4) {
+            ant.load = 0;
+            idle(ant);
+          } else stroll(ant, n, far * 0.5, turn, dt);
+          return;
+        }
+        field = toOut;
+        break;
+      }
+      case 'scoop':
+        if (!fillOn || toHill[i] === FAR) {
+          idle(ant);
+          return;
+        }
+        if (toHill[i] > 1) {
+          field = toHill;
+          break;
+        }
+        if (labour(ant, ant.x, ant.y + 3, dt, turn)) scoop(ant);
+        return;
+      case 'pack': {
+        if (!job || toFill[i] === FAR) {
+          // Nowhere to put it now: back on the hill it goes.
+          ant.task = 'haul';
+          ant.reach = -1;
+          return;
+        }
+        if (toFill[i] > 1) {
+          field = toFill;
+          break;
+        }
+        // Which way is out, so as to pack away from it.
+        let outX = 0;
+        let outY = 0;
+        if (follow(toOut, ant)) {
+          outX = wayX;
+          outY = wayY;
+        }
+        if (ant.aim < 0 || sand[ant.aim] !== 0) ant.aim = gap(ant, outX, outY);
+        if (ant.aim < 0) {
+          ant.stuck += dt;
+          if (ant.stuck > 1.5) {
+            ant.task = 'haul';
+            ant.reach = -1;
+          } else stroll(ant, n, far * 0.5, turn, dt);
+          return;
+        }
+        const x = (ant.aim % width) + 0.5;
+        const y = Math.floor(ant.aim / width) + 0.5;
+        if (!labour(ant, x, y, dt, turn)) return;
+        lastTone = ant.tone;
+        for (let k = 0; k < ant.load; k++) {
+          const at = k === 0 ? ant.aim : gap(ant, outX, outY);
+          if (at < 0) break;
+          setSand(at, ant.tone);
+          setWant(at, LEAVE);
+        }
+        ant.load = 0;
+        idle(ant, 0);
+        return;
+      }
+      case 'forage': {
+        if (!foodOn || toFood[i] === FAR) {
+          idle(ant);
+          return;
+        }
+        if (toFood[i] > 1) {
+          field = toFood;
+          break;
+        }
+        let best: Food | null = null;
+        let least = Infinity;
+        for (const f of food) {
+          const d = Math.hypot(f.x - ant.x, f.y - ant.y) - foodRadius(f);
+          if (d < least) {
+            least = d;
+            best = f;
+          }
+        }
+        if (!best || least > 8) {
+          idle(ant);
+          return;
+        }
+        if (!labour(ant, best.x, best.y, dt, turn)) return;
+        best.left--;
+        if (best.left <= 0) food.splice(food.indexOf(best), 1);
+        ant.load = 1;
+        ant.tone = best.kind;
+        ant.task = 'store';
+        ant.work = 0;
+        ant.stuck = 0;
+        return;
+      }
+      case 'store':
+        if (storeOn && toStore[i] !== FAR && toStore[i] > 1) {
+          field = toStore;
+          break;
+        }
+        // In the larder, or with no larder to go to: put it down here.
+        if (stores.length >= MAX_STORES) stores.shift();
+        stores.push({ x: ant.x, y: ant.y, kind: ant.tone, age: 0 });
+        ant.load = 0;
+        idle(ant, 0);
+        ant.rest = 0.3;
+        return;
     }
-    if (ant.outside) walkOutside(ant, dt, speed);
-    else walkInside(ant, dt, speed);
+    if (field && follow(field, ant)) {
+      let moved = go(ant, wayX + pushX[n], wayY + pushY[n], reach, turn);
+      // Looking ahead cut a corner that cannot be cut. One cell at a time, then.
+      if (moved < reach * 0.3) moved = go(ant, stepX - ant.x, stepY - ant.y, reach, turn * 4);
+      ant.stuck = moved < reach * 0.2 ? ant.stuck + dt : 0;
+      // Two that meet head on in a narrow place: one of them steps aside.
+      if (ant.stuck > 1.2) {
+        ant.stuck = 0;
+        ant.a += rng.range(-2, 2);
+      }
+    } else stroll(ant, n, far * 0.6, turn, dt);
   };
 
-  const hatch = (): Ant => {
-    const ant: Ant = {
-      x: rng.range(10, width - 10),
-      y: 0,
-      a: rng.next() < 0.5 ? 0 : Math.PI,
-      outside: true,
-      task: 'idle',
-      load: 0,
-      tone: 1,
-      rest: 0,
-      think: rng.range(0, 2),
-      goal: rng.range(10, width - 10),
-      aim: rng.range(0, TAU),
-      stride: rng.range(0, 20),
-      pace: rng.range(0.85, 1.15),
-    };
-    ant.y = surface(ant.x) - 3.5;
-    // Most of them are below, somewhere along the tunnels.
-    if (paths.length > 0 && rng.next() < 0.75) {
-      const path = rng.pick(paths);
-      const n = rng.int(0, path.xs.length);
-      if (path.xs.length > 0 && walkable[squareAt(path.xs[n], path.ys[n])] !== 0) {
-        ant.x = path.xs[n];
-        ant.y = path.ys[n];
-        ant.a = ant.aim;
-        ant.outside = false;
+  /** Who is doing what, and who is in whose way. */
+  const crowding = (): void => {
+    nForage = nFill = 0;
+    diggers.fill(0);
+    const count = ants.length;
+    for (let n = 0; n < count; n++) {
+      pushX[n] = pushY[n] = 0;
+      slow[n] = 1;
+      const { task } = ants[n];
+      if (task === 'dig') diggers[ants[n].site]++;
+      else if (task === 'forage') nForage++;
+      else if (task === 'scoop') nFill++;
+    }
+    for (let n = 0; n < count; n++) {
+      const a = ants[n];
+      for (let m = n + 1; m < count; m++) {
+        const b = ants[m];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        if (dx > FILE || dx < -FILE || dy > FILE || dy < -FILE) continue;
+        // Two going the same way keep further apart than two that only pass,
+        // so that a file of ants is a file and not one long black line.
+        const onA = a.rest <= 0 && a.work <= 0;
+        const onB = b.rest <= 0 && b.work <= 0;
+        const same = onA && onB && Math.cos(a.a - b.a) > 0;
+        const reach = same ? FILE : APART;
+        const d2 = dx * dx + dy * dy;
+        if (d2 >= reach * reach) continue;
+        const d = Math.sqrt(d2);
+        // Two on the very same spot part along the way one of them faces.
+        const ux = d > 0.01 ? dx / d : Math.cos(a.a);
+        const uy = d > 0.01 ? dy / d : Math.sin(a.a);
+        const push = 1 - d / reach;
+        if (same) {
+          pushX[n] -= ux * push;
+          pushY[n] -= uy * push;
+          pushX[m] += ux * push;
+          pushY[m] += uy * push;
+          // And the one behind waits its turn.
+          const ahead = ux * Math.cos(a.a) + uy * Math.sin(a.a);
+          const pace = clamp((d - 1.5) / 4, 0.3, 1);
+          if (ahead > 0.6) slow[n] = Math.min(slow[n], pace);
+          else if (ahead < -0.6) slow[m] = Math.min(slow[m], pace);
+          continue;
+        }
+        // An ant on its way steps aside for one that is coming, or standing,
+        // but is never pushed back by it: two files that meet in a tunnel
+        // would stop each other dead. One standing is pushed any way at all.
+        let side = onA ? -ux * -Math.sin(a.a) - uy * Math.cos(a.a) : 0;
+        pushX[n] += onA ? -Math.sin(a.a) * side * push : -ux * push;
+        pushY[n] += onA ? Math.cos(a.a) * side * push : -uy * push;
+        side = onB ? ux * -Math.sin(b.a) + uy * Math.cos(b.a) : 0;
+        pushX[m] += onB ? -Math.sin(b.a) * side * push : ux * push;
+        pushY[m] += onB ? Math.cos(b.a) * side * push : uy * push;
       }
     }
-    return ant;
   };
 
-  // The sand to begin with ------------------------------------------------------
+  // A shake --------------------------------------------------------------------
 
-  const phase = [rng.range(0, 9), rng.range(0, 9), rng.range(0, 9)];
-  /** The layers dip and swell, and no two are of a thickness. */
-  const layerAt = (x: number, y: number): number => {
-    const swell =
-      Math.sin(x * 0.011 + phase[0]) * 9 +
-      Math.sin(x * 0.027 + phase[1]) * 4 +
-      Math.sin(x * 0.006 + y * 0.02 + phase[2]) * 7;
-    const depth = (y + swell - height * 0.36) / (height * 0.66);
-    return clamp(depth * LAYERS, 0, LAYERS - 0.01);
+  const levelled = (from: number, to: number): void => {
+    if (top[to] <= 1 || top[from] >= height) return;
+    const at = top[from] * width + from;
+    const tone = sand[at];
+    sand[at] = 0;
+    top[from]++;
+    top[to]--;
+    sand[top[to] * width + to] = tone;
   };
 
-  const rebuild = (level: (x: number) => number, tone: (x: number, y: number) => number): void => {
-    open.fill(0);
-    todo.fill(0);
-    hollows.fill(0);
-    want.fill(LEAVE);
-    openBelow = 0;
-    below = 0;
+  /** One tick of a shake: the tunnels fall in and the hills slump flat. */
+  const tumble = (dt: number): void => {
+    for (let pass = 0; pass < 3; pass++) {
+      for (let y = height - 1; y > 0; y--) {
+        const row = y * width;
+        for (let i = row; i < row + width; i++) {
+          if (sand[i] !== 0 || sand[i - width] === 0) continue;
+          sand[i] = sand[i - width];
+          sand[i - width] = 0;
+        }
+      }
+    }
     for (let x = 0; x < width; x++) {
-      top[x] = ground[x] = clamp(Math.round(level(x)), 0, height - 1);
-      below += height - 1 - ground[x];
-      for (let y = 0; y < height; y++) {
-        sand[y * width + x] = y < top[x] ? 0 : tone(x, y);
-        if (y < top[x]) open[squareAt(x, y)]++;
+      let y = 0;
+      while (y < height && sand[y * width + x] === 0) y++;
+      top[x] = y;
+    }
+    // Grains go to lower columns near and far, or a wide hill would take an age.
+    for (let pass = 0; pass < SPANS.length; pass++) {
+      const far = SPANS[pass];
+      for (let x = 0; x + far < width; x++) {
+        const lean = top[x + far] - top[x];
+        if (lean >= 2) levelled(x, x + far);
+        else if (lean <= -2) levelled(x + far, x);
       }
     }
+    for (let x = 0; x < width; x++) skin[x] = top[x];
     dirty.fill(1);
-    outline();
-    survey();
-  };
-
-  rebuild(
-    (x) => height * 0.36 + Math.sin(x * 0.013 + phase[1]) * 2.5,
-    (x, y) => toneOf(layerAt(x, y) + (rng.next() - 0.5) * 0.25, rng.next()),
-  );
-
-  /**
-   * A farm that has been going for a while. The same heads dig the same way, only
-   * all at once, and what they take out is let fall by the way in.
-   */
-  const settleIn = (): void => {
-    const dug: number[] = [];
-    const empty = (x: number, y: number): void => {
-      if (sand[y * width + x] === 0) return;
-      dug.push(sand[y * width + x]);
-      setSand(x, y, 0);
-    };
-    const digOut = (head: Head): void => {
-      while (creep(head)) each(head.x, head.y, TUNNEL, TUNNEL, empty);
-      each(head.x, head.y, TUNNEL, TUNNEL, empty);
-      finish(head);
-      const { room } = head.path;
-      if (room) each(room.x, room.y, room.rx, room.ry, empty);
-      heads.length = 0;
-    };
-    for (let s = 0; s < shaftsWanted; s++) {
-      const x = Math.round((width * (s + 0.5 + rng.range(-0.18, 0.18))) / shaftsWanted);
-      const shaft = newPath(null, true);
-      shaft.xs.push(x);
-      shaft.ys.push(top[x]);
-      const mouth = top[x];
-      each(x, mouth, TUNNEL, TUNNEL, planOpen);
-      each(x, mouth, TUNNEL, TUNNEL, empty);
-      digOut(headAt(shaft, x, mouth, Math.PI / 2, height * rng.range(0.24, 0.44)));
-      outline();
-      survey();
-      chartOut();
-      for (let n = 0; n < 2; n++) {
-        const at = rng.int(18, shaft.xs.length - 1);
-        const side = (n === 0) === x < width / 2 ? 1 : -1;
-        const a = Math.PI / 2 - side * rng.range(1, 1.4);
-        const branch = newPath(shaft, false);
-        digOut(headAt(branch, shaft.xs[at], shaft.ys[at], a, rng.range(50, 130)));
-      }
-      for (let n = 0; n < dug.length * HAULED; n++) {
-        const side = n % 2 === 0 ? 1 : -1;
-        loosen(x + side * (10 + Math.abs(rng.normal()) * 30), 2, dug[(n / HAULED) | 0]);
-        if (looseCount === MAX_LOOSE) while (looseCount > 0) fall();
-      }
-      while (looseCount > 0) fall();
-      dug.length = 0;
-      outline();
-    }
-    survey();
-    for (const make of charts) make();
-  };
-  settleIn();
-
-  /** Does a crumb lie on others that were there before it, so that they heap up. */
-  const propped = (n: number): boolean => {
-    const { x, y } = stores[n];
-    for (let m = 0; m < n; m++) {
-      const gap = stores[m].y - y;
-      if (gap > 0 && gap < 2.6 && Math.abs(stores[m].x - x) < 2.6) return true;
-    }
-    return false;
-  };
-
-  // The world outside -----------------------------------------------------------
-
-  const step = (dt: number, speed: number, digging: boolean): void => {
-    tick++;
-    fall();
-    // One map at a time, so that no tick has all the work.
-    if (tick % 4 === 0) {
-      if (profileOld) outline();
-      survey();
-      charts[(tick / 4) % charts.length]();
-    }
-    if (digging && speed > 0) {
-      if (tick % 5 === 0) advance(5 * dt);
-      if (tick % 60 === 0) plan(60 * dt);
-    }
-
-    for (let n = food.length - 1; n >= 0; n--) {
-      const f = food[n];
-      if (f.left <= 0) {
-        food.splice(n, 1);
-        continue;
-      }
-      const x = Math.round(f.x);
-      const r = foodRadius(f);
-      if (!solid(x, Math.floor(f.y + r))) {
-        f.vy = Math.min(5, f.vy + 14 * dt);
-        f.y += f.vy;
-        while (solid(x, Math.floor(f.y + r - 1))) f.y--;
-      } else {
-        f.vy = 0;
-        // Sand poured over it lifts it, or nobody would ever find it.
-        if (solid(x, Math.floor(f.y + r - 2))) f.y -= 0.5;
-      }
-    }
-    for (let n = stores.length - 1; n >= 0; n--) {
-      const crumb = stores[n];
-      crumb.age += dt;
-      const x = Math.round(crumb.x);
-      if (crumb.age > 150 || solid(x, Math.round(crumb.y))) stores.splice(n, 1);
-      else if (!solid(x, Math.round(crumb.y) + 2) && !propped(n)) crumb.y += 0.8;
-    }
-
-    if (speed <= 0) return;
-    foraging = 0;
-    diggers = 0;
-    fillers = 0;
     for (const ant of ants) {
-      if (ant.task === 'forage' || ant.task === 'store') foraging++;
-      if (ant.task === 'dig' || ant.task === 'haul') diggers++;
-      if (ant.task === 'fetch' || ant.task === 'pack') fillers++;
+      // Thrown about, and so not left in a heap over the way in they were under.
+      const x = clamp(Math.floor(ant.x + rng.range(-7, 7)), 2, width - 3);
+      ant.x = x + 0.5;
+      ant.y = Math.max(2, top[x] - 3.5);
+      ant.a += rng.range(-0.6, 0.6);
     }
-    for (const ant of ants) move(ant, dt, speed, digging);
+    for (const f of food)
+      f.y = Math.max(2, top[clamp(Math.floor(f.x), 0, width - 1)] - foodRadius(f));
+    shaking = Math.max(0, shaking - dt);
+    if (shaking > 0) {
+      // The light in what is left of the tunnels, now and then.
+      if (tick % 4 === 0) survey();
+      return;
+    }
+    // Still again. Where the sand lies now is the ground, and nothing is planned.
+    below = 1;
+    openBelow = 0;
+    for (let x = 0; x < width; x++) {
+      ground[x] = top[x];
+      below += height - top[x];
+      for (let y = top[x]; y < height; y++) if (sand[y * width + x] === 0) openBelow++;
+    }
+    survey();
+    floodOut();
   };
 
-  const along = (
-    x0: number,
-    y0: number,
-    x1: number,
-    y1: number,
-    visit: (x: number, y: number) => void,
-  ): void => {
-    const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 2));
-    for (let n = 1; n <= steps; n++) {
-      visit(x0 + ((x1 - x0) * n) / steps, y0 + ((y1 - y0) * n) / steps);
+  // The farm as it is first seen -------------------------------------------------
+
+  const fillFarm = (): void => {
+    const y0 = Math.round(height * 0.3);
+    const p = [rng.range(0, TAU), rng.range(0, TAU), rng.range(0, TAU), rng.range(0, TAU)];
+    // Layers of uneven thickness, as they are laid down.
+    const bounds: number[] = [];
+    let sum = 0;
+    for (let n = 0; n < LAYERS; n++) bounds.push((sum += rng.range(0.6, 1.5)));
+    below = 1;
+    for (let x = 0; x < width; x++) {
+      ground[x] = Math.round(
+        y0 +
+          Math.sin(x * 0.011 + p[0]) * height * 0.014 +
+          Math.sin(x * 0.031 + p[1]) * height * 0.006,
+      );
+      below += height - ground[x];
+      const warp = Math.sin(x * 0.013 + p[2]) * 0.035 + Math.sin(x * 0.0041 + p[3]) * 0.05;
+      for (let y = ground[x]; y < height; y++) {
+        const deep = (y - ground[x]) / (height - y0) + warp + (rng.next() - 0.5) * 0.014;
+        let layer = 0;
+        while (layer < LAYERS - 1 && deep * sum > bounds[layer]) layer++;
+        sand[y * width + x] = toneOf(layer, rng.next());
+      }
     }
   };
+
+  const settleIn = (): void => {
+    survey();
+    instant = true;
+    for (let n = 0; n < 900 && openBelow / below < STARTED; n++) {
+      if (n % 3 === 0) plan();
+      advance();
+    }
+    instant = false;
+    survey();
+    // What came out of them lies beside the ways in, as it would if ants had
+    // carried it: let it fall there now, before anyone is looking.
+    const shafts = paths.filter((path) => path.shaft);
+    const grains = Math.round(spoil.length * HAULED);
+    for (let n = 0; n < grains && shafts.length > 0;) {
+      for (; n < grains && looseCount < MAX_LOOSE / 4; n++) {
+        const shaft = rng.pick(shafts);
+        const far = (10 + rng.next() ** 2 * 70) * clamp(width / 560, 0.4, 1.3);
+        const x = clamp(Math.round(shaft.xs[0] + (rng.next() < 0.5 ? far : -far)), 2, width - 3);
+        spill(x + 0.5, top[x] - 2, 0, 0, spoil[Math.floor((n / grains) * spoil.length)]);
+      }
+      for (let t = 0; t < 12; t++) fall(1 / 60);
+    }
+    for (let t = 0; t < 600 && looseCount > 0; t++) fall(1 / 60);
+    looseCount = 0;
+    // Some of it rolled back into the ways in. The ants have had it out since.
+    for (let i = 0; i < size; i++) if (want[i] === OPEN && sand[i] !== 0) setSand(i, 0);
+    spoil.length = 0;
+    survey();
+    floodOut();
+    for (let site = 0; site < SITES; site++) floodDig(true, site);
+  };
+
+  fillFarm();
+  settleIn();
 
   return {
     width,
     height,
     sand,
+    near,
     ground,
-    bridge,
+    skin,
     dirty,
     tilesX,
     tilesY,
@@ -1571,87 +1850,212 @@ export function createColony(width: number, height: number, rng: Rng): Colony {
     get hollow() {
       return openBelow / below;
     },
+    get shaking() {
+      return shaking / SHAKE;
+    },
+
     setAnts(count) {
-      while (ants.length > count) ants.pop();
-      while (ants.length < Math.min(count, MAX_ANTS)) ants.push(hatch());
+      const wanted = clamp(Math.round(count), 0, MAX_ANTS);
+      while (ants.length > wanted) ants.pop();
+      while (ants.length < wanted) {
+        const ant = newAnt();
+        place(ant, rng.next() < 0.75);
+        ants.push(ant);
+      }
     },
-    step,
-    carve(x0, y0, x1, y1) {
-      along(x0, y0, x1, y1, (x, y) => {
-        counted = 0;
-        each(x, y, TUNNEL, TUNNEL, countSand);
-        const grains = counted;
-        each(x, y, TUNNEL, TUNNEL, (cx, cy) => {
-          // Only underground. A slope someone flattens is not to be kept open.
-          if (cy > ground[cx]) setWant(cx, cy, OPEN);
-          setSand(cx, cy, 0);
-        });
-        const under = inside(Math.round(x), Math.round(y)) && y > ground[Math.round(x)];
-        if (!under || (grains === 0 && !hand)) return;
-        hand ??= newPath(null, false, true);
-        hand.xs.push(x);
-        hand.ys.push(y);
-      });
-    },
-    carved() {
-      const path = hand;
-      hand = null;
-      if (!path) return;
-      const last = path.xs.length - 1;
-      if (last < 5) {
-        paths = paths.filter((other) => other !== path);
+
+    step(dt, speed, digging) {
+      tick++;
+      fall(dt);
+      if (shaking > 0) {
+        tumble(dt);
         return;
       }
-      const from = Math.max(0, last - 6);
-      const a = Math.atan2(path.ys[last] - path.ys[from], path.xs[last] - path.xs[from]);
-      // Begun at the top, it is a way in like any other.
-      const start = clamp(Math.round(path.xs[0]), 0, width - 1);
-      path.shaft = path.ys[0] < bridge[start] + 14;
-      headAt(path, path.xs[last], path.ys[last], a, rng.range(60, 130));
-    },
-    pour(x0, y0, x1, y1, radius) {
-      along(x0, y0, x1, y1, (x, y) => {
-        for (let n = 0; n < 14; n++) {
-          const px = Math.round(x + rng.normal() * radius * 0.5);
-          const py = Math.round(y + rng.normal() * radius * 0.5);
-          if (px < 0 || px >= width || py < 0 || solid(px, py)) continue;
-          loosen(px, py, toneOf(layerAt(px, height * 0.4), rng.next()));
+      switch (tick % 8) {
+        case 0:
+          if (changed) survey();
+          break;
+        case 1:
+          floodOut();
+          break;
+        case 2:
+          floodDig(digging, digTurn);
+          digTurn = (digTurn + 1) % SITES;
+          break;
+        case 3:
+          floodFood();
+          break;
+        case 4:
+          floodStore();
+          break;
+        case 5:
+          floodFill(digging);
+          break;
+        case 6:
+          floodHaunt();
+          break;
+      }
+      for (const f of food) {
+        const x = clamp(Math.floor(f.x), 0, width - 1);
+        const under = Math.floor(f.y + foodRadius(f));
+        if (free(x, under)) f.y += 1.2;
+      }
+      for (let n = stores.length - 1; n >= 0; n--) {
+        const crumb = stores[n];
+        crumb.age += dt * speed;
+        if (crumb.age > 240) stores.splice(n, 1);
+        else if (free(Math.floor(crumb.x), Math.floor(crumb.y + 1.2))) crumb.y += 0.8;
+      }
+      if (speed <= 0) return;
+      if (digging) {
+        planClock += dt * speed;
+        while (planClock >= 0.25) {
+          planClock -= 0.25;
+          advance();
+          if (++planCount % 4 === 0) plan();
         }
-      });
+      }
+      crowding();
+      const count = ants.length;
+      for (let n = 0; n < count; n++) move(ants[n], n, dt * speed);
     },
+
+    carve(x0, y0, x1, y1) {
+      const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0)));
+      for (let s = 0; s <= steps; s++) {
+        const x = x0 + ((x1 - x0) * s) / steps;
+        const y = y0 + ((y1 - y0) * s) / steps;
+        const cx = Math.floor(x);
+        const cy = Math.floor(y);
+        if (cx < 3 || cx > width - 4 || cy < 0 || cy > height - 4) continue;
+        if (cy < skin[cx] - 6) continue;
+        asking = true;
+        stamp(x, y, TUNNEL, TUNNEL, OPEN);
+        asking = false;
+        stroke.push(x, y);
+        // The fingertip itself goes through the sand at once, and kicks some up.
+        for (let dy = -2; dy <= 2; dy++) {
+          for (let dx = -2; dx <= 2; dx++) {
+            if (dx * dx + dy * dy > 3.3) continue;
+            const i = (cy + dy) * width + cx + dx;
+            if (cy + dy < 0 || sand[i] === 0) continue;
+            if (rng.next() < 0.22) {
+              spill(cx + dx + 0.5, cy + dy - 1, rng.range(-26, 26), -rng.range(20, 70), sand[i]);
+            }
+            setSand(i, 0);
+          }
+        }
+      }
+    },
+
+    carved() {
+      // Ants can only dig where they can get to. If no part of this is within
+      // reach of a tunnel or of the ground, plan the shortest way to one.
+      let best = -1;
+      let least = Infinity;
+      let toX = 0;
+      let toY = 0;
+      const stride = Math.max(2, Math.floor(stroke.length / 80) * 2);
+      for (let n = 0; n < stroke.length; n += stride) {
+        const x = stroke[n];
+        const y = stroke[n + 1];
+        const cx = Math.floor(x);
+        const up = y - skin[cx];
+        if (up < least) {
+          least = up;
+          best = n;
+          toX = x;
+          toY = skin[cx];
+        }
+        for (let reach = 2; reach < least; reach += 3) {
+          for (let k = 0; k < 16; k++) {
+            const a = (k / 16) * TAU;
+            const px = Math.floor(x + Math.cos(a) * reach);
+            const py = Math.floor(y + Math.sin(a) * reach);
+            if (px < 0 || py < 0 || px >= width || py >= height) continue;
+            if (toOut[py * width + px] === FAR) continue;
+            least = reach;
+            best = n;
+            toX = px + 0.5;
+            toY = py + 0.5;
+          }
+        }
+      }
+      if (best >= 0 && least > REACH) {
+        const x = stroke[best];
+        const y = stroke[best + 1];
+        const steps = Math.ceil(Math.hypot(toX - x, toY - y) / 2);
+        asking = true;
+        for (let s = 0; s <= steps; s++) {
+          stamp(x + ((toX - x) * s) / steps, y + ((toY - y) * s) / steps, TUNNEL, TUNNEL, OPEN);
+        }
+        asking = false;
+      }
+      // Both ends and the middle, of the last four strokes.
+      if (stroke.length >= 2) {
+        const last = stroke.length - 2;
+        const mid = (last >> 2) << 1;
+        haunts.push(
+          stroke[0],
+          stroke[1],
+          stroke[mid],
+          stroke[mid + 1],
+          stroke[last],
+          stroke[last + 1],
+        );
+        if (haunts.length > 24) haunts.splice(0, haunts.length - 24);
+      }
+      stroke.length = 0;
+    },
+
+    pour(x0, y0, x1, y1, radius, layer) {
+      const far = Math.hypot(x1 - x0, y1 - y0);
+      const grains = clamp(Math.round(6 + far * 0.8), 6, 40);
+      for (let n = 0; n < grains; n++) {
+        const t = rng.next();
+        const x = clamp(x0 + (x1 - x0) * t + rng.normal() * radius * 0.4, 1, width - 1);
+        // Out of a spout, never out of the middle of the sand.
+        const y = Math.min(y0 + (y1 - y0) * t, top[Math.floor(x)] - 1.5);
+        spill(
+          x,
+          y + rng.range(-2, 2),
+          rng.range(-5, 5),
+          rng.range(40, 90),
+          toneOf(layer, rng.next()),
+        );
+      }
+    },
+
     drop(x, y, kind) {
-      const at = clamp(x, 8, width - 8);
-      if (food.length === MAX_FOOD) food.shift();
-      // In solid sand there is no room for it, so it comes from above.
-      counted = 0;
-      each(at, y, 5, 5, countOpen);
-      food.push({ x: at, y: counted > 40 ? y : 4, vy: 0, left: MORSELS, kind, taken: 0 });
+      const cx = clamp(Math.floor(x), 2, width - 3);
+      const cy = clamp(Math.floor(y), 0, height - 1);
+      const item: Food = { x: cx + 0.5, y, kind, left: MORSELS };
+      // Food cannot be put through sand: it lands on the ground above.
+      if (sand[cy * width + cx] !== 0) item.y = skin[cx] - foodRadius(item) - 1;
+      if (food.length >= MAX_FOOD) food.shift();
+      food.push(item);
     },
+
     shake() {
-      for (let n = 0; n < looseCount; n++) looseV[n] = 0;
-      looseCount = 0;
-      let grains = 0;
-      for (let i = 0; i < cells; i++) if (sand[i] !== 0) grains++;
-      const level = height - grains / width;
-      const old = sand.slice();
-      paths = [];
-      heads = [];
+      if (shaking > 0) return;
+      shaking = SHAKE;
+      // Everything the colony meant to do is forgotten with the tunnels.
+      want.fill(LEAVE);
+      todo = gaps = 0;
+      paths.length = heads.length = rooms.length = stores.length = 0;
       job = null;
-      hand = null;
-      stores.length = 0;
-      rebuild(
-        (x) => level + Math.sin(x * 0.02 + phase[0]) * 2,
-        (x, y) => {
-          // From somewhere near, so the layers smear and do not vanish.
-          const from = clamp(Math.round(y + rng.normal() * 26), 0, height - 1);
-          const side = clamp(Math.round(x + rng.normal() * 14), 0, width - 1);
-          return old[from * width + side] || toneOf(layerAt(x, y), rng.next());
-        },
-      );
-      for (const make of charts) make();
+      foodOn = storeOn = hauntOn = fillOn = false;
+      haunts.length = 0;
+      digOn.fill(false);
+      tileSite.fill(-1);
+      asked.fill(0);
+      for (const field of [toOut, toFood, toStore, toHaunt, toHill, toFill, ...toDigs])
+        field.fill(FAR);
+      for (const ant of ants) {
+        ant.load = 0;
+        idle(ant, rng.range(0.2, 1.5));
+        ant.rest = 0;
+      }
     },
   };
 }
-
-/** Food gets smaller as it is carried off. */
-export const foodRadius = (f: Food): number => 3 + 5 * Math.sqrt(f.left / MORSELS);
