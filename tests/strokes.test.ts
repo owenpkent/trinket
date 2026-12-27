@@ -3,6 +3,7 @@ import type { ToyDefinition } from '../src/sdk/types';
 import antFarm from '../src/toys/ant-farm';
 import aquarium from '../src/toys/aquarium';
 import bubbleWrap from '../src/toys/bubble-wrap';
+import clouds from '../src/toys/clouds';
 import drawingGears from '../src/toys/drawing-gears';
 import fallingSand from '../src/toys/falling-sand';
 import ferrofluid from '../src/toys/ferrofluid';
@@ -94,6 +95,7 @@ const cases: Case[] = [
   { name: 'Ant Farm', toy: antFarm, at: [500, 130], way: [60, 0], buttons: [RIGHT] },
   { name: 'Aquarium', toy: aquarium, at: [500, 300], way: [60, 0], buttons: [LEFT, RIGHT] },
   { name: 'Ripple Pool', toy: ripplePool, at: [500, 300], way: [60, 0], buttons: [LEFT, RIGHT] },
+  { name: 'Clouds', toy: clouds, at: [500, 300], way: [60, 0], buttons: [LEFT, RIGHT] },
 ];
 
 interface Gesture {
