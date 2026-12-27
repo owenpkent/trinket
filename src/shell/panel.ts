@@ -373,9 +373,13 @@ function buildDial(control: RangeControl, set: (value: number) => void, get: () 
     if (Math.hypot(right, up) >= DIAL_CLICK) moved = true;
     if (!moved) return;
     const last = marks.length - 1;
-    const hand = Math.min(last, Math.max(0, fromPlace + (right + up) / apart));
+    const travel = fromPlace + (right + up) / apart;
+    const hand = Math.min(last, Math.max(0, travel));
     const rest = placeOf(marks, get());
-    const to = clickOver(hand, rest);
+    // The click is judged on the travel and the ends applied after. A value
+    // between marks can be nearer an end than the travel a click takes, so a
+    // hand held inside the ends could never pull it there.
+    const to = Math.min(last, Math.max(0, clickOver(travel, rest)));
     // Left alone until it clicks, so a value from between two marks is not lost.
     if (to !== rest) {
       set(marks[to]);
@@ -396,7 +400,15 @@ function buildDial(control: RangeControl, set: (value: number) => void, get: () 
     'wheel',
     (event) => {
       event.preventDefault();
-      if (event.deltaY !== 0) nudge(event.deltaY < 0 ? 1 : -1);
+      if (event.deltaY === 0) return;
+      nudge(event.deltaY < 0 ? 1 : -1);
+      if (held === -1) return;
+      // A hand holding it drags on from here, or it would pull the dial back.
+      fromX = event.clientX;
+      fromY = event.clientY;
+      fromPlace = placeOf(marks, get());
+      // And it has been turned already: letting go is not a click as well.
+      moved = true;
     },
     { passive: false },
   );
