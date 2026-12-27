@@ -53,6 +53,21 @@ All notable changes to this project are documented here. The format follows
   that sweeps once round, heaping sand ahead of it and combing the tray fresh
   behind.
   Drag a dial up or down to turn it, or click it round with the wheel.
+- **Ant Farm**: a colony between two panes of glass, digging from the moment it
+  opens. Ants bite sand out of a tunnel a mouthful at a time, carry it up and
+  tip it past the crest of a hill as loose grains, so the hills show the colours
+  of the layers it came from. Drag a finger through the sand and it leaves a
+  furrow at once, which the ants put before their own digging: they tunnel to
+  it, widen it and keep looking in on it afterwards. Click to drop food, which
+  they carry down a crumb at a time to a larder; right-drag to pour sand, a
+  different colour each pour, and they dig out what it buried. Once a seventh
+  of the ground is hollow they carry the hills back down into the oldest
+  tunnels, yours too once they are dug and its own are used up, and dig new
+  ones in their place. (Known fault: left to itself for an hour or two, a
+  colony can run out of hill to fill with, and then it stops digging.) One ant
+  in four keeps house and wanders the rooms. Ants, speed (also on the wheel),
+  four kinds of sand, digging off, and Shake it, which caves the tunnels in
+  and leaves the layers sagging where they fell.
 - **Hourglasses**: three brass-capped hourglasses of different heights on a
   dark wooden table, each already pouring at a different stage. A glass that
   runs out waits a moment and turns itself over, so the sand never stops
