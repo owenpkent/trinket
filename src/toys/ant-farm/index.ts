@@ -144,8 +144,13 @@ export default defineToy({
     /** Each pour is of the next layer's sand, so what is poured lies in bands. */
     let layer = 0;
     let blades = 0;
+    /** Anything at all has been done to the farm, which makes it somebody's. */
+    let touched = false;
 
-    params.onAction('shake', () => colony.shake());
+    params.onAction('shake', () => {
+      touched = true;
+      colony.shake();
+    });
 
     const cellX = (x: number): number => (x - at.x) / at.cell;
     const cellY = (y: number): number => (y - at.y) / at.cell;
@@ -158,6 +163,7 @@ export default defineToy({
       }
       const pours = stroke.active && stroke.secondary && !stroke.primary;
       if (pours) {
+        touched = true;
         if (!pouring) layer = (layer + 3) % LAYERS;
         colony.pour(
           cellX(stroke.fromX),
@@ -178,6 +184,7 @@ export default defineToy({
           const fromX = digging ? stroke.fromX : pressX;
           const fromY = digging ? stroke.fromY : pressY;
           digging = true;
+          touched = true;
           colony.carve(cellX(fromX), cellY(fromY), cellX(stroke.toX), cellY(stroke.toY));
         }
       }
@@ -191,6 +198,7 @@ export default defineToy({
       const x = cellX(pointer.pressX);
       const y = cellY(pointer.pressY);
       if (x < 0 || y < 0 || x >= colony.width || y >= colony.height) return;
+      touched = true;
       colony.drop(x, y, kind);
       kind = (kind + 1) % FOODS.length;
     };
@@ -298,9 +306,10 @@ export default defineToy({
       update,
       render,
       resize() {
-        // Just opened, the window may still be finding its size. After that the
-        // farm is somebody's, and is only ever shown larger or smaller.
-        if (ctx.time < 0.5) {
+        // Just opened, the window may still be finding its size. After that, or
+        // once a hand has been at it, the farm is somebody's, and is only ever
+        // shown larger or smaller.
+        if (!touched && ctx.time < 0.5) {
           colony = build();
           picture = createSandPicture(colony);
           colony.setAnts(params.num('ants'));
