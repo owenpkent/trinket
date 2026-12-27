@@ -245,6 +245,15 @@ async function openPhone(toy, [width, height], storage = 'works', mouse = false)
     },
     /** The same in a given number of steps, with a wait between them. */
     async fingersIn(steps, wait, ...paths) {
+      return this.fingersAfter(0, steps, wait, ...paths);
+    },
+    /**
+     * The same after a first move of only so many pixels: a slow start, which
+     * was once enough to have a drag taken for the wheel.
+     */
+    async fingersAfter(lead, steps, wait, ...paths) {
+      const [fromX, fromY, toX, toY] = paths[0];
+      const slow = lead / Math.hypot(toX - fromX, toY - fromY);
       const at = (t) =>
         paths.map(([fromX, fromY, toX, toY], id) => ({
           id,
@@ -261,8 +270,15 @@ async function openPhone(toy, [width, height], storage = 'works', mouse = false)
         });
         await sleep(40);
       }
+      if (lead > 0) {
+        await to('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(slow) });
+        await sleep(wait);
+      }
       for (let step = 1; step <= steps; step++) {
-        await to('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(step / steps) });
+        await to('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: at(slow + ((1 - slow) * step) / steps),
+        });
         await sleep(wait);
       }
       await to('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
@@ -427,6 +443,20 @@ const checks = {
     );
     expect('and rolls no wheel either', await phone.reading('Rake width'), before);
     await phone.close();
+
+    // Four pixels and then 32 at a step: the start that was read as the wheel
+    // while each report was judged as it came.
+    const slow = await openPhone('zen-garden', UPRIGHT);
+    const rake = await slow.reading('Rake width');
+    const plain = await slow.rough(250, 500);
+    await slow.fingersAfter(4, 6, 40, [130, 500, 326, 500], [130, 540, 326, 540]);
+    expect(
+      'a two-finger drag that starts slowly smooths too',
+      (await slow.rough(250, 500)) < plain / 2,
+      true,
+    );
+    expect('and rolls no wheel', await slow.reading('Rake width'), rake);
+    await slow.close();
 
     const desk = await openPhone('zen-garden', [900, 700], 'works', true);
     expect('with a mouse there are no keys', await desk.evaluate(shown), 'none');
