@@ -8,26 +8,24 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- **A finger has the right button and the wheel.** On a touch screen, a toy that
-  uses either gets buttons for them in its bottom left corner: a switch that
-  makes one finger the right button (Erase in Falling Sand, Smooth in Zen
+- **A finger has the right button and the wheel.** On a touch screen, a toy
+  that uses either gets buttons for them in its bottom left corner: a switch
+  that makes one finger the right button (Erase in Falling Sand, Smooth in Zen
   Garden and Sand Table, Refill in Bubble Wrap, Cool in Lava Lamp, Repel in
-  Ferrofluid), and a pair that turn the wheel a notch, which repeat while held
-  (the brush, the rake, Spinner's dial, Newton's Cradle's tap, Bubble Wrap's
-  feed, Sand Table's shape). Two fingers do the same without them: dragged
-  together they are the right button, pinched or twisted they are the wheel,
-  and tapped they are a right click. A notch from the buttons is marked
-  `stepped` for the toy, since it belongs to no place on the canvas, and the
-  buttons answer a plain click as well as a press. A toy says what it uses
-  with `mouse` in its definition, described under Fingers in
-  `docs/TOY_API.md`. Drawing Gears and Hourglasses have buttons of their own
-  for all of it and name nothing. With a mouse nothing is shown and nothing has
-  changed. Hovering still has no finger equivalent. Three faults found in
-  review are known and not yet fixed: a two-finger drag that starts slowly and
-  then speeds up is read as the wheel, a wheel button turns a Sand Table dial
-  that is held or hovered at the time, and a wheel button miscounts a click in
-  two rare sequences. They are set out under Known faults in
-  `docs/TOY_API.md`.
+  Ferrofluid, Pour in Ant Farm, Tap in Aquarium, Wipe in Clouds, Turn in
+  Kaleidoscope, Press in Liquid Light), and a pair that turn the wheel a notch,
+  which repeat while held (the brush, the rake, Spinner's dial, Newton's
+  Cradle's tap, Bubble Wrap's feed, Sand Table's shape, Ant Farm's speed,
+  Aquarium's lamp, the puff in Clouds, Kaleidoscope's points, Liquid Light's
+  bottle). Two fingers do the same without them: dragged together they are the
+  right button, pinched or twisted they are the wheel, and tapped they are a
+  right click. A notch from the buttons is marked `stepped` for the toy, since
+  it belongs to no place on the canvas, and the buttons answer a plain click as
+  well as a press. A toy says what it uses with `mouse` in its definition,
+  described under Fingers in `docs/TOY_API.md`. Drawing Gears and Hourglasses
+  have buttons of their own for all of it and name nothing. With a mouse
+  nothing is shown and nothing has changed. Hovering still has no finger
+  equivalent. Only an emulated phone has been tried, no real one.
 
 - **Spinner**: the first toy built around a click and a throw instead of a
   simulation to stir. Flick it and it keeps the speed of the flick, click it to

@@ -1397,7 +1397,9 @@ export default defineToy({
         dial.flash = damp(dial.flash, 0, 8, dt);
         dial.feel.update(dt, dial.norm, dial.held ? dial.turn : dial.norm);
       }
-      if (pointer.notches !== 0 && over) {
+      // Notches from the shell's buttons say nothing about the dial under the
+      // pointer: they are for the figure, however a dial is being held.
+      if (pointer.notches !== 0 && over && !pointer.stepped) {
         // The wheel clicks a dial round one detent at a time.
         const step = Math.round(over.norm * over.detents) - pointer.notches;
         turnTo(over, clamp(step, 0, over.detents));
@@ -2016,10 +2018,8 @@ export default defineToy({
       }
 
       // From the shell's buttons the notch is for the figure, wherever the
-      // finger last was. A known fault: with a dial held or hovered just then,
-      // `handleDials` has already given it to that dial, and `onDial` stops it
-      // here. See Known faults under Fingers in docs/TOY_API.md.
-      if (pointer.notches !== 0 && (pointer.inside || pointer.stepped) && !onDial) {
+      // finger last was and whatever another pointer is holding or hovering.
+      if (pointer.notches !== 0 && (pointer.stepped || (pointer.inside && !onDial))) {
         wheelStep(-pointer.notches);
       }
 

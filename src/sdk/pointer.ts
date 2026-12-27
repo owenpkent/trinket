@@ -61,13 +61,34 @@ const GESTURE_SLOP = 12;
 const PINCH_PIXELS = NOTCH_PIXELS / 40;
 /** Wheel pixels for each radian two fingers turn: a notch every 15 degrees. */
 const TWIST_PIXELS = NOTCH_PIXELS / (Math.PI / 12);
+/**
+ * How many ticks a report from one of two fingers waits for the other before
+ * they are looked at without it. A thumb held still never reports, so the wait
+ * must end; it is long enough that a moving finger is heard from, even on a
+ * screen that samples each in turn. At 60 ticks a second it is 50ms.
+ */
+const PAIR_WAIT = 3;
 
 /** A finger on the glass, in CSS pixels. */
 interface Finger {
   id: number;
   x: number;
   y: number;
+  /** Where it was when the second finger came down. */
+  fromX: number;
+  fromY: number;
+  /** It has reported since the two were last looked at. */
+  heard: boolean;
 }
+
+const fingerFrom = (event: PointerEvent): Finger => ({
+  id: event.pointerId,
+  x: event.clientX,
+  y: event.clientY,
+  fromX: event.clientX,
+  fromY: event.clientY,
+  heard: false,
+});
 
 /**
  * Changes of button kept waiting for a tick. No hand gets near this unless the
@@ -152,23 +173,14 @@ export function createPointerTracker(
   let first: Finger | null = null;
   let second: Finger | null = null;
   let gesture: 'none' | 'waiting' | 'drag' | 'wheel' | 'over' = 'none';
-  // Where each finger was when the second came down, and how far apart and
-  // which way round they were when last measured.
-  const began = { ax: 0, ay: 0, bx: 0, by: 0 };
+  // How far apart and which way round they were when last measured.
   const were = { apart: 0, round: 0 };
   // True until either finger has gone anywhere: only then are two fingers
   // down and up again a click. Kept apart from what the gesture is, since two
   // fingers can go somewhere and still not have shown what they are doing.
   let tappable = false;
-  // Which of the two has been heard from since the second came down, and
-  // which was heard from last.
-  //
-  // A known fault: these stay set after a pair that decided nothing, so a drag
-  // that starts slowly and then speeds up is taken as whole on half its news,
-  // and read as the wheel. See Known faults under Fingers in docs/TOY_API.md.
-  let heardFirst = false;
-  let heardSecond = false;
-  let lastHeard: Finger | null = null;
+  // Ticks that one finger's report has waited for the other's.
+  let waited = 0;
   let fingerButton = PRIMARY;
   // Notches asked for by `turn`, kept apart so the tick can say they were.
   let turned = false;
@@ -242,42 +254,51 @@ export function createPointerTracker(
   const holds = (event: PointerEvent): number =>
     !engaged ? 0 : first ? fingerHolds() : event.buttons;
 
-  const measure = (a: Finger, b: Finger): typeof were => ({
-    apart: Math.hypot(b.x - a.x, b.y - a.y),
-    round: Math.atan2(b.y - a.y, b.x - a.x),
-  });
+  const measure = (a: Finger, b: Finger): void => {
+    were.apart = Math.hypot(b.x - a.x, b.y - a.y);
+    were.round = Math.atan2(b.y - a.y, b.x - a.x);
+  };
 
-  /** One of two fingers has moved: find out what they are doing, or do it. */
-  const twoFingersMoved = (mover: Finger): void => {
+  /**
+   * One of two fingers has moved. Only note it: two fingers moved at once
+   * still arrive one after the other, so what they are doing is for the tick
+   * to decide. Whether this one has left a tap behind is its own affair, and
+   * comes out the same in any order.
+   */
+  const report = (finger: Finger, event: PointerEvent): void => {
+    finger.x = event.clientX;
+    finger.y = event.clientY;
+    finger.heard = true;
+    if (second && Math.hypot(finger.x - finger.fromX, finger.y - finger.fromY) > GESTURE_SLOP) {
+      tappable = false;
+    }
+  };
+
+  /**
+   * Once a tick: find out what two fingers are doing, or do it. And once more
+   * as a finger of a wheel gesture goes, or the end of a pinch would be lost:
+   * there is nothing left to wait for, so where both are is the latest there
+   * is. A pair still undecided by then stays a tap or nothing.
+   */
+  const look = (lifting = false): void => {
     if (!first || !second) return;
-    const now = measure(first, second);
-    // The short way round, so that passing 180 degrees is not a full turn back.
-    let turn = now.round - were.round;
-    if (turn > Math.PI) turn -= 2 * Math.PI;
-    if (turn < -Math.PI) turn += 2 * Math.PI;
+    if (gesture !== 'wheel' && (gesture !== 'waiting' || lifting)) return;
+    if (!lifting) {
+      if (!first.heard && !second.heard) return;
+      if (!(first.heard && second.heard) && ++waited < PAIR_WAIT) return;
+      first.heard = false;
+      second.heard = false;
+      waited = 0;
+    }
     if (gesture === 'waiting') {
       // How far each finger has come, and how far they have come apart. Going
       // the same way they are the right button, and otherwise the wheel.
-      const ax = first.x - began.ax;
-      const ay = first.y - began.ay;
-      const bx = second.x - began.bx;
-      const by = second.y - began.by;
-      const a = Math.hypot(ax, ay);
-      const b = Math.hypot(bx, by);
-      const less = Math.min(a, b);
+      const ax = first.x - first.fromX;
+      const ay = first.y - first.fromY;
+      const bx = second.x - second.fromX;
+      const by = second.y - second.fromY;
+      const less = Math.min(Math.hypot(ax, ay), Math.hypot(bx, by));
       const parted = Math.hypot(bx - ax, by - ay);
-      if (Math.max(a, b) > GESTURE_SLOP) tappable = false;
-
-      // Two fingers moved at once still arrive one after the other, so after
-      // the first of a pair the other looks as if it had stayed behind, and a
-      // drag looks like a pinch against a thumb. Nothing is decided on half
-      // the news: either both have been heard from, or this one has spoken
-      // twice running, which means the other had its turn and is staying put.
-      const whole = (mover === first ? heardSecond : heardFirst) || lastHeard === mover;
-      if (mover === first) heardFirst = true;
-      else heardSecond = true;
-      lastHeard = mover;
-      if (!whole) return;
 
       if (uses.right && less > GESTURE_SLOP && parted <= less) {
         gesture = 'drag';
@@ -285,15 +306,19 @@ export function createPointerTracker(
       } else if (uses.wheel && parted > GESTURE_SLOP && (parted > less || !uses.right)) {
         gesture = 'wheel';
         // From here, so the slop is not spent as a notch the moment it is passed.
-        Object.assign(were, now);
+        measure(first, second);
       }
       return;
     }
-    if (gesture !== 'wheel') return;
+    const { apart, round } = were;
+    measure(first, second);
+    // The short way round, so that passing 180 degrees is not a full turn back.
+    let turn = were.round - round;
+    if (turn > Math.PI) turn -= 2 * Math.PI;
+    if (turn < -Math.PI) turn += 2 * Math.PI;
     // Apart is the wheel rolled away, which makes more of things in every toy
     // here, and clockwise is the wheel rolled toward, which turns them that way.
-    const travel = (were.apart - now.apart) * PINCH_PIXELS + turn * TWIST_PIXELS;
-    Object.assign(were, now);
+    const travel = (apart - were.apart) * PINCH_PIXELS + turn * TWIST_PIXELS;
     wheelAccum += travel;
     creep(travel);
   };
@@ -302,13 +327,12 @@ export function createPointerTracker(
   const secondDown = (event: PointerEvent): void => {
     if (!first || second || event.pointerType !== 'touch') return;
     if (!uses.right && !uses.wheel) return;
-    second = { id: event.pointerId, x: event.clientX, y: event.clientY };
-    Object.assign(were, measure(first, second));
-    Object.assign(began, { ax: first.x, ay: first.y, bx: second.x, by: second.y });
+    second = fingerFrom(event);
+    first.fromX = first.x;
+    first.fromY = first.y;
+    first.heard = false;
     tappable = true;
-    heardFirst = false;
-    heardSecond = false;
-    lastHeard = null;
+    waited = 0;
     if (uses.wheel) {
       // Either, until they move. The first finger's press is over meanwhile.
       gesture = 'waiting';
@@ -331,20 +355,13 @@ export function createPointerTracker(
 
   const onMove = (event: PointerEvent): void => {
     if (stray(event)) {
-      if (second?.id !== event.pointerId) return;
-      second.x = event.clientX;
-      second.y = event.clientY;
-      twoFingersMoved(second);
+      if (second?.id === event.pointerId) report(second, event);
       return;
     }
     toBuffer(event);
     state.inside = true;
-    if (first) {
-      first.x = event.clientX;
-      first.y = event.clientY;
-    }
+    if (first) report(first, event);
     setButtons(holds(event), first !== null);
-    if (first) twoFingersMoved(first);
   };
 
   const onDown = (event: PointerEvent): void => {
@@ -355,10 +372,7 @@ export function createPointerTracker(
     toBuffer(event);
     engaged = true;
     owner = event.pointerId;
-    first =
-      event.pointerType === 'touch'
-        ? { id: event.pointerId, x: event.clientX, y: event.clientY }
-        : null;
+    first = event.pointerType === 'touch' ? fingerFrom(event) : null;
     second = null;
     gesture = 'none';
     setButtons(holds(event));
@@ -375,9 +389,13 @@ export function createPointerTracker(
 
   const onUp = (event: PointerEvent): void => {
     if (stray(event)) {
-      if (second?.id === event.pointerId) secondUp();
+      if (second?.id === event.pointerId) {
+        look(true);
+        secondUp();
+      }
       return;
     }
+    look(true);
     toBuffer(event);
     if (first) {
       // Both fingers lifting from where they came down is a right click too,
@@ -395,11 +413,13 @@ export function createPointerTracker(
     if (stray(event)) {
       if (second?.id === event.pointerId) {
         // Taken away, not lifted, so it is no click.
+        look(true);
         gesture = 'over';
         secondUp();
       }
       return;
     }
+    look(true);
     setButtons(0);
     release(event);
   };
@@ -462,6 +482,8 @@ export function createPointerTracker(
   return {
     state,
     commit(dt: number): void {
+      // First, so that what it decides is in this tick.
+      look();
       const before = held;
       const { stroke } = state;
 

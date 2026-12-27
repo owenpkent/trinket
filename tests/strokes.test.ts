@@ -384,4 +384,29 @@ describe('strokes that share a tick stay apart', () => {
     // The figure answers, by saying what it is now near the bottom of the tray.
     expect(written().some((line) => !before.includes(line))).toBe(true);
   });
+
+  for (const [how, buttons] of [
+    ['held by a finger', LEFT],
+    ['under a resting mouse', 0],
+  ] as const) {
+    it(`Sand Table: a notch from the shell goes to the figure, with a dial ${how}`, () => {
+      const run = runToy(sandTable, {}, { width: 390, height: 844 });
+      run.tick(20);
+      const written = (): string[] =>
+        run
+          .drawing()
+          .split('\n')
+          .filter((line) => line.startsWith('fillText('));
+      const speed = (): string => written().find((line) => line.includes('SPEED')) ?? '';
+      run.event('move', 49, 282, 0);
+      if (buttons !== 0) run.event('down', 49, 282, buttons);
+      run.tick(30);
+      const before = written();
+      const was = speed();
+      run.host.turn(-1);
+      run.tick(2);
+      expect(speed()).toBe(was);
+      expect(written().some((line) => !before.includes(line))).toBe(true);
+    });
+  }
 });

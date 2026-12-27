@@ -254,11 +254,16 @@ describe('pointer tracker', () => {
     const pointer = (type: string, x: number, y: number, buttons: number, pointerId = 1) =>
       listeners.get(type)?.({ clientX: x, clientY: y, buttons, pointerId });
     /** A finger: each is a pointer of its own, holding the one button while down. */
-    const finger = (pointerId: number, type: 'down' | 'move' | 'up', x: number, y: number) =>
+    const finger = (
+      pointerId: number,
+      type: 'down' | 'move' | 'up' | 'cancel',
+      x: number,
+      y: number,
+    ) =>
       listeners.get(`pointer${type}`)?.({
         clientX: x,
         clientY: y,
-        buttons: type === 'up' ? 0 : 1,
+        buttons: type === 'down' || type === 'move' ? 1 : 0,
         pointerId,
         pointerType: 'touch',
       });
@@ -672,24 +677,30 @@ describe('pointer tracker', () => {
     finger(2, 'down', 200, 100);
     tracker.commit(TICK);
     tracker.commit(TICK);
+    /** The first finger is still, so the other is waited on before it is believed. */
+    const waited = (): number => {
+      let notches = 0;
+      for (let i = 0; i < 3; i++) {
+        tracker.commit(TICK);
+        notches += state.notches;
+      }
+      return notches;
+    };
     // A finger never rests quite still, and that is not a turn of the wheel.
     finger(2, 'move', 206, 100);
-    tracker.commit(TICK);
-    expect([state.notches, state.down]).toEqual([0, false]);
+    expect([waited(), state.down]).toEqual([0, false]);
     // Apart: the wheel rolled away, a notch for every 40 pixels past the start.
     finger(2, 'move', 220, 100);
+    expect(waited()).toBe(0);
     finger(2, 'move', 300, 100);
-    tracker.commit(TICK);
-    expect([state.notches, state.down, state.inside]).toEqual([-2, false, true]);
+    expect([waited(), state.down, state.inside]).toEqual([-2, false, true]);
     // Together again, and it rolls back.
     finger(2, 'move', 220, 100);
-    tracker.commit(TICK);
-    expect(state.notches).toBe(2);
+    expect(waited()).toBe(2);
     // Round the first finger, clockwise on the screen: 30 degrees is two notches.
     const far = 120;
     finger(2, 'move', 100 + far * Math.cos(Math.PI / 6), 100 + far * Math.sin(Math.PI / 6));
-    tracker.commit(TICK);
-    expect(state.notches).toBe(2);
+    expect(waited()).toBe(2);
     finger(2, 'up', 0, 0);
     finger(1, 'up', 100, 100);
     tracker.commit(TICK);
@@ -726,7 +737,8 @@ describe('pointer tracker', () => {
     tracker.commit(TICK);
     let pressed = false;
     let notches = 0;
-    for (const x of [180, 200, 220, 240]) {
+    // Believed at 220, on the third tick, and a notch is 40 on from there.
+    for (const x of [180, 200, 220, 240, 250, 260]) {
       finger(2, 'move', x, 100);
       tracker.commit(TICK);
       pressed ||= state.secondary;
@@ -766,6 +778,145 @@ describe('pointer tracker', () => {
     }
   });
 
+  it('takes a drag that starts slowly and speeds up as a drag, in either order', () => {
+    // Both move 4 pixels, which decides nothing, and then much further. The
+    // first report of the faster step leaves the other finger looking still.
+    for (const step of [16, 32]) {
+      for (const order of ['first', 'second']) {
+        const { tracker, finger } = fakeCanvas({ right: true, wheel: true });
+        const { state } = tracker;
+        finger(1, 'down', 130, 500);
+        finger(2, 'down', 130, 540);
+        tracker.commit(TICK);
+        let smoothed = false;
+        let notches = 0;
+        let x = 130;
+        for (const by of [4, step, step, step]) {
+          x += by;
+          if (order === 'first') finger(1, 'move', x, 500);
+          finger(2, 'move', x, 540);
+          if (order === 'second') finger(1, 'move', x, 500);
+          tracker.commit(TICK);
+          smoothed ||= state.stroke.secondary;
+          notches += Math.abs(state.notches);
+        }
+        expect([step, order, smoothed, notches]).toEqual([step, order, true, 0]);
+      }
+    }
+  });
+
+  it('takes a parallel drag reported on alternate ticks as a drag', () => {
+    for (const step of [8, 19]) {
+      for (const lead of [1, 2]) {
+        const { tracker, finger } = fakeCanvas({ right: true, wheel: true });
+        const { state } = tracker;
+        finger(1, 'down', 130, 500);
+        finger(2, 'down', 130, 540);
+        tracker.commit(TICK);
+        let smoothed = false;
+        let notches = 0;
+        for (let i = 1; i <= 12; i++) {
+          const id = i % 2 === 1 ? lead : 3 - lead;
+          finger(id, 'move', 130 + i * step, id === 1 ? 500 : 540);
+          tracker.commit(TICK);
+          smoothed ||= state.stroke.secondary;
+          notches += Math.abs(state.notches);
+        }
+        expect([step, lead, smoothed, notches]).toEqual([step, lead, true, 0]);
+      }
+    }
+  });
+
+  it('gives a pinch against a still thumb the same notches whichever finger is the thumb', () => {
+    const totals = [1, 2].map((thumb) => {
+      const { tracker, finger } = fakeCanvas({ right: true, wheel: true });
+      const { state } = tracker;
+      finger(1, 'down', 200, 100);
+      finger(2, 'down', 260, 100);
+      tracker.commit(TICK);
+      const way = thumb === 1 ? 1 : -1;
+      let x = thumb === 1 ? 260 : 200;
+      let notches = 0;
+      for (let i = 0; i < 12; i++) {
+        x += way * 20;
+        finger(3 - thumb, 'move', x, 100);
+        tracker.commit(TICK);
+        notches += state.notches;
+      }
+      return notches;
+    });
+    // Spread, the wheel rolled away.
+    expect(totals[0]).toBeLessThan(0);
+    expect(totals[1]).toBe(totals[0]);
+  });
+
+  it('gives no notches when both fingers of a pinch move on together', () => {
+    for (const order of [1, 2]) {
+      const { tracker, finger } = fakeCanvas({ right: true, wheel: true });
+      const { state } = tracker;
+      const at = { 1: 100, 2: 160 };
+      const move = (id: 1 | 2, by: number): void => {
+        at[id] += by;
+        finger(id, 'move', at[id], 100);
+      };
+      finger(1, 'down', at[1], 100);
+      finger(2, 'down', at[2], 100);
+      tracker.commit(TICK);
+      // Apart first, so that it is the wheel.
+      move(1, -40);
+      move(2, 40);
+      for (let i = 0; i < 4; i++) tracker.commit(TICK);
+      let notches = 0;
+      for (let i = 0; i < 5; i++) {
+        // A tick falls between the two reports.
+        for (const id of [order, 3 - order] as (1 | 2)[]) {
+          move(id, 60);
+          tracker.commit(TICK);
+          notches += Math.abs(state.notches);
+        }
+      }
+      expect([order, notches]).toEqual([order, 0]);
+    }
+  });
+
+  it('keeps the last of a pinch that lifts before the next tick', () => {
+    for (const movers of [[1], [2], [1, 2], [2, 1]] as (1 | 2)[][]) {
+      for (const lifter of [1, 2] as const) {
+        for (const how of ['up', 'cancel'] as const) {
+          const { tracker, finger } = fakeCanvas({ right: true, wheel: true });
+          const { state } = tracker;
+          const at = { 1: 100, 2: 200 };
+          const move = (id: 1 | 2, x: number): void => {
+            at[id] = x;
+            finger(id, 'move', x, 100);
+          };
+          finger(1, 'down', at[1], 100);
+          finger(2, 'down', at[2], 100);
+          tracker.commit(TICK);
+          move(1, 60);
+          move(2, 240);
+          tracker.commit(TICK);
+          // Apart by 80 more, and gone before any tick has seen it.
+          for (const id of movers) {
+            move(id, at[id] + ((id === 1 ? -1 : 1) * 80) / movers.length);
+          }
+          finger(lifter, how, at[lifter], 100);
+          tracker.commit(TICK);
+          const reported = state.notches;
+          finger(lifter === 1 ? 2 : 1, how, at[lifter === 1 ? 2 : 1], 100);
+          tracker.commit(TICK);
+          expect([movers, lifter, how, reported, state.notches]).toEqual([
+            movers,
+            lifter,
+            how,
+            -2,
+            0,
+          ]);
+        }
+      }
+    }
+  });
+
   it('takes a pinch against a still thumb as the wheel, once the thumb has had its turn', () => {
     const { tracker, finger } = fakeCanvas({ right: true, wheel: true });
     const { state } = tracker;
@@ -774,13 +925,13 @@ describe('pointer tracker', () => {
     tracker.commit(TICK);
     let notches = 0;
     let pressed = false;
-    for (const x of [180, 200, 240, 280]) {
+    for (const x of [180, 200, 240, 280, 300, 320]) {
       finger(2, 'move', x, 100);
       tracker.commit(TICK);
       notches += state.notches;
       pressed ||= state.down;
     }
-    // From 200, where it was believed, to 280.
+    // From 240, where it was believed once the thumb had been waited for, to 320.
     expect([notches, pressed]).toEqual([-2, false]);
   });
 

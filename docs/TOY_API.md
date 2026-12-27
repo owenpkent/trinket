@@ -247,8 +247,9 @@ corner of the toy:
   `inside` says nothing about it: it is false unless some other pointer is over
   the canvas just then. If your toy waits for the cursor to be over the canvas
   before it heeds the wheel, wait for `inside || stepped`. If it gives the
-  wheel to whatever is under the cursor, look at `stepped` first and give
-  these to the toy as a whole: the button says what it changes, and must
+  wheel to whatever is under the cursor, look at `stepped` first: notches with
+  it set are for what you declared the wheel as, and never for what is under a
+  pointer, even one holding a dial. The button says what it changes, and must
   change that.
 
 Two fingers on the toy do the same with no button. Moved together they are the
@@ -259,9 +260,15 @@ toward. Down and up again with neither having gone anywhere, they are a right
 click. In a toy that names only `right`, two fingers are the right button the
 moment the second one lands, so it can be held still.
 
-Two fingers moved at once are still reported one after the other, so nothing is
-decided until both have been heard from, or one has been heard from twice
-running. That is one report later than it might be.
+Two fingers moved at once are still reported one after the other, so a report is
+only noted, and what the pair is doing is decided once a tick from where both
+fingers are by then. It waits until both have been heard from, or, since a thumb
+held still says nothing, until one has waited three ticks for the other. So a
+gesture is read up to a tick late, and a pinch against a still thumb up to about
+50ms late, both when it starts and at each step after. A pinch already read as
+the wheel is measured once more as a finger lifts, so its end is reported too.
+A flick that is over before the pair has been read, shorter than the wait, does
+nothing.
 
 What this asks of a toy:
 
@@ -279,29 +286,14 @@ Hovering has no finger: `inside` is false once the finger lifts.
 
 With a mouse none of this is shown, and the pointer is exactly as it was.
 
-#### Known faults
+#### The wheel buttons
 
-Found in review, reproduced, and not yet fixed. Both are in Chrome with a phone
-emulated: no real phone has been tried.
+A button turns one notch as it is pressed, and repeats while it is held. A click
+from a keyboard or a script, which has no press before it, is a notch of its
+own, and the click that follows a pointer's press is not counted again.
 
-- **A two-finger drag that starts slowly and then speeds up can be taken for
-  the wheel.** Two fingers moved 4 pixels, then 16 or more at a step, change
-  what the wheel changes and do not do what the right button does. A drag that
-  is brisk from the start, or slow throughout, is read correctly. The cause is
-  that "heard from" is remembered from the slow start: on the next report one
-  finger has jumped ahead and the pair is taken as whole when it is half. The
-  fix under consideration is to decide once a tick from both fingers' latest
-  positions, and not on each report.
-- **A wheel button can turn a Sand Table dial.** With a finger held on one of
-  its dials, or a mouse resting over one, Shape turns that dial and leaves the
-  figure alone. After the dial is let go, Shape changes the figure as it
-  should. `sand-table` looks at what is under the pointer before it looks at
-  `stepped`, and it is the only toy here with both a wheel button and a wheel
-  that goes by position.
-- **A wheel button can miscount a click in two rare sequences.** Enter pressed
-  within half a second of a touch on the same button being cancelled is
-  ignored. A mouse press that leaves the button, waits more than half a
-  second, and comes back to let go is two notches.
+All of this has been tried only in Chrome with a phone emulated, and by the
+tests: no real phone has been tried.
 
 ## Controls
 

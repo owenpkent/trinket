@@ -36,6 +36,7 @@ export default defineToy({
   tags: ['2d', 'simulation', 'calm'],
   accent: '#58c47c',
   surface: '2d',
+  mouse: { right: 'Pour', wheel: { label: 'Speed' } },
   tickRate: 60,
   panel: 'dials',
   controls: [

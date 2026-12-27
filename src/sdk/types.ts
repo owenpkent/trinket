@@ -182,7 +182,9 @@ export interface Pointer {
    * screen, and not from a wheel or from fingers on the toy. The finger that
    * pressed them is not on the canvas, so `x, y` are only where a pointer last
    * was, and `inside` is true only if some other pointer is over the canvas
-   * just then. Look at this first, and give such notches to the toy as a whole.
+   * just then. Look at this first: notches with `stepped` set are for what the
+   * toy declares its wheel as in `mouse`, and never for whatever is under a
+   * pointer, however it is being held.
    */
   stepped: boolean;
 }
