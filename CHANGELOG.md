@@ -232,6 +232,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Hourglasses no longer look as if they are always running. Each frame had a
+  third pillar at the back, dead centre, and seen through an empty glass it ran
+  down the neck like a thread of sand. The frame now has its two side pillars
+  only, so nothing but sand shows in the neck.
+
 - A toy whose controls start along the bottom was built at one size and resized
   a frame later, once the dock had been measured. The controls are now made and
   measured first, and the same is done when the window changes size and when

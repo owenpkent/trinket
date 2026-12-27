@@ -882,13 +882,11 @@ export default defineToy({
       g.front.width = sw;
       g.front.height = sh;
 
-      // Behind the sand: the pillar at the back, seen through the glass, and
-      // the faint tint of the glass itself.
+      // Behind the sand: only the faint tint of the glass itself. The frame has
+      // no pillar at the back, because one seen through the neck reads as a
+      // thread of sand that never stops.
       const b = context(g.back);
       b.translate(sw / 2, sh / 2);
-      b.globalAlpha = 0.5;
-      paintPillar(b, 0, -g.hi / 2 - t, g.hi / 2 + ry, r);
-      b.globalAlpha = 1;
       tracePath(b, g, half, neck);
       const tint = b.createLinearGradient(-half, 0, half, 0);
       // Thick glass darkens and cools what is seen through it, most where the
