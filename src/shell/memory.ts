@@ -11,6 +11,7 @@ import { snapToStep } from './range';
  * nothing here may throw, and nothing read back is trusted.
  */
 const LAST_TOY = 'trinket:last-toy';
+const SOUND = 'trinket:sound';
 // A key for each control and not one for the toy, or a second tab would write its
 // own idea of every control over a change made in the first.
 const settingsOf = (toyId: string): string => `trinket:settings:${toyId}:`;
@@ -55,6 +56,11 @@ export function recallPanel(toyId: string, standard: PanelStyle, room: Room = 'r
 export function rememberPanel(toyId: string, style: PanelStyle, room: Room = 'roomy'): void {
   write(panelOf(toyId, room), style);
 }
+
+/** Whether the sound is on, for every toy. It is until someone switches it off. */
+export const recallSound = (): boolean => read(SOUND) !== 'off';
+
+export const rememberSound = (on: boolean): void => write(SOUND, on ? '' : 'off');
 
 /** The id of the toy that was open last, or '' for the shelf. */
 export const lastToy = (): string => read(LAST_TOY);

@@ -12,6 +12,16 @@
 let shared: AudioContext | null | undefined;
 /** A resume() is in flight. Asking again would only queue another promise. */
 let waking = false;
+/** Whether the user has the sound switched off, for every toy and every knob. */
+let off = false;
+
+/** For the shell. Off is at once, also for what is still ringing. */
+export function setSound(on: boolean): void {
+  off = !on;
+  if (off) void shared?.suspend().catch(() => undefined);
+  // Woken now, or the first sound after it would be the one that is dropped.
+  else if (shared) audio();
+}
 
 /** Whether the user has clicked or pressed a key on the page yet. */
 function activated(): boolean {
@@ -31,10 +41,11 @@ function activated(): boolean {
  * call, and if the context is not running it asks it to resume, once at a
  * time. Either way the toy should drop that sound rather than queue it: a
  * suspended context keeps its clock still, and everything queued would play at
- * once when it wakes. Also null where there is no Web Audio at all, as under
- * the tests.
+ * once when it wakes. Also null while the user has the sound switched off, and
+ * where there is no Web Audio at all, as under the tests.
  */
 export function audio(): AudioContext | null {
+  if (off) return null;
   if (shared === undefined) {
     if (typeof AudioContext === 'undefined') {
       shared = null;

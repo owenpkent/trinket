@@ -23,14 +23,15 @@ All notable changes to this project are documented here. The format follows
   any toy that offers sound, and `setVolume()`, which glides a toy's output
   gain so turning the volume down also quiets sounds already ringing.
 - **Newton's Cradle**: a row of chrome balls on strings, clacking from the
-  moment it opens. Pull a ball aside and let go, pull two, or brush the cursor
-  through one with no button at all; a throw strikes harder than a drop. One
-  ball in sends one out and two in send two, and each wheel notch taps an end
-  ball. Steel, brass or glass, three to seven balls, and an air control. Once
-  you have touched it, every hit clacks, as loud as it was hard, so a long
-  swing fades as it runs down; each finish rings its own way, steel bright and
-  short, brass warmer, glass a long high tink. A Volume slider takes it down
-  to silence. The swing it opens with stays silent.
+  moment it opens. Pull a ball aside and let go, or pull two; a throw strikes
+  harder than a drop. Only a click takes hold of a ball: a cursor passing over
+  the row leaves it alone. One ball in sends one out and two in send two, and
+  each wheel notch taps an end ball. Steel, brass or glass, three to seven
+  balls, and an air control that goes down to no friction at all, where the
+  swing never stops. Once you have touched it, every hit clacks, as loud as it
+  was hard, so a long swing fades as it runs down; each finish rings its own
+  way, steel bright and short, brass warmer, glass a long high tink. A Volume
+  slider takes it down to silence. The swing it opens with stays silent.
 - **Zen Garden**: sand raked into crisp, lit grooves. Drag a rake through it
   and the grains pile up beside each tine; cross an old stroke and it is
   erased, as it would be. The wheel adds and removes tines, right-drag smooths
@@ -92,24 +93,33 @@ All notable changes to this project are documented here. The format follows
   so the pattern opens and folds; right-drag turns it by hand. The wheel sets how
   many points there are, from 3 to 16. Six sets of colours. It opens with a figure
   and draws on by itself while nobody does, which "Draw by itself" turns off.
-- **Liquid Light**: dyed oil and dyed water in a dish on a lamp, as projected behind
-  bands in the 1960s. The two never mix: the oil keeps its round, dark edges while
-  the dyes in the water marble into each other. Move to stir, hold the left button to
-  pour, and hold the right one to press the glass, which spreads the liquid until you
-  let go. The wheel picks one of eight bottles. Three dishes: backlit, a warm
-  projector full of round drops, and two dishes shining on one wall. Left alone, the
-  lamp keeps it moving, a drop falls in now and then, and colour seeps in where the
-  dish has been stirred flat.
+- **Liquid Light**: dyed oil and dyed water in a dish on a lamp, as projected
+  behind bands in the 1960s. The two never mix: the oil keeps its round, dark
+  edges while the dyes marble into raised, lit folds. Hold the left button to
+  pour and stir, and hold the right one to press the glass, which spreads the
+  liquid until you let go. A cursor passing over with no button held leaves it
+  alone. With Stir turned on, the left button stirs without pouring. The wheel
+  picks one of eight bottles. Three dishes: backlit, a warm projector full of
+  round drops, and two dishes shining on one wall. Left alone, the lamp keeps
+  it moving, a drop falls in now and then, and colour seeps in where the dish
+  has been stirred flat.
 - **Render targets** in the SDK: `createRenderTarget()` and `createRenderPair()`,
   textures of floating-point numbers to draw into and read back, for toys that
   simulate on the graphics chip.
-- **Three panel styles**: a toy's controls are a column at the side, a bar along
-  the bottom, or a row of dials, and a switch on the panel picks one for each toy,
-  which is remembered. The panel used to lie over the toy; now the toy makes room
-  for it. In the column every choice is a button in view, and every slider has
-  minus and plus buttons, so nothing needs a drag. A dial turns by dragging, by
-  the wheel, or by a click on either half. A toy names the style it starts with in
-  `panel`.
+- **Three panel styles**: a toy's controls are a column at the side, a bar
+  along the bottom, or a row of dials, and a switch on the panel picks one for
+  each toy, which is remembered. The panel used to lie over the toy; now the
+  toy makes room for it. In the column every choice is a button in view, and
+  every slider has minus and plus buttons, so nothing needs a drag. A dial
+  turns by dragging, by the wheel, or by a click on either half. It clicks from
+  mark to mark, holding against the hand and then springing over, and lights
+  the mark it lands on. There is one for every position where there are few,
+  and about ten where there are many. The brass dials of Sand Table and
+  Hourglasses do the same. Each position clicks softly. The SDK gains
+  `createDetent()` and `knobClick()` for a knob that a toy draws itself. A toy
+  names the style it starts with in `panel`.
+- **A sound switch**: the speaker in the bar over every toy turns all sound off and
+  on with one click, of the toys and of the knobs, and stays as it was left.
 - Zen Garden comes raked, and Falling Sand's floor carries on, where hiding the
   controls or widening the window uncovers more of them. Bubble Wrap keeps what
   is popped in the part that a smaller window or the controls leave out of view.

@@ -400,7 +400,18 @@ vec3 dish(vec2 u, float blur) {
   float there = smoothstep(0.0, 0.12, steep);
   float rim = (d - 0.5 * s) / (mix(1.5, 4.2, side) * s + blur), glint = (d - 7.0 * s) / (2.2 * s + blur);
   c *= 1.0 - mix(0.62, 0.95, side) * exp(-rim * rim) * there;
-  return c + 0.22 * exp(-glint * glint) * (1.0 - side) * there * light;
+  c += 0.22 * exp(-glint * glint) * (1.0 - side) * there * light;
+  // Oil stands up from the dish: lit on the shoulder toward the lamp, and shading the
+  // water on its far side.
+  float beside = max(-d, 0.0) / (13.0 * s), shoulder = exp(-max(d, 0.0) / (15.0 * s)) * oil * there;
+  c *= 1.0 - 0.45 * exp(-beside * beside) * (1.0 - oil) * side * there;
+  c *= 1.0 + 0.35 * shoulder * dot(-n, normalize(vec2(-0.7, 0.7)));
+  // The dye has folds, lit from the same side. Measured over a share of the dish and not
+  // of the grid, so Fine detail does not flatten them.
+  vec2 e = vec2(-1.0, 1.0) * 0.0037 / wide;
+  vec3 fold = mix(texture(uWater, u - e).rgb - texture(uWater, u + e).rgb,
+                  texture(uOil, u - e).rgb - texture(uOil, u + e).rgb, oil);
+  return c * (1.0 + clamp(0.3 * dot(fold, vec3(1.0)), -0.22, 0.22));
 }
 
 void main() {

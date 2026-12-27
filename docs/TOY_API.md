@@ -284,6 +284,11 @@ the column. A style the user picks is kept for the kind of window it was picked 
 upright, on its side, or roomier than either. So a phone has one for each way up,
 and neither touches what a desktop window has.
 
+A dial clicks from mark to mark and never rests between. A range with 11 positions or
+fewer has a mark for each, and so does one that counts in ones up to 16. Any other has
+about ten, spaced from its default, and the steps between are there in the bar and the
+column. So a coarser `step` is the way to choose the positions yourself.
+
 On a touch screen the controls are 44px tall, so a dock is taller there than the
 same dock under a mouse. The bar at the top keeps to its 60 pixels there too.
 
@@ -343,11 +348,22 @@ little-endian `0xAABBGGRR` layout that `ImageData` uses, so a CPU sim can index 
 and write straight into a `Uint32Array` view of the pixel buffer. `falling-sand`
 is the worked example.
 
+`createDetent(at, clicks)` is how a knob you draw yourself should move. Give its
+`update(dt, rest, hand)` the position it has clicked to and where the hand has turned
+it, and draw it at `shown`: it holds, and springs over to the next position.
+`clickOver(hand, rest)` says which click that is. `glint` is 1 as it lands and fades,
+for lighting the mark. Call `knobClick(up)` when a hand turns it to another position,
+for the sound. It needs no volume control of yours. Sand Table and Hourglasses do all
+this for their brass dials.
+
 ## Sound
 
 Toys are silent unless they have a reason not to be. A toy that makes a sound
 must make it only in answer to the pointer, and must offer a control that
 takes it down to nothing.
+
+The speaker in the bar over every toy switches all sound off and on. While it is off
+`audio()` returns null, so a toy that drops its sounds then has nothing more to do.
 
 ```ts
 import { audio } from '@sdk';

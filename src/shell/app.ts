@@ -22,6 +22,7 @@ import {
 import { createPanel, panelForRoom, roomOf, type Room } from './panel';
 import { downloadPicture } from './picture';
 import { routeId } from './route';
+import { renderSoundButton, startSound } from './sound-switch';
 
 /**
  * The shell: a shelf of toys, and a stage that runs one at a time.
@@ -42,6 +43,7 @@ export function startApp(root: HTMLElement): void {
   // Puts the open toy's controls right for the window as it is now.
   let settlePanel: (() => void) | null = null;
   const nowOpen = trackToy();
+  startSound();
 
   const teardown = (): void => {
     host?.dispose();
@@ -285,7 +287,7 @@ function renderToyChrome(
   reset.title = 'Restore defaults, forget your settings and start over';
   reset.addEventListener('click', onReset);
 
-  bar.append(back, title, spacer);
+  bar.append(back, title, spacer, renderSoundButton());
 
   // Only the desktop build can pin itself above other windows.
   if (isDesktop()) {
