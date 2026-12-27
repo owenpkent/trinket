@@ -62,10 +62,12 @@ All notable changes to this project are documented here. The format follows
   they carry down a crumb at a time to a larder; right-drag to pour sand, a
   different colour each pour, and they dig out what it buried. Once a seventh
   of the ground is hollow they carry the hills back down into the oldest
-  tunnels, yours too once they are dug and its own are used up, so there is
-  always another to dig. One ant in four keeps house and wanders the rooms.
-  Ants, speed (also on the wheel), four kinds of sand, digging off, and Shake
-  it, which caves the tunnels in and leaves the layers sagging where they fell.
+  tunnels, yours too once they are dug and its own are used up, and dig new
+  ones in their place. (Known fault: left to itself for an hour or two, a
+  colony can run out of hill to fill with, and then it stops digging.) One ant
+  in four keeps house and wanders the rooms. Ants, speed (also on the wheel),
+  four kinds of sand, digging off, and Shake it, which caves the tunnels in
+  and leaves the layers sagging where they fell.
 - **Hourglasses**: three brass-capped hourglasses of different heights on a
   dark wooden table, each already pouring at a different stage. A glass that
   runs out waits a moment and turns itself over, so the sand never stops
