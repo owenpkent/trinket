@@ -157,7 +157,10 @@ interface Path {
   room: Room | null;
   /** Its head is still creeping. */
   growing: boolean;
-  /** Never to be filled in: there was no sand to do it with. */
+  /**
+   * Not to be filled in for now: there was no sand to do it with. The next
+   * tunnel that is finished brings some up, and then it may be tried again.
+   */
   kept: boolean;
   /** A finger drew it, and not the colony. */
   drawn: boolean;
@@ -421,7 +424,10 @@ export function createColony(width: number, height: number, rng: Rng): Colony {
     for (let x = width - 2; x >= 0; x--) skin[x] = Math.min(skin[x], skin[x + 1] + 2);
     mouth.fill(0);
     hole.fill(0);
-    for (let x = 0; x < width; x++) if (top[x] - skin[x] > 4) hole[x] = 1;
+    // A hole goes down into the ground. The foot of a cliff that scooping left
+    // in a hill is far under that line too, and taken for a hole it would keep
+    // the ants off all the sand beside it.
+    for (let x = 0; x < width; x++) if (top[x] - skin[x] > 4 && top[x] > ground[x]) hole[x] = 1;
     // A way in is one even while sand lies in it.
     for (const path of paths) {
       if (!path.shaft) continue;
@@ -869,6 +875,8 @@ export function createColony(width: number, height: number, rng: Rng): Colony {
   const finish = (head: Head, room: boolean): void => {
     const { path } = head;
     path.growing = false;
+    // There is new spoil on the hills, to try again with.
+    for (const other of paths) other.kept = false;
     heads.splice(heads.indexOf(head), 1);
     const end = path.xs.length - 1;
     if (path.shaft) {
@@ -1022,6 +1030,9 @@ export function createColony(width: number, height: number, rng: Rng): Colony {
   /** A tunnel with nothing growing from it is to be filled in again. */
   const fillIn = (path: Path): void => {
     job = { path, done: false };
+    // Whether there is sand for it is not yet known: what the last job found
+    // is no answer, and the first look at the hills for this one will say.
+    hillsLeft = true;
     // A stub is left where it joined the tunnel it grew from. A drawn one grew
     // from nothing.
     for (let k = path.xs.length - 1; k >= (path.drawn ? 0 : 5); k--) {
@@ -1087,8 +1098,12 @@ export function createColony(width: number, height: number, rng: Rng): Colony {
             !path.kept &&
             path.xs.length > 8,
         ) ?? paths.find((path) => path.drawn && path.kids === 0 && !path.kept && !unfinished(path));
-      if (old) fillIn(old);
-      return;
+      // With nothing to fill in, the colony digs on: a little more hollow is
+      // better than ants with nothing to do, and it brings sand up.
+      if (old) {
+        fillIn(old);
+        return;
+      }
     }
     let shafts = 0;
     for (const path of paths) if (path.shaft) shafts++;

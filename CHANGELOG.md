@@ -63,11 +63,10 @@ All notable changes to this project are documented here. The format follows
   different colour each pour, and they dig out what it buried. Once a seventh
   of the ground is hollow they carry the hills back down into the oldest
   tunnels, yours too once they are dug and its own are used up, and dig new
-  ones in their place. (Known fault: left to itself for an hour or two, a
-  colony can run out of hill to fill with, and then it stops digging.) One ant
-  in four keeps house and wanders the rooms. Ants, speed (also on the wheel),
-  four kinds of sand, digging off, and Shake it, which caves the tunnels in
-  and leaves the layers sagging where they fell.
+  ones in their place; when there is no tunnel they can fill in, they dig on
+  regardless. One ant in four keeps house and wanders the rooms. Ants, speed
+  (also on the wheel), four kinds of sand, digging off, and Shake it, which
+  caves the tunnels in and leaves the layers sagging where they fell.
 - **Aquarium**: a planted tank of tropical fish that fills the window, swimming
   from the moment it opens. Neon tetras and tiger barbs in shoals, two
   angelfish, gouramis under the surface, guppies, and catfish working the
