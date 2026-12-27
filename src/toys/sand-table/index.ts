@@ -1400,6 +1400,8 @@ export default defineToy({
         // The wheel clicks a dial round one detent at a time.
         const step = Math.round(over.norm * over.detents) - pointer.notches;
         turnTo(over, clamp(step, 0, over.detents));
+        // A hand holding it drags on from here, or it would pull the dial back.
+        over.turn = over.norm;
         over.flash = 1;
         dialMoved(over);
         busy = true;

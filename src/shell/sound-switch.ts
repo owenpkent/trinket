@@ -4,9 +4,17 @@ import { recallSound, rememberSound } from './memory';
 /** Milliseconds a browser is given to start its audio again. */
 const WAKES = 150;
 
+/**
+ * Whether the sound is on now. Storage only carries it between launches: it can
+ * refuse a write, or hold what another tab chose, and a speaker drawn from it
+ * would then disagree with what can be heard.
+ */
+let on = true;
+
 /** Put the sound back to how it was left. */
 export function startSound(): void {
-  setSound(recallSound());
+  on = recallSound();
+  setSound(on);
 }
 
 /**
@@ -26,7 +34,6 @@ export function renderSoundButton(): HTMLButtonElement {
       <path class="sound-cross" d="M10.8 6.3l3.4 3.4M14.2 6.3l-3.4 3.4" />
     </svg>
   `;
-  let on = recallSound();
   const show = (): void => {
     button.setAttribute('aria-pressed', String(on));
     button.title = on ? 'Sound is on. Click for silence' : 'Sound is off. Click to turn it on';
