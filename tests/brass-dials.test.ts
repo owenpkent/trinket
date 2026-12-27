@@ -48,3 +48,34 @@ describe('the brass dials click from mark to mark under the hand', () => {
     expect(new Set(seen).size).toBe(seen.length);
   });
 });
+
+/** The label before the wheel, after one notch up with the dial held still, and later. */
+const wheelWhileHeld = (toy: ToyDefinition, name: string): string[] => {
+  const run = runToy(toy);
+  run.tick(5);
+  const { value, x, y } = labelOf(run, name);
+  run.event('move', x, y - 40, 0);
+  run.event('down', x, y - 40, 1);
+  run.tick();
+  run.wheel(-1);
+  const turned = labelOf(run, name).value;
+  run.tick(5);
+  const held = labelOf(run, name).value;
+  run.event('up', x, y - 40, 0);
+  run.tick(5);
+  expect(labelOf(run, name).value).toBe(held);
+  return [value, turned, held];
+};
+
+describe('the wheel turns a brass dial that is being held', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    [sandTable, 'SPEED'],
+    [hourglasses, 'TIME'],
+  ])('and it stays turned: $name', (toy, name) => {
+    const [before, turned, held] = wheelWhileHeld(toy, name);
+    expect(turned).not.toBe(before);
+    expect(held).toBe(turned);
+  });
+});

@@ -16,7 +16,10 @@ const farm = (seed = 5, ants = 80, width = 520, height = 320): Colony => {
 const run = (colony: Colony, seconds: number, speed = 4, digging = true): void => {
   for (let n = 0; n < seconds * 60; n++) colony.step(1 / 60, speed, digging);
 };
-/** Every grain there is: those lying still, those in the air and those in an ant's jaws. */
+/**
+ * Every grain there is: those lying still, those in the air and those in an ant's
+ * jaws. A shake must be tested with no ant packing, whose load is counted apart.
+ */
 const grains = (colony: Colony): number =>
   colony.sand.reduce((sum, tone) => sum + (tone ? 1 : 0), 0) +
   colony.looseCount +
@@ -66,6 +69,26 @@ describe('the colony', () => {
       before = colony.sand.slice();
       // The hills stay under the lid.
       expect(Math.min(...colony.skin)).toBeGreaterThan(15);
+    }
+  });
+
+  it('goes on working after more tunnels are drawn than it would dig itself', () => {
+    const colony = farm(5, 80, 250, 180);
+    for (const y of [85, 105, 125, 145, 165]) {
+      for (let x = 10; x < 240; x += 10) {
+        colony.carve(x, y, x + 10, y);
+        colony.step(1 / 60, 1, true);
+      }
+      colony.carved();
+      run(colony, 1 / 6, 1);
+    }
+    run(colony, 240);
+    let before = colony.sand.slice();
+    for (let stretch = 0; stretch < 4; stretch++) {
+      run(colony, 120);
+      expect(changed(before, colony.sand)).toBeGreaterThan(200);
+      expect(colony.ants.some((ant) => ant.task !== 'idle')).toBe(true);
+      before = colony.sand.slice();
     }
   });
 
@@ -178,6 +201,30 @@ describe('the colony', () => {
     expect(visited).toBe(true);
   });
 
+  it('holds only so much of a long drag, and still digs where it went', () => {
+    const colony = farm();
+    const [x0, x1, y] = [200, 320, 270];
+    let most = 0;
+    for (let pass = 0; pass < 200; pass++) {
+      colony.carve(pass % 2 ? x1 : x0, y, pass % 2 ? x0 : x1, y);
+      most = Math.max(most, colony.trail);
+    }
+    expect(most).toBeLessThanOrEqual(512);
+    colony.carved();
+    expect(colony.trail).toBe(0);
+    const open = (): number => {
+      let count = 0;
+      for (let x = x0 + 10; x < x1 - 10; x++) {
+        for (let dy = -3; dy <= 3; dy++)
+          if (colony.sand[(y + dy) * colony.width + x] === 0) count++;
+      }
+      return count;
+    };
+    const furrow = open();
+    run(colony, 240);
+    expect(open()).toBeGreaterThan(furrow + 100);
+  });
+
   it('opens its ways in again after sand is poured over them', () => {
     const colony = farm();
     expect(waysIn(colony).length).toBeGreaterThan(5);
@@ -194,8 +241,9 @@ describe('the colony', () => {
   it('shakes its tunnels in, keeps every grain, and the ants begin again', () => {
     const colony = farm();
     run(colony, 20);
-    // What is in an ant's jaws when the shake comes is dropped, and is gone.
-    const before = grains(colony) - colony.ants.reduce((sum, ant) => sum + ant.load, 0);
+    // What is in an ant's jaws when the shake comes falls with the rest.
+    expect(colony.ants.some((ant) => ant.task === 'haul' && ant.load > 0)).toBe(true);
+    const before = grains(colony);
     colony.shake();
     expect(colony.shaking).toBe(1);
     for (let n = 0; n < 300 && colony.shaking > 0; n++) colony.step(1 / 60, 1, true);
@@ -304,5 +352,21 @@ describe('the ant farm under a hand', () => {
     const after = toy.picture();
     expect([after.width, after.height]).toEqual([before.width, before.height]);
     expect(Buffer.compare(Buffer.from(after.data), Buffer.from(before.data))).toBe(0);
+  });
+
+  it('keeps what was drawn before the window had settled', () => {
+    const [resized, left] = [true, false].map((resize) => {
+      const toy = runToy(antFarm, { speed: 0 });
+      // The drag is over well inside the first half second.
+      toy.tick(5);
+      across(toy, 600, 1);
+      if (resize) {
+        toy.resize(420, 320);
+        toy.resize(1100, 720);
+      }
+      toy.tick(180);
+      return toy.picture().data;
+    });
+    expect(Buffer.compare(Buffer.from(resized), Buffer.from(left))).toBe(0);
   });
 });

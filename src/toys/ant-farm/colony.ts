@@ -27,6 +27,11 @@ export const MAX_ANTS = 200;
 export const MAX_LOOSE = 4000;
 const MAX_FOOD = 8;
 const MAX_STORES = 90;
+/** Points kept of a finger's way while it is down, before they are thinned. */
+const MAX_STROKE = 512;
+/** Tunnels a finger drew that can still be filled in, and the points of each. */
+const MAX_DRAWN = 24;
+const DRAWN_POINTS = 120;
 /** Morsels in a piece of food. */
 const MORSELS = 26;
 
@@ -154,6 +159,8 @@ interface Path {
   growing: boolean;
   /** Never to be filled in: there was no sand to do it with. */
   kept: boolean;
+  /** A finger drew it, and not the colony. */
+  drawn: boolean;
 }
 
 interface Head {
@@ -202,6 +209,8 @@ export interface Colony {
   carve(x0: number, y0: number, x1: number, y1: number): void;
   /** The finger is lifted. */
   carved(): void;
+  /** Points held of the finger's way while it is down. */
+  readonly trail: number;
   pour(x0: number, y0: number, x1: number, y1: number, radius: number, layer: number): void;
   drop(x: number, y: number, kind: number): void;
   shake(): void;
@@ -278,6 +287,8 @@ export function createColony(width: number, height: number, rng: Rng): Colony {
   let job: { path: Path; done: boolean } | null = null;
   /** Where a finger has been since it came down. */
   const stroke: number[] = [];
+  /** How far apart its points now are at the least. It grows as they are thinned. */
+  let strokeGap = 0;
   /**
    * Places along the tunnels a finger drew, the latest of them. The colony had
    * no use of its own for those tunnels, so ants are sent to look in on them,
@@ -831,6 +842,7 @@ export function createColony(width: number, height: number, rng: Rng): Colony {
       room: null,
       growing: true,
       kept: false,
+      drawn: false,
     };
     if (parent) parent.kids++;
     paths.push(path);
@@ -928,13 +940,96 @@ export function createColony(width: number, height: number, rng: Rng): Colony {
     if (job) pack();
   };
 
+  /** Want open again every tunnel and room there is, all but one. */
+  const reopen = (but: Path): void => {
+    for (const path of paths) {
+      if (path === but) continue;
+      for (let k = 0; k < path.xs.length; k++) {
+        stamp(path.xs[k], path.ys[k], TUNNEL, TUNNEL, OPEN);
+      }
+    }
+    for (const { x, y, rx, ry } of rooms) stamp(x, y, rx, ry, OPEN);
+  };
+
+  /** Whether there is still sand to dig out of a drawn tunnel. */
+  const unfinished = (path: Path): boolean => {
+    const r = Math.floor(TUNNEL) - 1;
+    for (let n = 0; n < path.xs.length; n++) {
+      const cx = Math.floor(path.xs[n]);
+      const cy = Math.floor(path.ys[n]);
+      for (let y = Math.max(0, cy - r); y <= Math.min(height - 1, cy + r); y++) {
+        for (let x = Math.max(0, cx - r); x <= Math.min(width - 1, cx + r); x++) {
+          const i = y * width + x;
+          if (want[i] === OPEN && sand[i] !== 0) return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  /**
+   * Remember what a finger drew, and the way dug to it, as a tunnel that can be
+   * filled in. Without it the sand somebody opened is never taken back, and
+   * enough of it leaves the colony with nothing it may dig.
+   */
+  const remember = (link: number[]): void => {
+    if (stroke.length < 4) return;
+    const xs: number[] = [];
+    const ys: number[] = [];
+    // A scribble that will not go into so few points is taken more coarsely.
+    for (let gap = 2; ; gap *= 1.5) {
+      xs.length = ys.length = 0;
+      for (const line of [stroke, link]) {
+        for (let n = 0; n + 1 < line.length; n += 2) {
+          const ax = line[Math.max(0, n - 2)];
+          const ay = line[Math.max(1, n - 1)];
+          const steps = Math.max(1, Math.ceil(Math.hypot(line[n] - ax, line[n + 1] - ay) / 2));
+          for (let s = 1; s <= steps; s++) {
+            const x = ax + ((line[n] - ax) * s) / steps;
+            const y = ay + ((line[n + 1] - ay) * s) / steps;
+            if (xs.every((px, k) => Math.hypot(px - x, ys[k] - y) >= gap)) {
+              xs.push(x);
+              ys.push(y);
+            }
+          }
+        }
+      }
+      if (xs.length < DRAWN_POINTS) break;
+    }
+    // Both ends, whatever was near them.
+    xs.push(stroke[stroke.length - 2]);
+    ys.push(stroke[stroke.length - 1]);
+    paths.push({
+      xs,
+      ys,
+      parent: null,
+      kids: 0,
+      shaft: false,
+      room: null,
+      growing: false,
+      kept: false,
+      drawn: true,
+    });
+    let drawn = 0;
+    for (const path of paths) if (path.drawn) drawn++;
+    // The oldest is forgotten and stays dug, unless it is being filled just now.
+    if (drawn > MAX_DRAWN) {
+      const old = paths.findIndex((path) => path.drawn && path !== job?.path);
+      paths.splice(old, 1);
+    }
+  };
+
   /** A tunnel with nothing growing from it is to be filled in again. */
   const fillIn = (path: Path): void => {
     job = { path, done: false };
-    // A stub is left where it joined the tunnel it grew from.
-    for (let k = path.xs.length - 1; k >= 5; k--) {
+    // A stub is left where it joined the tunnel it grew from. A drawn one grew
+    // from nothing.
+    for (let k = path.xs.length - 1; k >= (path.drawn ? 0 : 5); k--) {
       stamp(path.xs[k], path.ys[k], TUNNEL + 2, TUNNEL + 2, FILL);
     }
+    // A finger goes where it likes, across ways the colony still uses, and
+    // filling those would shut in all that is beyond them.
+    if (path.drawn) reopen(path);
     if (!path.room) return;
     const { x, y, rx, ry } = path.room;
     stamp(x, y, rx + 1.6, ry + 1.6, FILL);
@@ -981,10 +1076,17 @@ export function createColony(width: number, height: number, rng: Rng): Colony {
     if (heads.length >= clamp(Math.round(ants.length / 22), 2, 6)) return;
     if ((openBelow + todo) / below >= HOLLOW) {
       if (job || heads.length > 0) return;
-      const old = paths.find(
-        (path) =>
-          path.kids === 0 && !path.shaft && !path.growing && !path.kept && path.xs.length > 8,
-      );
+      // Its own first. What was drawn goes only once it has been dug.
+      const old =
+        paths.find(
+          (path) =>
+            !path.drawn &&
+            path.kids === 0 &&
+            !path.shaft &&
+            !path.growing &&
+            !path.kept &&
+            path.xs.length > 8,
+        ) ?? paths.find((path) => path.drawn && path.kids === 0 && !path.kept && !unfinished(path));
       if (old) fillIn(old);
       return;
     }
@@ -1342,6 +1444,46 @@ export function createColony(width: number, height: number, rng: Rng): Colony {
     }
     ant.load = BITE;
     ant.task = 'pack';
+  };
+
+  /** Hold a point of the finger's way, in a fixed space however long it goes on. */
+  const hold = (x: number, y: number): void => {
+    let n = stroke.length;
+    // The last point follows the finger until it is far enough on to stay.
+    if (
+      n >= 4 &&
+      Math.hypot(stroke[n - 2] - stroke[n - 4], stroke[n - 1] - stroke[n - 3]) < strokeGap
+    ) {
+      stroke[n - 2] = x;
+      stroke[n - 1] = y;
+      return;
+    }
+    stroke.push(x, y);
+    n += 2;
+    if (n <= MAX_STROKE * 2) return;
+    // Every other one goes, in place, and the two ends stay.
+    let kept = 0;
+    for (let i = 0; i < n - 2; i += 4) {
+      stroke[kept++] = stroke[i];
+      stroke[kept++] = stroke[i + 1];
+    }
+    stroke[kept++] = x;
+    stroke[kept++] = y;
+    stroke.length = kept;
+    strokeGap = Math.max(2, strokeGap * 2);
+  };
+
+  /** Sand out of an ant's jaws, laid back on top of the column it is in. */
+  const giveBack = (column: number, tone: number): void => {
+    for (let n = 0; n < width; n++) {
+      const x = (column + n) % width;
+      let y = 0;
+      while (y < height && sand[y * width + x] === 0) y++;
+      // Full to the lid: the next column will have it.
+      if (y === 0) continue;
+      setSand((y - 1) * width + x, tone);
+      return;
+    }
   };
 
   const tip = (ant: Ant): void => {
@@ -1853,6 +1995,9 @@ export function createColony(width: number, height: number, rng: Rng): Colony {
     get shaking() {
       return shaking / SHAKE;
     },
+    get trail() {
+      return stroke.length / 2;
+    },
 
     setAnts(count) {
       const wanted = clamp(Math.round(count), 0, MAX_ANTS);
@@ -1932,7 +2077,7 @@ export function createColony(width: number, height: number, rng: Rng): Colony {
         asking = true;
         stamp(x, y, TUNNEL, TUNNEL, OPEN);
         asking = false;
-        stroke.push(x, y);
+        hold(x, y);
         // The fingertip itself goes through the sand at once, and kicks some up.
         for (let dy = -2; dy <= 2; dy++) {
           for (let dx = -2; dx <= 2; dx++) {
@@ -1981,6 +2126,7 @@ export function createColony(width: number, height: number, rng: Rng): Colony {
           }
         }
       }
+      const link: number[] = [];
       if (best >= 0 && least > REACH) {
         const x = stroke[best];
         const y = stroke[best + 1];
@@ -1990,7 +2136,9 @@ export function createColony(width: number, height: number, rng: Rng): Colony {
           stamp(x + ((toX - x) * s) / steps, y + ((toY - y) * s) / steps, TUNNEL, TUNNEL, OPEN);
         }
         asking = false;
+        link.push(x, y, toX, toY);
       }
+      remember(link);
       // Both ends and the middle, of the last four strokes.
       if (stroke.length >= 2) {
         const last = stroke.length - 2;
@@ -2006,6 +2154,7 @@ export function createColony(width: number, height: number, rng: Rng): Colony {
         if (haunts.length > 24) haunts.splice(0, haunts.length - 24);
       }
       stroke.length = 0;
+      strokeGap = 0;
     },
 
     pour(x0, y0, x1, y1, radius, layer) {
@@ -2052,6 +2201,12 @@ export function createColony(width: number, height: number, rng: Rng): Colony {
       for (const field of [toOut, toFood, toStore, toHaunt, toHill, toFill, ...toDigs])
         field.fill(FAR);
       for (const ant of ants) {
+        // What it carries falls with the rest. Food is not sand, and one packing
+        // took only the looser share of its load off the hill.
+        const carried =
+          ant.task === 'haul' ? ant.load : ant.task === 'pack' ? Math.round(ant.load * HAULED) : 0;
+        for (let n = 0; n < carried; n++)
+          giveBack(clamp(Math.floor(ant.x), 0, width - 1), ant.tone);
         ant.load = 0;
         idle(ant, rng.range(0.2, 1.5));
         ant.rest = 0;

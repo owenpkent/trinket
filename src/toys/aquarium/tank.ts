@@ -247,7 +247,7 @@ export interface Tank {
   reshape(aspect: number): void;
 }
 
-export function createTank(aspect: number, rng: Rng): Tank {
+export function createTank(aspect: number, rng: Rng, bubbling = true): Tank {
   let width = 100;
   let height = 100;
   const size = (shape: number): void => {
@@ -317,7 +317,10 @@ export function createTank(aspect: number, rng: Rng): Tank {
     const f: Fish = {
       kind,
       // Its kind's colours are taken in turn, so that two angelfish are not alike.
-      look: fish.reduce((sum, other) => sum + (other.kind === kind ? 1 : 0), 0) % s.looks,
+      // One on its way out has given its colour up.
+      look:
+        fish.reduce((sum, other) => sum + (other.kind === kind && !other.leaving ? 1 : 0), 0) %
+        s.looks,
       x: rng.range(8, width - 8),
       y: 0,
       z: rng.range(0.04, 0.96),
@@ -630,7 +633,7 @@ export function createTank(aspect: number, rng: Rng): Tank {
     shoalThink[kind] = rng.range(3, 8);
   }
   // The air has been on a while.
-  for (let n = 0; n < 300; n++) bubble(1 / 60, true);
+  for (let n = 0; n < 300; n++) bubble(1 / 60, bubbling);
 
   return {
     get width() {
@@ -713,13 +716,32 @@ export function createTank(aspect: number, rng: Rng): Tank {
     },
 
     feed(x0, y0, x1, y1) {
-      const far = Math.hypot(x1 - x0, y1 - y0);
-      if (far === 0) return;
+      if (foodCount === MAX_FOOD) return;
+      // Only the part of the way that is over the glass counts: a hand beside
+      // the tank drops nothing, rather than heaping food against the wall.
+      const dx = x1 - x0;
+      const dy = y1 - y0;
+      let enter = 0;
+      let leave = 1;
+      if (dx !== 0) {
+        enter = Math.max(enter, Math.min(-x0 / dx, (width - x0) / dx));
+        leave = Math.min(leave, Math.max(-x0 / dx, (width - x0) / dx));
+      } else if (x0 < 0 || x0 > width) return;
+      if (dy !== 0) {
+        enter = Math.max(enter, Math.min(-y0 / dy, (height - y0) / dy));
+        leave = Math.min(leave, Math.max(-y0 / dy, (height - y0) / dy));
+      } else if (y0 < 0 || y0 > height) return;
+      const far = Math.hypot(dx, dy) * (leave - enter);
+      if (far <= 0) return;
+      const ax = x0 + dx * enter;
+      const ay = y0 + dy * enter;
+      const bx = x0 + dx * leave;
+      const by = y0 + dy * leave;
       sprinkled += far;
       while (sprinkled >= 2.4) {
         sprinkled -= 2.4;
         const t = 1 - sprinkled / far;
-        drop(lerp(x0, x1, t) + rng.normal() * 0.7, lerp(y0, y1, t) + rng.normal() * 0.7);
+        drop(lerp(ax, bx, t) + rng.normal() * 0.7, lerp(ay, by, t) + rng.normal() * 0.7);
       }
     },
 

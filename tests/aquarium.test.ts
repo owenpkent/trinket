@@ -84,6 +84,14 @@ describe('the tank', () => {
       expect(t.fish.every((f) => f.shown === 1)).toBe(true);
       expect([...t.byDepth].sort((a, b) => b.z - a.z)).toEqual(t.byDepth);
     }
+    // Sent away and asked for again before they have gone.
+    t.setFish(24);
+    run(t, 3);
+    t.setFish(12);
+    t.step(1 / 60, true, 1);
+    t.setFish(24);
+    run(t, 2);
+    expect(new Set(t.fish.filter((f) => f.kind === 2).map((f) => f.look)).size).toBe(2);
     t.setFish(1000);
     expect(t.count).toBe(MAX_FISH);
     // The two angelfish in a tank are not the same colour.
@@ -299,6 +307,33 @@ describe('the aquarium under a hand', () => {
     expect(count(clicked, FLAKE)).toBeGreaterThan(0);
     expect(count(clicked, FLAKE)).toBeLessThanOrEqual(6);
     expect(count(dragged, FLAKE)).toBeGreaterThan(count(clicked, FLAKE));
+  });
+
+  it('drops food only for the part of a drag that is over the glass', () => {
+    const toy = runToy(aquarium);
+    toy.tick(40);
+    const to = (x: number, y: number): number => {
+      toy.event('move', x, y, 1);
+      return count(toy.drawing(), FLAKE);
+    };
+    toy.event('move', 35, 180, 0);
+    toy.event('down', 35, 180, 1);
+    toy.tick();
+    // Out through the side, and then a long way down beside the tank.
+    const out = to(-60, 180);
+    expect(to(-60, 550)).toBeLessThanOrEqual(out);
+    const beside = to(-60, 200);
+    expect(beside).toBeLessThanOrEqual(out);
+    // Back over the glass with the button still held, it sprinkles again.
+    expect(to(300, 200)).toBeGreaterThan(beside + 10);
+  });
+
+  it('opens with still water when the bubbles were left off', () => {
+    const toy = runToy(aquarium, {}, undefined, new Map([['bubbles', false]]));
+    const air = /fillStyle=rgba\(220,250,250,0\.16\)[\s\S]*?\nfill\(\)/;
+    const first = toy.drawing().match(air)?.[0];
+    expect(first).toBeDefined();
+    expect(count(first ?? '', /arc\(/g)).toBe(0);
   });
 
   it('taps the glass with the right button, and feeds nothing', () => {

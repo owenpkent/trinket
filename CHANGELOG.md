@@ -62,10 +62,10 @@ All notable changes to this project are documented here. The format follows
   they carry down a crumb at a time to a larder; right-drag to pour sand, a
   different colour each pour, and they dig out what it buried. Once a seventh
   of the ground is hollow they carry the hills back down into the oldest
-  tunnels, so there is always another to dig. One ant in four keeps house and
-  wanders the rooms. Ants, speed (also on the wheel), four kinds of sand,
-  digging off, and Shake it, which caves the tunnels in and leaves the layers
-  sagging where they fell.
+  tunnels, yours too once they are dug and its own are used up, so there is
+  always another to dig. One ant in four keeps house and wanders the rooms.
+  Ants, speed (also on the wheel), four kinds of sand, digging off, and Shake
+  it, which caves the tunnels in and leaves the layers sagging where they fell.
 - **Aquarium**: a planted tank of tropical fish that fills the window, swimming
   from the moment it opens. Neon tetras and tiger barbs in shoals, two
   angelfish, gouramis under the surface, guppies, and catfish working the
@@ -78,12 +78,12 @@ All notable changes to this project are documented here. The format follows
   lamp down from day to moonlight, and they slow as it goes. Fish, lamp,
   bubbles, and Feed them.
 - **Clouds**: a sky over low hills, with clouds already drifting in it when it
-  opens. Hold the left button to puff up a cloud and draw with it; a slow hand
-  leaves the air still, so the cloud stays where it was put, and a fast one
-  drags the air along and curls it. Keep holding in one place and the cloud
-  grows heavy, darkens underneath and rains itself light again. Right-hold
-  wipes cloud away. What kind of cloud it is goes by how high it is, as in any
-  sky: mist over the hills, heaped cumulus above that, a flock of small puffs
+  opens (unless Clouds was left at 0, which keeps the sky for yours alone).
+  Hold the left button to puff up a cloud and draw with it; a slow hand leaves
+  the air still, so the cloud stays where it was put, and a fast one drags the
+  air along and curls it. Keep holding in one place and the cloud grows heavy,
+  darkens underneath and rains itself light again. Right-hold wipes cloud
+  away. What kind of cloud it is goes by how high it is, as in any sky: mist over the hills, heaped cumulus above that, a flock of small puffs
   higher up, and at the top wisps of ice that the wind combs into fibres. A
   great mass stays a heap at any height, so only what is thin up there turns
   into a flock or a wisp. The sky makes its own of five kinds (heaps, towers
