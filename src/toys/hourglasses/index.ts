@@ -1924,6 +1924,8 @@ export default defineToy({
         // The wheel clicks the dial round one detent at a time.
         const at = timeIndex() - pointer.notches;
         turnTo(clamp(at, 0, TIMES.length - 1));
+        // A hand holding it drags on from here, or it would pull the dial back.
+        dial.turn = dial.norm;
         dial.flash = 1;
       }
       dial.hover = damp(dial.hover, over ? 1 : 0, 18, dt);
