@@ -24,8 +24,9 @@ npm run fuzz -- <target> [seconds]  # route or color; nightly in CI, see CONTRIB
 
 `npm run verify` is the gate. CI additionally runs `prettier --check`, the
 launcher's tests (`python -m unittest discover -s tests`), the production build
-and a no-em-dash scan over the whole tree. Separate workflows run the secret,
-static-analysis and dependency scans, and CodeQL.
+and a no-em-dash scan over the whole tree. A separate workflow runs the secret,
+static-analysis and dependency scans. CodeQL runs from GitHub's default setup,
+so there is no workflow file for it here.
 
 ## Layout
 
@@ -36,7 +37,8 @@ src/toys/     one directory per toy, plus index.ts which registers them
 src-tauri/    the desktop window
 tests/        runs under Node with no DOM. toy-harness.ts runs a real toy in the
               real host with the browser faked. test_run.py covers run.py
-scripts/      icon and social preview generation (see docs/BRAND.md)
+scripts/      icon and social preview generation (see docs/BRAND.md), and the
+              phone layout check behind `npm run phone`
 .github/      CI, the security scans and the scripts behind them
 fuzz/         Jazzer.js targets, seeds and dictionaries (nightly, not a PR gate)
 docs/         TOY_API.md is the reference for everything a toy can do; BRAND.md
@@ -65,7 +67,8 @@ assets/       the source mark, icon.svg, that every icon is generated from
 6. **Mouse only.** No keyboard shortcut may be the only way to do something.
 7. **Sound only in answer to the pointer,** always with a volume control that
    goes down to zero. Use `audio()` from the SDK and see Sound in
-   `docs/TOY_API.md`.
+   `docs/TOY_API.md`. The SDK's `knobClick` is the exception: it needs no control,
+   and the speaker in the bar silences it with everything else.
 8. **No em dashes** anywhere, including code comments and commit messages. Use a
    comma, a colon, parentheses, or a full stop. CI fails on them.
 

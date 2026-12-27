@@ -14,7 +14,7 @@ import { defineToy } from '@sdk';
 export default defineToy({
   id: 'my-toy', // kebab-case, unique, doubles as the route (#/my-toy)
   name: 'My Toy',
-  blurb: 'One sentence. Shows on the shelf card and above the controls.',
+  blurb: 'One sentence. Shows on the shelf card and at the head of the controls column.',
   author: 'your name or handle',
   tags: ['2d', 'calm'], // optional, for filtering later
   accent: '#9ad5c0', // tints the card and the control panel
@@ -35,6 +35,9 @@ export default defineToy({
 `setup` runs once per activation, after the canvas has been sized. Everything the
 toy needs lives in the closure. There are no globals and no shared state between
 toys.
+
+The module is `src/toys/<id>/index.ts`, and it reaches the shelf through two lines in
+`src/toys/index.ts`: an import, and its place in the list there.
 
 ## Lifecycle
 
@@ -63,7 +66,9 @@ when the toy is registered.
 ### Pictures
 
 Every toy has a Save picture button in its bottom right corner. Keep anything to be
-pressed out of there: the SDK's `SAVE_CORNER` is its size in CSS pixels. Beyond that
+pressed out of there: the SDK's `SAVE_CORNER` is its size in CSS pixels. The bar along
+the top lies over the canvas too, 60 CSS pixels deep, and a toy with buttons of its own
+keeps them out from under it. Beyond that
 a toy need do nothing for it: the shell renders once more and saves the canvas as a PNG. That is one reason
 `render` must only draw. If the canvas has things on it that do not belong in a
 picture, return a canvas from `picture()` with what does, at any size, or null if
@@ -105,6 +110,7 @@ ctx.time; // seconds since setup, as a getter
 ctx.pointer; // live pointer state
 ctx.params; // typed reader for your declared controls
 ctx.rng; // seeded, deterministic PRNG
+ctx.surface; // '2d' or 'webgl', as the toy declared
 ctx.c2d; // when surface is '2d'
 ctx.gl; // when surface is 'webgl' (WebGL2)
 ```
@@ -258,6 +264,8 @@ ctx.params.set('speed', 5); // write back; the slider follows
 
 Reading an id you did not declare throws with a message naming the id. That is
 deliberate: a typo in a param name is otherwise a silent `NaN` three frames later.
+`onAction` is the one that does not check: it takes any id, so a mistyped one is a
+handler that never runs.
 
 Add a `help` string to any control and it becomes a tooltip. Use it for the one
 setting whose name is not self-explanatory, not for all of them.
@@ -300,7 +308,7 @@ So the canvas changes size whenever the panel is shown, hidden or moved. A
 `resize()` that starts the toy afresh would lose what the user has made, and so
 would one that drops whatever is out of view for the moment. Test it with a size
 smaller and back again, with something made at the far edge: `tests/drawings.test.ts`
-does this for the toys that keep a drawing. In the smallest window, 420 by 320, a
+does this for several of the toys that keep a drawing. In the smallest window, 420 by 320, a
 dock leaves a canvas only 140 high, and the bar at the top covers 60 of that.
 
 ### Guidelines that keep the panel usable
@@ -351,7 +359,9 @@ is the worked example.
 `createDetent(at, clicks)` is how a knob you draw yourself should move. Give its
 `update(dt, rest, hand)` the position it has clicked to and where the hand has turned
 it, and draw it at `shown`: it holds, and springs over to the next position.
-`clickOver(hand, rest)` says which click that is. `glint` is 1 as it lands and fades,
+`clickOver(hand, rest)` says which click that is. The detent works along the scale, 0
+to 1, with `clicks` the number of steps from end to end, and `clickOver` counts in
+clicks, so give it both positions multiplied by `clicks`. `glint` is 1 as it lands and fades,
 for lighting the mark. Call `knobClick(up)` when a hand turns it to another position,
 for the sound. It needs no volume control of yours. Sand Table and Hourglasses do all
 this for their brass dials.
@@ -383,7 +393,8 @@ everything queued plays at once when the context wakes. Connect through a
 `GainNode` of your own and disconnect that in `dispose`; never close the shared
 context. Call `setVolume(gain, volume, last)` from `update` every tick, so
 that turning the volume down also quiets sounds already ringing; it glides
-over a few milliseconds, so the change does not click.
+over a few milliseconds, so the change does not click. `volume` is 0 to 1, and it
+returns the value to pass as `last` on the next tick.
 `bubble-wrap` is the worked example: its pops are filtered noise and a short
 falling tone, synthesised per pop, with no audio files. `newtons-cradle` adds
 two things worth copying: one sound a tick for the hardest of many collisions,

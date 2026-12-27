@@ -18,7 +18,7 @@ Expect an acknowledgement within a few days.
 Trinket runs entirely offline. It makes no network requests, and the desktop
 build grants its webview a single native permission: setting the window always
 on top. The only thing it stores is which toy was open, how each toy's controls
-were set and how its panel is laid out. That stays in the browser's or the
+were set, how its panel is laid out and whether sound is on. That stays in the browser's or the
 desktop window's local storage, and is checked against what the toy declares
 before it is used. It writes a file only when Save picture is pressed, as an
 ordinary download.

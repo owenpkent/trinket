@@ -83,7 +83,8 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
 | **Aquarium**        | A planted tank of tropical fish. Click to feed them, right-click to tap the glass, wheel for the lamp.   |
 | **Clouds**          | A sky to sculpt: wisps high up, heaps lower, mist on the hills. Hold to puff, hold on for rain.          |
 
-Every toy is one file plus, at most, its shaders or its simulation. That is on purpose: the interesting
+Every toy is one folder: an entry file plus, where it needs them, its shaders, its simulation or
+its drawing code. That is on purpose: the interesting
 part of this project is that adding the next toy should take an afternoon.
 
 ## Design rules
@@ -100,7 +101,9 @@ criteria a new toy is judged against.
    no settings you must configure before it does anything.
 4. **Quiet.** Dark by default, no notifications, nothing that blinks for
    attention. A toy may make a sound only in answer to your hand, and always
-   with a slider down to silence. It is meant to sit in the corner of a screen
+   with a slider down to silence. The click of a dial is the one sound with no
+   slider, and the speaker in the bar above a toy switches every sound off. It
+   is meant to sit in the corner of a screen
    while you think.
 
 ## Running it
@@ -126,7 +129,8 @@ app window that `run.py` opens has a temporary browser profile, so it starts
 afresh each time.
 
 The controls sit beside the toy, as a column, a bar or a row of dials. Pick one with
-the switch on the panel: each toy remembers its own.
+the switch on the panel: each toy remembers its own. Sand Table and Drawing Gears
+draw all their controls themselves, so they have no panel.
 
 The site also opens on a phone or a tablet. The shelf and the controls fit the
 screen and a finger, and the panel starts along the bottom when the phone is
