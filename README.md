@@ -56,6 +56,10 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
     <td width="50%"><img src="docs/media/aquarium.png" alt="Aquarium" /></td>
     <td width="50%"><img src="docs/media/aquarium-night.png" alt="Aquarium, with the lamp turned down" /></td>
   </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/clouds.png" alt="Clouds" /></td>
+    <td width="50%"><img src="docs/media/clouds-rain.png" alt="Clouds, with towers raining at sunset" /></td>
+  </tr>
 </table>
 
 ## What is on the shelf
@@ -77,6 +81,7 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
 | **Liquid Light**    | Dyed oil and water over a lamp, as at a 1960s concert. Stir it, pour from a bottle, press the glass.     |
 | **Ant Farm**        | A colony digs sand between two panes. Draw a tunnel and they dig it, click to feed, right-drag to pour.  |
 | **Aquarium**        | A planted tank of tropical fish. Click to feed them, right-click to tap the glass, wheel for the lamp.   |
+| **Clouds**          | A sky to sculpt: wisps high up, heaps lower, mist on the hills. Hold to puff, hold on for rain.          |
 
 Every toy is one file plus, at most, its shaders or its simulation. That is on purpose: the interesting
 part of this project is that adding the next toy should take an afternoon.

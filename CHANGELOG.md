@@ -77,6 +77,25 @@ All notable changes to this project are documented here. The format follows
   and they scatter, and a finger held there keeps them off. The wheel turns the
   lamp down from day to moonlight, and they slow as it goes. Fish, lamp,
   bubbles, and Feed them.
+- **Clouds**: a sky over low hills, with clouds already drifting in it when it
+  opens. Hold the left button to puff up a cloud and draw with it; a slow hand
+  leaves the air still, so the cloud stays where it was put, and a fast one
+  drags the air along and curls it. Keep holding in one place and the cloud
+  grows heavy, darkens underneath and rains itself light again. Right-hold
+  wipes cloud away. What kind of cloud it is goes by how high it is, as in any
+  sky: mist over the hills, heaped cumulus above that, a flock of small puffs
+  higher up, and at the top wisps of ice that the wind combs into fibres. A
+  great mass stays a heap at any height, so only what is thin up there turns
+  into a flock or a wisp. The sky makes its own of five kinds (heaps, towers
+  that stand into the wisps with an anvil and rain from a dark base, flocks,
+  mares' tails, and layers, now and then as a bank of fog), a bit of each or
+  the one that Sky asks for, swelling up a puff at a time and thinning away
+  again. The vapour is a small texture on the graphics chip that slides with
+  the wind, so a cloud keeps its shape for minutes; the picture is made from
+  it every frame and lit by counting the cloud between each pixel and the sun.
+  Hour turns the sun from sunrise over noon to sunset, and on to a moon and
+  stars. Hour, wind (either way), the width of a puff (also on the wheel), how
+  many clouds the sky makes, which kind, and Clear sky. It makes no sound.
 - **Hourglasses**: three brass-capped hourglasses of different heights on a
   dark wooden table, each already pouring at a different stage. A glass that
   runs out waits a moment and turns itself over, so the sand never stops
