@@ -64,9 +64,11 @@ All notable changes to this project are documented here. The format follows
   of the ground is hollow they carry the hills back down into the oldest
   tunnels, yours too once they are dug and its own are used up, and dig new
   ones in their place; when there is no tunnel they can fill in, they dig on
-  regardless. One ant in four keeps house and wanders the rooms. Ants, speed
-  (also on the wheel), four kinds of sand, digging off, and Shake it, which
-  caves the tunnels in and leaves the layers sagging where they fell.
+  regardless. (Known fault: in a very small farm a colony can still come to a
+  stop, with every ant idle or only the hills changing.) One ant in four keeps
+  house and wanders the rooms. Ants, speed (also on the wheel), four kinds of
+  sand, digging off, and Shake it, which caves the tunnels in and leaves the
+  layers sagging where they fell.
 - **Aquarium**: a planted tank of tropical fish that fills the window, swimming
   from the moment it opens. Neon tetras and tiger barbs in shoals, two
   angelfish, gouramis under the surface, guppies, and catfish working the
