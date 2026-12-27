@@ -16,10 +16,6 @@ file against [the toy API](docs/TOY_API.md).
 
 Small, well-understood, and you can see it working within an hour.
 
-**Kaleidoscope** `2d`
-Mirror the pointer trail into six or twelve wedges. Trivially simple and
-disproportionately satisfying. The interesting decision is how the trail fades.
-
 **Gravity Wells** `2d`
 Particles orbiting a cursor that attracts them. Everyone has written this; the
 version worth having is the one where the trails are beautiful and the particles
@@ -41,9 +37,8 @@ shading, not the simulation.
 
 **Reaction Diffusion** `webgl`
 Gray-Scott on the GPU: paint seeds with the mouse and watch coral, spots or maze
-patterns grow. Two channels in a texture and a ping-pong pass. Needs render
-targets, which the SDK does not wrap yet, so expect an SDK issue to fall out of
-this one.
+patterns grow. Two channels in a texture and a ping-pong pass. The SDK's
+render pairs are made for it.
 
 **Flocking** `2d`
 Boids that follow the cursor at a distance and scatter when you hold the button.
@@ -52,7 +47,7 @@ mechanical. A spatial grid keeps it above a few hundred birds.
 
 **Slime Mould** `webgl`
 Physarum: agents that deposit a trail and steer toward it. Produces networks
-nothing else does. Same render-target requirement as reaction diffusion.
+nothing else does. Render pairs again, as for reaction diffusion.
 
 **Snow Globe** `2d`
 Shake it and the snow swirls. The trick is that real snow globe motion is
@@ -68,8 +63,8 @@ Worth doing, but expect to fight something.
 
 **Ink in Water** `webgl`
 Stable fluids: advect a dye field through a velocity field the cursor stirs. The
-best-looking toy on this list, and the one most likely to eat a weekend. Needs
-multiple passes and render targets.
+one most likely to eat a weekend. Liquid Light already stirs dye this way, so this
+one has to bring what that lacks: depth, and ink that falls and curls.
 
 **Soap Film** `webgl`
 An iridescent bubble surface you can stretch and pop. Thin-film interference is a
@@ -98,9 +93,5 @@ forever.
 Things the platform needs that are not a new toy. Look for the `sdk`
 and `shell` labels.
 
-- **Render targets in the SDK.** Three toys on this list need ping-pong
-  framebuffers. Right now each would hand-roll it.
-- **A screenshot button.** Save the canvas to a PNG. Awkward in the desktop
-  build, which is exactly why it belongs in the shell rather than in a toy.
 - **A shelf that is not one flat grid** once there are more than about a dozen
   toys.

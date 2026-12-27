@@ -44,14 +44,15 @@ All notable changes to this project are documented here. The format follows
   any toy that offers sound, and `setVolume()`, which glides a toy's output
   gain so turning the volume down also quiets sounds already ringing.
 - **Newton's Cradle**: a row of chrome balls on strings, clacking from the
-  moment it opens. Pull a ball aside and let go, pull two, or brush the cursor
-  through one with no button at all; a throw strikes harder than a drop. One
-  ball in sends one out and two in send two, and each wheel notch taps an end
-  ball. Steel, brass or glass, three to seven balls, and an air control. Once
-  you have touched it, every hit clacks, as loud as it was hard, so a long
-  swing fades as it runs down; each finish rings its own way, steel bright and
-  short, brass warmer, glass a long high tink. A Volume slider takes it down
-  to silence. The swing it opens with stays silent.
+  moment it opens. Pull a ball aside and let go, or pull two; a throw strikes
+  harder than a drop. Only a click takes hold of a ball: a cursor passing over
+  the row leaves it alone. One ball in sends one out and two in send two, and
+  each wheel notch taps an end ball. Steel, brass or glass, three to seven
+  balls, and an air control that goes down to no friction at all, where the
+  swing never stops. Once you have touched it, every hit clacks, as loud as it
+  was hard, so a long swing fades as it runs down; each finish rings its own
+  way, steel bright and short, brass warmer, glass a long high tink. A Volume
+  slider takes it down to silence. The swing it opens with stays silent.
 - **Zen Garden**: sand raked into crisp, lit grooves. Drag a rake through it
   and the grains pile up beside each tine; cross an old stroke and it is
   erased, as it would be. The wheel adds and removes tines, right-drag smooths
@@ -73,6 +74,51 @@ All notable changes to this project are documented here. The format follows
   that sweeps once round, heaping sand ahead of it and combing the tray fresh
   behind.
   Drag a dial up or down to turn it, or click it round with the wheel.
+- **Ant Farm**: a colony between two panes of glass, digging from the moment it
+  opens. Ants bite sand out of a tunnel a mouthful at a time, carry it up and
+  tip it past the crest of a hill as loose grains, so the hills show the colours
+  of the layers it came from. Drag a finger through the sand and it leaves a
+  furrow at once, which the ants put before their own digging: they tunnel to
+  it, widen it and keep looking in on it afterwards. Click to drop food, which
+  they carry down a crumb at a time to a larder; right-drag to pour sand, a
+  different colour each pour, and they dig out what it buried. Once a seventh
+  of the ground is hollow they carry the hills back down into the oldest
+  tunnels, yours too once they are dug and its own are used up, and dig new
+  ones in their place. (Known fault: left to itself for an hour or two, a
+  colony can run out of hill to fill with, and then it stops digging.) One ant
+  in four keeps house and wanders the rooms. Ants, speed (also on the wheel),
+  four kinds of sand, digging off, and Shake it, which caves the tunnels in
+  and leaves the layers sagging where they fell.
+- **Aquarium**: a planted tank of tropical fish that fills the window, swimming
+  from the moment it opens. Neon tetras and tiger barbs in shoals, two
+  angelfish, gouramis under the surface, guppies, and catfish working the
+  gravel, among tape grass, sword plants and a piece of driftwood, with an air
+  stone bubbling in the corner. A fish cannot slide sideways: it turns round and
+  swims, and its tail beats faster the faster it goes. Click to drop a pinch of
+  food, or drag to sprinkle a trail of it, and they race for it; what reaches
+  the gravel is cleared up by those that live there. Right-click taps the glass
+  and they scatter, and a finger held there keeps them off. The wheel turns the
+  lamp down from day to moonlight, and they slow as it goes. Fish, lamp,
+  bubbles, and Feed them.
+- **Clouds**: a sky over low hills, with clouds already drifting in it when it
+  opens (unless Clouds was left at 0, which keeps the sky for yours alone).
+  Hold the left button to puff up a cloud and draw with it; a slow hand leaves
+  the air still, so the cloud stays where it was put, and a fast one drags the
+  air along and curls it. Keep holding in one place and the cloud grows heavy,
+  darkens underneath and rains itself light again. Right-hold wipes cloud
+  away. What kind of cloud it is goes by how high it is, as in any sky: mist over the hills, heaped cumulus above that, a flock of small puffs
+  higher up, and at the top wisps of ice that the wind combs into fibres. A
+  great mass stays a heap at any height, so only what is thin up there turns
+  into a flock or a wisp. The sky makes its own of five kinds (heaps, towers
+  that stand into the wisps with an anvil and rain from a dark base, flocks,
+  mares' tails, and layers, now and then as a bank of fog), a bit of each or
+  the one that Sky asks for, swelling up a puff at a time and thinning away
+  again. The vapour is a small texture on the graphics chip that slides with
+  the wind, so a cloud keeps its shape for minutes; the picture is made from
+  it every frame and lit by counting the cloud between each pixel and the sun.
+  Hour turns the sun from sunrise over noon to sunset, and on to a moon and
+  stars. Hour, wind (either way), the width of a puff (also on the wheel), how
+  many clouds the sky makes, which kind, and Clear sky. It makes no sound.
 - **Hourglasses**: three brass-capped hourglasses of different heights on a
   dark wooden table, each already pouring at a different stage. A glass that
   runs out waits a moment and turns itself over, so the sand never stops
@@ -106,13 +152,40 @@ All notable changes to this project are documented here. The format follows
   lines, and the next one drawn after that replaces the first. A small window
   shows one side of the bench at a time, at a size that can be read and pressed.
   The research behind it is in `docs/SPIROGRAPHS.md`.
-- **Three panel styles**: a toy's controls are a column at the side, a bar along
-  the bottom, or a row of dials, and a switch on the panel picks one for each toy,
-  which is remembered. The panel used to lie over the toy; now the toy makes room
-  for it. In the column every choice is a button in view, and every slider has
-  minus and plus buttons, so nothing needs a drag. A dial turns by dragging, by
-  the wheel, or by a click on either half. A toy names the style it starts with in
-  `panel`.
+- **Kaleidoscope**: ribbons of colour woven between mirrors. Move to draw, with no
+  button at all, or hold the left button for a line that is bolder and lasts
+  longer. A line thins to a hair as it goes, and a quick flick leaves a thinner
+  mark that is gone sooner. The mirrors stand still while what is inside turns,
+  so the pattern opens and folds; right-drag turns it by hand. The wheel sets how
+  many points there are, from 3 to 16. Six sets of colours. It opens with a figure
+  and draws on by itself while nobody does, which "Draw by itself" turns off.
+- **Liquid Light**: dyed oil and dyed water in a dish on a lamp, as projected
+  behind bands in the 1960s. The two never mix: the oil keeps its round, dark
+  edges while the dyes marble into raised, lit folds. Hold the left button to
+  pour and stir, and hold the right one to press the glass, which spreads the
+  liquid until you let go. A cursor passing over with no button held leaves it
+  alone. With Stir turned on, the left button stirs without pouring. The wheel
+  picks one of eight bottles. Three dishes: backlit, a warm projector full of
+  round drops, and two dishes shining on one wall. Left alone, the lamp keeps
+  it moving, a drop falls in now and then, and colour seeps in where the dish
+  has been stirred flat.
+- **Render targets** in the SDK: `createRenderTarget()` and `createRenderPair()`,
+  textures of floating-point numbers to draw into and read back, for toys that
+  simulate on the graphics chip.
+- **Three panel styles**: a toy's controls are a column at the side, a bar
+  along the bottom, or a row of dials, and a switch on the panel picks one for
+  each toy, which is remembered. The panel used to lie over the toy; now the
+  toy makes room for it. In the column every choice is a button in view, and
+  every slider has minus and plus buttons, so nothing needs a drag. A dial
+  turns by dragging, by the wheel, or by a click on either half. It clicks from
+  mark to mark, holding against the hand and then springing over, and lights
+  the mark it lands on. There is one for every position where there are few,
+  and about ten where there are many. The brass dials of Sand Table and
+  Hourglasses do the same. Each position clicks softly. The SDK gains
+  `createDetent()` and `knobClick()` for a knob that a toy draws itself. A toy
+  names the style it starts with in `panel`.
+- **A sound switch**: the speaker in the bar over every toy turns all sound off and
+  on with one click, of the toys and of the knobs, and stays as it was left.
 - Zen Garden comes raked, and Falling Sand's floor carries on, where hiding the
   controls or widening the window uncovers more of them. Bubble Wrap keeps what
   is popped in the part that a smaller window or the controls leave out of view.
@@ -184,6 +257,11 @@ All notable changes to this project are documented here. The format follows
   regenerate everything from `assets/icon.svg`.
 
 ### Fixed
+
+- Hourglasses no longer look as if they are always running. Each frame had a
+  third pillar at the back, dead centre, and seen through an empty glass it ran
+  down the neck like a thread of sand. The frame now has its two side pillars
+  only, so nothing but sand shows in the neck.
 
 - A fingertip on the top edge of a toy no longer presses Shelf. A browser sends
   a touch to the nearest thing that answers a click, and the canvas was not one,

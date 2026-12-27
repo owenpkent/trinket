@@ -8,7 +8,11 @@ import {
   lerp,
   smoothstep,
   wrap,
+  clickOver,
+  createDetent,
+  knobClick,
   type ToyInstance,
+  type Detent,
 } from '@sdk';
 
 /** Sand colours: the flat colour, as 0..255 channels. */
@@ -37,8 +41,8 @@ const RIDGE = 0.62;
 const GRIP = 1;
 /** The ball is this big, and the groove is stamped at least this often. */
 const BALL = 8.5;
-const MIN_BALL = 5;
-const MAX_BALL = 14;
+const MIN_BALL = 5.5;
+const MAX_BALL = 13.5;
 const STAMP_STEP = 2.5;
 
 /** Smoothing brush (right-drag), radius and per-stamp strength. */
@@ -77,8 +81,9 @@ const TOOLBAR = 0.09;
 /** The dials turn through 270 degrees, from the lower left round over the top. */
 const DIAL_START = 0.75 * Math.PI;
 const DIAL_SWEEP = 1.5 * Math.PI;
-/** CSS pixels of upward drag that turn a dial from one end to the other. */
+/** CSS pixels of upward drag from one end of a dial to the other, and the least for a click. */
 const DIAL_DRAG = 220;
+const DIAL_APART = 12;
 /** The slowest and fastest the ball runs, as multiples of its natural pace. */
 const MIN_PACE = 0.25;
 /** The positions of the Figures and Sand selector dials, in order. */
@@ -181,15 +186,18 @@ function tri(s: number): number {
   return (2 / Math.PI) * Math.asin(0.985 * Math.sin(s));
 }
 
-/** A brass dial beside the tray. `norm` is its setting, 0 to 1 along the scale. */
+/**
+ * A brass dial beside the tray. `norm` is its setting, 0 to 1 along the scale,
+ * and always on one of its detents.
+ */
 interface Dial {
   label: string;
   norm: number;
-  /** The setting as drawn: it eases after the real one, so a click settles. */
-  shown: number;
+  /** Where the hand has turned it to, which can be between two detents. */
+  turn: number;
+  /** How it moves as drawn: it gives under the hand, and springs from click to click. */
+  feel: Detent;
   detents: number;
-  /** Whether it rests only on its detents. */
-  snap: boolean;
   x: number;
   y: number;
   held: boolean;
@@ -315,19 +323,13 @@ export default defineToy({
     let seenPetals = 0;
 
     /** The dials, top to bottom: Speed, Petals, Drift. */
-    const makeDial = (
-      label: string,
-      norm: number,
-      detents: number,
-      snap: boolean,
-      text: () => string,
-    ): Dial => ({
+    const makeDial = (label: string, norm: number, detents: number, text: () => string): Dial => ({
       text,
       label,
       norm,
-      shown: norm,
+      turn: norm,
+      feel: createDetent(norm, detents),
       detents,
-      snap,
       x: 0,
       y: 0,
       held: false,
@@ -336,36 +338,36 @@ export default defineToy({
       flash: 0,
       scale: document.createElement('canvas'),
     });
-    const at = (dial: Dial): number => Math.round(dial.shown * dial.detents);
-    const speedDial = makeDial('SPEED', 0.5, 16, false, () => {
-      const v = MIN_PACE * (MAX_PACE / MIN_PACE) ** speedDial.shown;
+    const at = (dial: Dial): number => Math.round(dial.norm * dial.detents);
+    const speedDial = makeDial('SPEED', 0.5, 8, () => {
+      const v = MIN_PACE * (MAX_PACE / MIN_PACE) ** speedDial.norm;
       return `${v < 1 ? v.toFixed(2) : v.toFixed(1)}x`;
     });
-    const petalDial = makeDial('PETALS', 0, 12, true, () => {
+    const petalDial = makeDial('PETALS', 0, 12, () => {
       const k = at(petalDial);
       return k === 0 ? 'AUTO' : `${k}`;
     });
-    const figureDial = makeDial('FIGURES', 0, 3, true, () => FIGURE_NAMES[at(figureDial)]);
-    const driftDial = makeDial('DRIFT', 0.5, 20, false, () => {
-      return `${Math.round(driftDial.shown * 100)}%`;
+    const figureDial = makeDial('FIGURES', 0, 3, () => FIGURE_NAMES[at(figureDial)]);
+    const driftDial = makeDial('DRIFT', 0.5, 10, () => {
+      return `${Math.round(driftDial.norm * 100)}%`;
     });
-    // 40 seconds, on a scale from 2 to 90 that runs evenly in ratio.
-    const morphDial = makeDial('MORPH', Math.log(20) / Math.log(45), 20, false, () => {
-      return `${Math.round(2 * 45 ** morphDial.shown)}s`;
+    // 40 seconds, on a scale from 2.5 to 80 that doubles every two detents.
+    const morphDial = makeDial('MORPH', 8 / 10, 10, () => {
+      return `${Math.round(2.5 * 32 ** morphDial.norm)}s`;
     });
-    // Six minutes, on a scale from off to ten minutes in quarter minutes.
-    const everyDial = makeDial('EVERY', 24 / 40, 40, true, () => {
-      const v = at(everyDial) * 15;
+    // Six minutes, on a scale from off to ten minutes, minute by minute.
+    const everyDial = makeDial('EVERY', 6 / 10, 10, () => {
+      const v = at(everyDial) * 60;
       if (v === 0) return 'OFF';
       return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`;
     });
-    const fadeDial = makeDial('FADE', 0.4, 20, false, () => {
-      return `${Math.round(fadeDial.shown * 100)}%`;
+    const fadeDial = makeDial('FADE', 0.4, 10, () => {
+      return `${Math.round(fadeDial.norm * 100)}%`;
     });
-    const ballDial = makeDial('BALL', (BALL - MIN_BALL) / (MAX_BALL - MIN_BALL), 18, false, () => {
-      return (MIN_BALL + (MAX_BALL - MIN_BALL) * ballDial.shown).toFixed(1);
+    const ballDial = makeDial('BALL', (BALL - MIN_BALL) / (MAX_BALL - MIN_BALL), 8, () => {
+      return (MIN_BALL + (MAX_BALL - MIN_BALL) * ballDial.norm).toFixed(1);
     });
-    const sandDial = makeDial('SAND', 0, 5, true, () => SAND_KEYS[at(sandDial)].toUpperCase());
+    const sandDial = makeDial('SAND', 0, 5, () => SAND_KEYS[at(sandDial)].toUpperCase());
     /** Two columns: how it moves on the left, the rest beside it. */
     const dials: readonly Dial[] = [
       speedDial,
@@ -393,8 +395,8 @@ export default defineToy({
     const petalsNow = (): number => Math.round(petalDial.norm * petalDial.detents);
     const driftNow = (): number => driftDial.norm;
     const figuresNow = (): string => FIGURE_KEYS[Math.round(figureDial.norm * figureDial.detents)];
-    const morphNow = (): number => 2 * 45 ** morphDial.norm;
-    const everyNow = (): number => Math.round(everyDial.norm * everyDial.detents) * 15;
+    const morphNow = (): number => 2.5 * 32 ** morphDial.norm;
+    const everyNow = (): number => Math.round(everyDial.norm * everyDial.detents) * 60;
     const fadeNow = (): number => fadeDial.norm;
     const ballNow = (): number => MIN_BALL + (MAX_BALL - MIN_BALL) * ballDial.norm;
     const sandNow = (): string => SAND_KEYS[Math.round(sandDial.norm * sandDial.detents)];
@@ -1340,6 +1342,14 @@ export default defineToy({
       }
     };
 
+    /** The hand has turned a dial to one of its detents, perhaps the one it was on. */
+    const turnTo = (dial: Dial, detent: number): void => {
+      const norm = detent / dial.detents;
+      if (norm === dial.norm) return;
+      knobClick(norm > dial.norm);
+      dial.norm = norm;
+    };
+
     /** The last press was on a dial or the button, wherever the hand is by now. */
     let pressedControl = false;
 
@@ -1348,7 +1358,10 @@ export default defineToy({
       const over = pointer.inside ? dialAt(pointer.x, pointer.y) : null;
       // A press lands where the button went down, not where the hand is by now.
       const grabbed = pointer.pressed ? dialAt(pointer.pressX, pointer.pressY) : null;
-      if (grabbed) grabbed.held = true;
+      if (grabbed) {
+        grabbed.held = true;
+        grabbed.turn = grabbed.norm;
+      }
       const { stroke } = pointer;
       const overButton = (x: number, y: number): boolean =>
         Math.hypot(x - wipeButton.x, y - wipeButton.y) < dialR * 1.1;
@@ -1371,28 +1384,25 @@ export default defineToy({
           busy = true;
           // Drag up to turn it up and down to turn it down, as dials on a
           // screen usually do. Sideways does nothing, so the hand can wander.
-          // The whole scale is DIAL_DRAG pixels of travel, fine enough to set
-          // carefully.
-          const travel = (stroke.fromY - stroke.toY) / (DIAL_DRAG * ctx.dpr);
-          dial.norm = clamp(dial.norm + travel, 0, 1);
-          if (!pointer.primary) {
-            dial.held = false;
-            // A detented dial settles on its nearest click when let go.
-            if (dial.snap) dial.norm = Math.round(dial.norm * dial.detents) / dial.detents;
-          }
+          // It clicks from detent to detent on the way.
+          const whole = Math.max(DIAL_DRAG, DIAL_APART * dial.detents);
+          const travel = (stroke.fromY - stroke.toY) / (whole * ctx.dpr);
+          dial.turn = clamp(dial.turn + travel, 0, 1);
+          turnTo(dial, clickOver(dial.turn * dial.detents, Math.round(dial.norm * dial.detents)));
+          if (!pointer.primary) dial.held = false;
           dialMoved(dial);
         }
         dial.hover = damp(dial.hover, dial === over ? 1 : 0, 18, dt);
         dial.press = damp(dial.press, dial.held ? 1 : 0, 26, dt);
         dial.flash = damp(dial.flash, 0, 8, dt);
-        const target =
-          dial.snap && !dial.held ? Math.round(dial.norm * dial.detents) / dial.detents : dial.norm;
-        dial.shown = damp(dial.shown, target, 30, dt);
+        dial.feel.update(dt, dial.norm, dial.held ? dial.turn : dial.norm);
       }
       if (pointer.notches !== 0 && over) {
         // The wheel clicks a dial round one detent at a time.
         const step = Math.round(over.norm * over.detents) - pointer.notches;
-        over.norm = clamp(step, 0, over.detents) / over.detents;
+        turnTo(over, clamp(step, 0, over.detents));
+        // A hand holding it drags on from here, or it would pull the dial back.
+        over.turn = over.norm;
         over.flash = 1;
         dialMoved(over);
         busy = true;
@@ -1454,16 +1464,19 @@ export default defineToy({
       c2d.globalAlpha = 1;
       c2d.drawImage(dialBase, dial.x - mid, dial.y - mid);
       c2d.drawImage(dial.scale, dial.x - mid, dial.y - mid);
-      // The run of the scale that is turned on, in lit brass. It brightens
-      // under the hand, and when the dial moves by itself; there is no ring.
-      const a = dialAngle(dial.shown);
-      const lit = Math.max(dial.hover, dial.press, dial.flash);
-      c2d.strokeStyle = `rgba(240,200,120,${0.55 + 0.35 * lit})`;
-      c2d.lineWidth = 2 * u;
-      c2d.lineCap = 'round';
-      c2d.beginPath();
-      c2d.arc(dial.x, dial.y, dialR * 1.2, DIAL_START, Math.max(DIAL_START + 0.001, a));
-      c2d.stroke();
+      // The mark on the body is all that points: no lit arc round the scale.
+      const a = dialAngle(dial.feel.shown);
+      if (dial.feel.glint > 0.02) {
+        // The mark it has just clicked to catches the light for a moment.
+        const to = dialAngle(dial.norm);
+        c2d.strokeStyle = `rgba(255, 226, 160, ${dial.feel.glint})`;
+        c2d.lineWidth = 2.6 * u;
+        c2d.lineCap = 'round';
+        c2d.beginPath();
+        c2d.moveTo(dial.x + Math.cos(to) * dialR * 1.27, dial.y + Math.sin(to) * dialR * 1.27);
+        c2d.lineTo(dial.x + Math.cos(to) * dialR * 1.44, dial.y + Math.sin(to) * dialR * 1.44);
+        c2d.stroke();
+      }
       // The body turns; the cap sinks a little while held.
       const scale = 1 - 0.05 * dial.press;
       c2d.save();
@@ -1480,7 +1493,9 @@ export default defineToy({
       c2d.textAlign = 'center';
       c2d.textBaseline = 'middle';
       const y = dial.y + dialR * 1.62;
-      c2d.fillStyle = 'rgba(224, 180, 106, 0.66)';
+      // It brightens under the hand, and when the dial moves by itself.
+      const lit = Math.max(dial.hover, dial.press, dial.flash);
+      c2d.fillStyle = `rgba(224, 180, 106, ${0.66 + 0.34 * lit})`;
       // At a narrow width the longest label is wider than the dial's distance
       // from the edge, so it slides in rather than running off the window.
       const text = `${dial.label}  ${value}`;

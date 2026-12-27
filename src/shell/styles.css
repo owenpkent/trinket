@@ -324,6 +324,23 @@ a {
   }
 }
 
+.sound-switch {
+  padding: 0 7px;
+}
+
+.sound-switch path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sound-switch[aria-pressed='true'] .sound-cross,
+.sound-switch[aria-pressed='false'] .sound-waves {
+  display: none;
+}
+
 .chrome-button.is-active {
   border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
   color: color-mix(in srgb, var(--accent) 75%, var(--text));
@@ -721,7 +738,30 @@ a {
   stroke: var(--accent);
 }
 
+.panel-dial-tick {
+  fill: none;
+  stroke: color-mix(in srgb, var(--text) 45%, var(--bg-raised));
+  stroke-width: 1.2;
+  transition:
+    stroke 260ms,
+    stroke-width 260ms;
+}
+
+.panel-dial-home {
+  stroke: var(--text);
+  stroke-width: 2;
+}
+
+/* The mark it stands on: lit at once, and slow to go out behind it. */
+.panel-dial-at {
+  stroke: var(--accent);
+  stroke-width: 2.6;
+  transition-duration: 0ms;
+}
+
 .panel-dial-cap {
+  transform-origin: 32px 32px;
+  transition: transform 110ms;
   fill: color-mix(in srgb, var(--text) 17%, var(--bg-raised));
   stroke: color-mix(in srgb, var(--text) 30%, var(--bg-raised));
 }
@@ -732,7 +772,14 @@ a {
   }
 }
 
+.panel-dial:active .panel-dial-cap {
+  transform: scale(0.95);
+}
+
+/* Over in a few frames, a little past the position and back, or a drag looks like a glide. */
 .panel-dial-mark {
+  transform-origin: 32px 32px;
+  transition: transform 60ms cubic-bezier(0.2, 1.6, 0.4, 1);
   stroke: var(--text);
   stroke-width: 3;
 }

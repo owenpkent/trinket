@@ -1,5 +1,6 @@
+import { clickOver, giveToward, knobClick } from '@sdk';
 import type { Control, PanelStyle, ParamStore, ParamValue, RangeControl } from '@sdk';
-import { nudgeOf, snapToStep, stepOf } from './range';
+import { marksOf, nudged, nudgeOf, placeOf, snapToStep, stepOf } from './range';
 
 /**
  * Renders the control panel for a toy from its declared controls.
@@ -265,6 +266,7 @@ function buildSlider(
   };
   if (!withButtons) return { element: slider, text, show };
 
+  // Finer than a dial's clicks: here is where a value between two of them is set.
   const nudge = (way: number) => (): void =>
     set(snapToStep(control, get() + way * nudgeOf(control)));
   const less = makeButton('panel-button panel-nudge', '\u2212', nudge(-1));
@@ -280,14 +282,19 @@ function buildSlider(
 /** The dial turns through 270 degrees, from the lower left round over the top. */
 const DIAL_FROM = Math.PI * 0.75;
 const DIAL_SWEEP = Math.PI * 1.5;
-/** CSS pixels of drag, up or to the right, from one end of a dial to the other. */
+/**
+ * CSS pixels of drag, up or to the right, from one end of a dial to the other, and
+ * the least from one mark to the next. Any closer and the clicks run together.
+ */
 const DIAL_DRAG = 150;
+const DIAL_APART = 12;
 /** A press that moves less than this, in CSS pixels, is a click. */
 const DIAL_CLICK = 4;
 
 /**
  * A dial. Drag it up or right for more and down or left for less, roll the
- * wheel over it, or click its right or left half for a little more or less.
+ * wheel over it, or click its right or left half for a little more or less. The
+ * marks inside the arc are the positions it clicks between; the default's is brighter.
  */
 function buildDial(control: RangeControl, set: (value: number) => void, get: () => number): Widget {
   const at = (angle: number, r: number): string =>
@@ -296,6 +303,15 @@ function buildDial(control: RangeControl, set: (value: number) => void, get: () 
     const end = DIAL_FROM + DIAL_SWEEP * Math.max(share, 0.004);
     return `M${at(DIAL_FROM, 28)}A28 28 0 ${share > 2 / 3 ? 1 : 0} 1 ${at(end, 28)}`;
   };
+
+  const home = snapToStep(control, control.default);
+  const marks = marksOf(control);
+  const apart = Math.max(DIAL_APART, DIAL_DRAG / Math.max(1, marks.length - 1));
+  const drawn = marks.map((value) => {
+    const angle = DIAL_FROM + DIAL_SWEEP * shareOf(control, value);
+    const kind = value === home ? 'panel-dial-tick panel-dial-home' : 'panel-dial-tick';
+    return `<path class="${kind}" d="M${at(angle, 23)}L${at(angle, 25.4)}" />`;
+  });
 
   const element = document.createElement('div');
   element.className = 'panel-dial';
@@ -308,6 +324,7 @@ function buildDial(control: RangeControl, set: (value: number) => void, get: () 
     <svg viewBox="0 0 64 60" width="62" height="58" aria-hidden="true">
       <path class="panel-dial-track" d="${arc(1)}" />
       <path class="panel-dial-value" />
+      ${drawn.join('')}
       <circle class="panel-dial-cap" cx="32" cy="32" r="21.5" />
       <path class="panel-dial-mark" d="M32 24V14" />
     </svg>
@@ -315,13 +332,30 @@ function buildDial(control: RangeControl, set: (value: number) => void, get: () 
   const text = document.createElement('span');
   text.className = 'panel-readout';
   const filled = element.querySelector('.panel-dial-value');
-  const mark = element.querySelector('.panel-dial-mark');
+  const mark = element.querySelector<SVGElement>('.panel-dial-mark');
+  const ticks = [...element.querySelectorAll('.panel-dial-tick')];
+  let give = 0;
+  /** Point the mark at the value, and a little past it toward a hand that is turning it. */
+  const point = (): void => {
+    const share = shareOf(control, get()) + give;
+    if (mark) mark.style.transform = `rotate(${(share * 270 - 135).toFixed(2)}deg)`;
+  };
+  const letGo = (): void => {
+    held = -1;
+    give = 0;
+    point();
+  };
 
-  const nudge = (way: number): void => set(snapToStep(control, get() + way * nudgeOf(control)));
+  const nudge = (way: number): void => {
+    const next = nudged(control, get(), way);
+    if (next === get()) return;
+    set(next);
+    knobClick(way > 0);
+  };
   let held = -1;
   let fromX = 0;
   let fromY = 0;
-  let fromValue = 0;
+  let fromPlace = 0;
   let moved = false;
   element.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return;
@@ -329,7 +363,7 @@ function buildDial(control: RangeControl, set: (value: number) => void, get: () 
     element.setPointerCapture(held);
     fromX = event.clientX;
     fromY = event.clientY;
-    fromValue = get();
+    fromPlace = placeOf(marks, get());
     moved = false;
   });
   element.addEventListener('pointermove', (event) => {
@@ -338,22 +372,43 @@ function buildDial(control: RangeControl, set: (value: number) => void, get: () 
     const up = fromY - event.clientY;
     if (Math.hypot(right, up) >= DIAL_CLICK) moved = true;
     if (!moved) return;
-    const range = control.max - control.min;
-    set(snapToStep(control, fromValue + ((right + up) / DIAL_DRAG) * range));
+    const last = marks.length - 1;
+    const travel = fromPlace + (right + up) / apart;
+    const hand = Math.min(last, Math.max(0, travel));
+    const rest = placeOf(marks, get());
+    // The click is judged on the travel and the ends applied after. A value
+    // between marks can be nearer an end than the travel a click takes, so a
+    // hand held inside the ends could never pull it there.
+    const to = Math.min(last, Math.max(0, clickOver(travel, rest)));
+    // Left alone until it clicks, so a value from between two marks is not lost.
+    if (to !== rest) {
+      set(marks[to]);
+      knobClick(to > rest);
+    }
+    give = last > 0 ? giveToward(hand, to) / last : 0;
+    point();
   });
   element.addEventListener('pointerup', (event) => {
     if (event.pointerId !== held) return;
-    held = -1;
+    letGo();
     if (moved) return;
     const box = element.getBoundingClientRect();
     nudge(event.clientX < box.left + box.width / 2 ? -1 : 1);
   });
-  element.addEventListener('pointercancel', () => (held = -1));
+  element.addEventListener('pointercancel', letGo);
   element.addEventListener(
     'wheel',
     (event) => {
       event.preventDefault();
-      if (event.deltaY !== 0) nudge(event.deltaY < 0 ? 1 : -1);
+      if (event.deltaY === 0) return;
+      nudge(event.deltaY < 0 ? 1 : -1);
+      if (held === -1) return;
+      // A hand holding it drags on from here, or it would pull the dial back.
+      fromX = event.clientX;
+      fromY = event.clientY;
+      fromPlace = placeOf(marks, get());
+      // And it has been turned already: letting go is not a click as well.
+      moved = true;
     },
     { passive: false },
   );
@@ -372,7 +427,10 @@ function buildDial(control: RangeControl, set: (value: number) => void, get: () 
       text.textContent = readout(control, Number(value));
       element.setAttribute('aria-valuenow', String(value));
       filled?.setAttribute('d', arc(share));
-      mark?.setAttribute('transform', `rotate(${(share * 270 - 135).toFixed(1)} 32 32)`);
+      ticks.forEach((tick, i) =>
+        tick.classList.toggle('panel-dial-at', marks[i] === Number(value)),
+      );
+      point();
     },
   };
 }

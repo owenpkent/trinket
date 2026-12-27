@@ -1,11 +1,16 @@
 import { registerToy } from '@sdk';
 
+import antFarm from './ant-farm';
+import aquarium from './aquarium';
 import bubbleWrap from './bubble-wrap';
+import clouds from './clouds';
 import drawingGears from './drawing-gears';
 import fallingSand from './falling-sand';
 import ferrofluid from './ferrofluid';
 import hourglasses from './hourglasses';
+import kaleidoscope from './kaleidoscope';
 import lavaLamp from './lava-lamp';
+import liquidLight from './liquid-light';
 import newtonsCradle from './newtons-cradle';
 import ripplePool from './ripple-pool';
 import spinner from './spinner';
@@ -30,6 +35,11 @@ for (const toy of [
   sandTable,
   hourglasses,
   drawingGears,
+  kaleidoscope,
+  liquidLight,
+  antFarm,
+  aquarium,
+  clouds,
 ]) {
   registerToy(toy);
 }

@@ -76,7 +76,7 @@ mouse only, no goal, instant, quiet. Beyond that:
 - **It cleans up.** GPU resources freed in `dispose`, no allocation per frame.
 
 Things that will get sent back: keyboard-only interactions, anything with a score
-or a timer, sound that plays on its own or cannot be turned down to silence (see
+or a time limit, sound that plays on its own or cannot be turned down to silence (see
 Sound in the API doc), a toy that takes more than a frame to become playable, and
 anything that reaches into `src/shell` instead of `@sdk`.
 
