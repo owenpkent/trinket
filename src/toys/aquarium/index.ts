@@ -58,7 +58,7 @@ export default defineToy({
     };
 
     const first = glass();
-    const tank = createTank(first.w / first.h, rng);
+    const tank = createTank(first.w / first.h, rng, params.bool('bubbles'));
     tank.setFish(params.num('fish'));
 
     const back = document.createElement('canvas');
