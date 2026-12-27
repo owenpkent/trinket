@@ -10,7 +10,10 @@ options is still open (see [Open decisions](#open-decisions)).
 - The site is at <https://owenpkent.github.io/trinket/>, on GitHub Pages.
 - [`.github/workflows/pages.yml`](../.github/workflows/pages.yml) builds and
   publishes it on every push to `main` that touches the app. Documentation,
-  `src-tauri/` and `run.py` are skipped. A run takes about 40 seconds.
+  `src-tauri/` and `run.py` are skipped. A run takes about 40 seconds. It can
+  also be started by hand from the Actions tab, which is the way to publish a
+  change to the icons alone: the site's favicons are read from
+  `src-tauri/icons/`, and a push that touches nothing else is skipped.
 - Two pushes close together queue and both finish: the workflow never cancels a
   running deploy. Only one can wait, though, so a third push while the second
   is still waiting takes its place, and the second is never published on its
@@ -29,7 +32,7 @@ Very little, which is why every option below is open.
 - `vite.config.ts` sets a relative `base`, so the same build runs at a domain
   root or under a subpath.
 - There is no server side. What the site remembers for a visitor (the toy that
-  was open, each toy's settings and its panel) is in `localStorage` under keys
+  was open, each toy's settings and its panel, and whether sound is on) is in `localStorage` under keys
   that start `trinket:`, and belongs to the address. A picture saved with Save
   picture is an ordinary download and does not.
 

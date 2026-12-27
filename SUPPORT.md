@@ -31,5 +31,5 @@ that can be the graphics driver's own shader log.
 - **Ports to other platforms.** The web build already runs anywhere with WebGL2.
 - **A mobile version.** Everything here is designed around a pointer with a hover
   state and two buttons.
-- **Features with a goal attached.** Scores, timers, achievements and streaks are
+- **Features with a goal attached.** Scores, time limits, achievements and streaks are
   out of scope by design, not by omission.
