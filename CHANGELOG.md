@@ -240,6 +240,11 @@ All notable changes to this project are documented here. The format follows
   down the neck like a thread of sand. The frame now has its two side pillars
   only, so nothing but sand shows in the neck.
 
+- A fingertip on the top edge of a toy no longer presses Shelf. A browser sends
+  a touch to the nearest thing that answers a click, and the canvas was not one,
+  so a tap on Drawing Gears' own Gears button could leave the toy and lose the
+  drawing. The canvas answers now, and a tap stays with what is under the
+  middle of the finger.
 - A toy whose controls start along the bottom was built at one size and resized
   a frame later, once the dock had been measured. The controls are now made and
   measured first, and the same is done when the window changes size and when
