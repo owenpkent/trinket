@@ -297,6 +297,76 @@ export function penAt(ring: Ring, wheel: Outline, reach: number, turn: number, o
   out.y -= reach * Math.cos(out.a);
 }
 
+/** The pieces a roll is measured in, in teeth of the ring. */
+const PIECE = 0.25;
+const MOST_PIECES = 5000;
+/** The last piece of a roll is cut down to this, for a corner may begin inside it. */
+const FINEST = PIECE / 64;
+const before: Place = { x: 0, y: 0, a: 0 };
+const after: Place = { x: 0, y: 0, a: 0 };
+
+/** How far the wheel is seen to move between two turns: its parts, taken together. */
+function motionBetween(ring: Ring, wheel: Outline, from: number, to: number): number {
+  wheelAt(ring, wheel, from, before);
+  wheelAt(ring, wheel, to, after);
+  const spin = (after.a - before.a) * wheel.teeth * Math.SQRT1_2;
+  return Math.hypot(after.x - before.x, after.y - before.y, spin);
+}
+
+/** The motion there is for each radian of `turn`, on average over a whole figure. */
+export function meanMotion(ring: Ring, wheel: Outline): number {
+  const full = lapsOf(ring, wheel.teeth) * TAU;
+  const piece = (TAU * PIECE) / ring.outline.teeth;
+  // A figure of many laps is only sampled, for a new gear must not hold up a frame.
+  const count = Math.min(Math.round(full / piece), MOST_PIECES);
+  let sum = 0;
+  for (let i = 0; i < count; i++) {
+    const from = (i * full) / count;
+    sum += motionBetween(ring, wheel, from, from + piece);
+  }
+  return sum / count / piece;
+}
+
+/** How lively the wheel is at `turn`, where 1 is its average. */
+export function livelinessAt(ring: Ring, wheel: Outline, mean: number, turn: number): number {
+  const half = (TAU * PIECE) / ring.outline.teeth / 2;
+  return motionBetween(ring, wheel, turn - half, turn + half) / (2 * half * mean);
+}
+
+/**
+ * How far to turn for the wheel to move as much as it does in an average `by`.
+ *
+ * At a steady pace along the ring, a gear with corners all but stops on each flat
+ * side and then whips round the corner. So it is the motion that is kept steady.
+ * For round gears the two are the same.
+ */
+export function evenRoll(
+  ring: Ring,
+  wheel: Outline,
+  mean: number,
+  turn: number,
+  by: number,
+): number {
+  let piece = (Math.sign(by) * TAU * PIECE) / ring.outline.teeth;
+  const finest = (TAU * FINEST) / ring.outline.teeth;
+  let left = Math.abs(by) * mean;
+  let gone = 0;
+  if (by === 0) return 0;
+  // Never more than once round, however little there is to see.
+  while (Math.abs(gone) < TAU) {
+    const motion = motionBetween(ring, wheel, turn + gone, turn + gone + piece);
+    if (motion < left) {
+      left -= motion;
+      gone += piece;
+    } else if (Math.abs(piece) <= finest) {
+      return gone + (piece * left) / motion;
+    } else {
+      piece /= 2;
+    }
+  }
+  return gone;
+}
+
 /** The outermost hole is this far in from the rim, and the innermost this share out. */
 const HOLE_EDGE = 5;
 const HOLE_INNER = 0.18;
@@ -323,15 +393,19 @@ export function holesOf(wheel: Outline): number[] {
 
 /** The wheel turns by about this much between two points of a line. */
 const STEP = 0.06;
+/** About how far a line may be from the true curve, between two of its points. */
+const LINE_ERROR = 0.1;
 
 /** Everything one pen would draw before it met its own beginning, worked out once. */
 export interface Figure {
   ring: Ring;
   wheel: Outline;
   reach: number;
-  /** The turn at which it closes, and between two of its points. */
+  /** The turn at which it closes, and that of each stretch of it. */
   full: number;
   step: number;
+  /** The first point of each stretch, and after the last, how many points there are. */
+  starts: Uint32Array;
   /** x and y of each point. The one after the last is the first. */
   points: Float32Array;
   far: number;
@@ -342,16 +416,46 @@ export function makeFigure(ring: Ring, wheel: Outline, reach: number): Figure {
   const full = lapsOf(ring, wheel.teeth) * TAU;
   // Finer for a wheel with corners, which swings round on them.
   const count = Math.ceil((full * teeth) / (STEP * Math.sqrt(wheel.least * wheel.teeth)));
-  const points = new Float32Array(count * 2);
+  const step = full / count;
+  const starts = new Uint32Array(count + 1);
+  const found: number[] = [];
   const spot = { x: 0, y: 0, a: 0 };
   let far = 0;
+  const add = (px: number, py: number): void => {
+    found.push(px, py);
+    far = Math.max(far, Math.hypot(px, py));
+  };
+  penAt(ring, wheel, reach, 0, spot);
+  let { x, y } = spot;
   for (let i = 0; i < count; i++) {
-    penAt(ring, wheel, reach, (i * full) / count, spot);
-    points[i * 2] = spot.x;
-    points[i * 2 + 1] = spot.y;
-    far = Math.max(far, Math.hypot(spot.x, spot.y));
+    starts[i] = found.length / 2;
+    penAt(ring, wheel, reach, (i + 0.5) * step, spot);
+    const mx = spot.x;
+    const my = spot.y;
+    penAt(ring, wheel, reach, (i + 1) * step, spot);
+    // On a corner of the ring the wheel swings right round, and one straight piece
+    // would show. The error goes by the square of its length.
+    const error = Math.hypot(mx - (x + spot.x) / 2, my - (y + spot.y) / 2);
+    add(x, y);
+    x = spot.x;
+    y = spot.y;
+    const pieces = Math.ceil(Math.sqrt(error / LINE_ERROR));
+    for (let k = 1; k < pieces; k++) {
+      penAt(ring, wheel, reach, (i + k / pieces) * step, spot);
+      add(spot.x, spot.y);
+    }
   }
-  return { ring, wheel, reach, full, step: full / count, points, far };
+  starts[count] = found.length / 2;
+  return { ring, wheel, reach, full, step, starts, points: new Float32Array(found), far };
+}
+
+/** Where a turn comes among the points of a figure, counted on past its end. */
+export function indexAt({ step, starts }: Figure, turn: number): number {
+  const count = starts.length - 1;
+  const stretch = Math.floor(turn / step);
+  const laps = Math.floor(stretch / count);
+  const i = stretch - laps * count;
+  return laps * starts[count] + lerp(starts[i], starts[i + 1], turn / step - stretch);
 }
 
 /** The part of a figure that has been drawn, and how far it has been turned since. */
@@ -364,20 +468,21 @@ export interface Trace {
 
 /** How far a place is from a line, or Infinity if that is more than `limit`. */
 export function distanceToLine(line: Trace, x: number, y: number, limit: number): number {
-  const { points, step, far } = line.figure;
+  const { points, far } = line.figure;
   if (Math.hypot(x, y) > far + limit) return Infinity;
   const c = Math.cos(line.tilt);
   const s = Math.sin(line.tilt);
   const px = c * x + s * y;
   const py = c * y - s * x;
   const count = points.length / 2;
-  const last = Math.floor(line.to / step);
+  const first = Math.ceil(indexAt(line.figure, line.from));
+  const last = Math.floor(indexAt(line.figure, line.to));
   let best = limit * limit;
   let found = false;
-  let i = wrap(Math.ceil(line.from / step), count);
+  let i = wrap(first, count);
   let ax = points[i * 2] - px;
   let ay = points[i * 2 + 1] - py;
-  for (let n = Math.ceil(line.from / step); n < last; n++) {
+  for (let n = first; n < last; n++) {
     i = i + 1 === count ? 0 : i + 1;
     const bx = points[i * 2] - px;
     const by = points[i * 2 + 1] - py;
@@ -616,8 +721,9 @@ function toothPath(
 }
 
 export default defineToy({
+  // The id is older than the name. Links and remembered settings go by it.
   id: 'drawing-gears',
-  name: 'Drawing Gears',
+  name: 'Spiro Gears',
   blurb:
     'A gear rolls round a ring and draws. Drag gears of any shape in from the tray, pick a pen, or click a line to change it.',
   author: 'OK Studio',
@@ -727,6 +833,8 @@ export default defineToy({
     let stampAt = 0;
     /** Radians round the ring until a line meets itself. */
     let full = TAU;
+    /** The wheel's average motion for each radian, which its own pace is measured by. */
+    let mean = 1;
     /** The tray's wheels, as they would be in this ring. */
     let trayPaths: Path2D[] = [];
     const piecePaths = PIECES.map((piece) => toothPath(RINGS[piece.outside].outline, 1, 0));
@@ -739,7 +847,7 @@ export default defineToy({
     let hoopInUse = new Path2D();
     const shapePaths = SHAPE_KEYS.map((key) => toothPath(makeWheel(RINGS.out144, 24, key), 1, 0));
 
-    /* Motion. `turn` is where the wheel is, `omega` how fast it goes round. */
+    /* Motion. `turn` is where the wheel is, `omega` how fast it goes round on average. */
     let turn = 0;
     let omega = 0;
     let direction = 1;
@@ -880,6 +988,7 @@ export default defineToy({
       holes = holesOf(wheel);
       hole = Math.round(share * (holes.length - 1));
       full = lapsOf(ring, teeth) * TAU;
+      mean = meanMotion(ring, wheel);
       ringPath = toothPath(ring.outline, 1, ring.outside ? -CLEARANCE : CLEARANCE);
       follow(ringPath, ring.outline, 360, () => (ring.outside ? -BAND : BAND));
       // Outside a ring the two gears face each other, so a peak meets a gap.
@@ -1648,11 +1757,11 @@ export default defineToy({
       colour: string,
       width: number,
     ): void => {
-      const { ring: on, wheel: rolling, reach, points, step } = line.figure;
+      const { ring: on, wheel: rolling, reach, points } = line.figure;
       const count = points.length / 2;
       // Its own ends, and every point of the figure that lies between them.
-      const first = Math.floor(from / step) + 1;
-      const last = Math.ceil(to / step);
+      const first = Math.floor(indexAt(line.figure, from)) + 1;
+      const last = Math.ceil(indexAt(line.figure, to));
       const cos = Math.cos(line.tilt);
       const sin = Math.sin(line.tilt);
       g.strokeStyle = colour;
@@ -1938,8 +2047,10 @@ export default defineToy({
               if (compact && hoverLine) show(false, LINES_AT);
             }
           } else if (!chosen) {
-            omega = clamp(handOmega, -MAX_THROW, MAX_THROW);
-            if (Math.abs(omega) > TURN_ROUND) direction = Math.sign(omega);
+            if (Math.abs(handOmega) > TURN_ROUND) direction = Math.sign(handOmega);
+            // It leaves the hand as fast as it was seen to go there.
+            const thrown = handOmega * livelinessAt(ring, wheel, mean, turn);
+            omega = clamp(thrown, -MAX_THROW, MAX_THROW);
             wait = 0;
           }
         }
@@ -1994,7 +2105,7 @@ export default defineToy({
         omega = damp(omega, pace, stop ? BRAKE : FRICTION, dt);
         if (Math.abs(omega) < 1e-3) omega = 0;
         if (chosen || carry) omega = 0;
-        if (omega !== 0) roll(omega * dt);
+        if (omega !== 0) roll(evenRoll(ring, wheel, mean, turn, omega * dt));
       }
 
       // One press of Play is one line. The next gear waits to be told as well.

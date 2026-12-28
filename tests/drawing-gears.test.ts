@@ -10,7 +10,10 @@ import drawingGears, {
   hoopAt,
   isWithin,
   lapsOf,
+  evenRoll,
+  indexAt,
   makeFigure,
+  meanMotion,
   makeWheel,
   penAt,
   pointsOf,
@@ -207,6 +210,67 @@ describe('the figures', () => {
       };
       expect(beside(0.2), name).toBeLessThanOrEqual(1.6);
       expect(distanceToLine(line, 900, 0, 4)).toBe(Infinity);
+    }
+  });
+});
+
+describe('smoothness', () => {
+  const spot = { x: 0, y: 0, a: 0 };
+  /** Every ring, with the shapes that are hardest on it. */
+  const sets = Object.keys(RINGS).flatMap((ringKey) =>
+    ['none', '60'].flatMap((hoop) =>
+      ['round', 'oval', 'triangle'].flatMap((shape) =>
+        [30, 63, 84].map((teeth) => ({ ringKey, hoop, shape, teeth })),
+      ),
+    ),
+  );
+
+  it('keeps every line close to the true curve, whatever the gears', () => {
+    for (const { ringKey, hoop, shape, teeth } of sets) {
+      const ring = ringWith(ringKey, hoop);
+      if (!ring || !fits(ring, teeth)) continue;
+      const wheel = makeWheel(ring, teeth, shape);
+      const figure = makeFigure(ring, wheel, holesOf(wheel)[0]);
+      const { points } = figure;
+      const count = points.length / 2;
+      let most = 0;
+      for (let turn = 0; turn < Math.min(figure.full, 3 * TAU); turn += 0.0037) {
+        const at = indexAt(figure, turn);
+        const i = Math.floor(at);
+        const k = (i + 1) % count;
+        penAt(ring, wheel, figure.reach, turn, spot);
+        const dx = points[k * 2] - points[i * 2];
+        const dy = points[k * 2 + 1] - points[i * 2 + 1];
+        const off = (spot.x - points[i * 2]) * dy - (spot.y - points[i * 2 + 1]) * dx;
+        most = Math.max(most, Math.abs(off) / (Math.hypot(dx, dy) || 1));
+      }
+      expect(most, `${ringKey} ${hoop} ${shape} ${teeth}`).toBeLessThan(0.2);
+    }
+  });
+
+  it('rolls every wheel by itself at a steady speed, corners and all', () => {
+    const by = TAU / 4.5 / 60;
+    for (const { ringKey, hoop, shape, teeth } of sets) {
+      const ring = ringWith(ringKey, hoop);
+      if (!ring || !fits(ring, teeth)) continue;
+      const wheel = makeWheel(ring, teeth, shape);
+      const mean = meanMotion(ring, wheel);
+      const name = `${ringKey} ${hoop} ${shape} ${teeth}`;
+      let turn = 0;
+      let most = 0;
+      wheelAt(ring, wheel, turn, spot);
+      for (let i = 0; i < 270; i++) {
+        const { x, y, a } = spot;
+        turn += evenRoll(ring, wheel, mean, turn, by);
+        wheelAt(ring, wheel, turn, spot);
+        const spin = (spot.a - a) * teeth * Math.SQRT1_2;
+        most = Math.max(most, Math.hypot(spot.x - x, spot.y - y, spin) / (by * mean));
+      }
+      expect(most, name).toBeLessThan(1.1);
+      // The same way back, and nothing for nothing.
+      const back = evenRoll(ring, wheel, mean, turn, -by);
+      expect(back, name).toBeLessThan(0);
+      expect(evenRoll(ring, wheel, mean, turn, 0)).toBe(0);
     }
   });
 });
