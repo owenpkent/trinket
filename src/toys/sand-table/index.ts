@@ -223,6 +223,7 @@ export default defineToy({
   tags: ['2d', 'tactile', 'calm'],
   accent: BRASS,
   surface: '2d',
+  mouse: { right: 'Smooth', wheel: { label: 'Shape' } },
   tickRate: 60,
   // Every setting is a brass dial on the canvas, so the shell shows no panel.
   controls: [],
@@ -1396,7 +1397,9 @@ export default defineToy({
         dial.flash = damp(dial.flash, 0, 8, dt);
         dial.feel.update(dt, dial.norm, dial.held ? dial.turn : dial.norm);
       }
-      if (pointer.notches !== 0 && over) {
+      // Notches from the shell's buttons say nothing about the dial under the
+      // pointer: they are for the figure, however a dial is being held.
+      if (pointer.notches !== 0 && over && !pointer.stepped) {
         // The wheel clicks a dial round one detent at a time.
         const step = Math.round(over.norm * over.detents) - pointer.notches;
         turnTo(over, clamp(step, 0, over.detents));
@@ -2014,7 +2017,11 @@ export default defineToy({
         pending = false;
       }
 
-      if (pointer.notches !== 0 && pointer.inside && !onDial) wheelStep(-pointer.notches);
+      // From the shell's buttons the notch is for the figure, wherever the
+      // finger last was and whatever another pointer is holding or hovering.
+      if (pointer.notches !== 0 && (pointer.stepped || (pointer.inside && !onDial))) {
+        wheelStep(-pointer.notches);
+      }
 
       tick(dt);
 

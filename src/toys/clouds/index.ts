@@ -54,6 +54,7 @@ export default defineToy({
   accent: '#8ecbff',
   surface: 'webgl',
   panel: 'dials',
+  mouse: { right: 'Wipe', wheel: { label: 'Puff' } },
   controls: [
     {
       id: 'hour',

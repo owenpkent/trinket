@@ -16,6 +16,7 @@ export type {
   ColorControl,
   ContextFor,
   Control,
+  MouseUse,
   PanelStyle,
   Params,
   Pointer,
@@ -30,6 +31,7 @@ export type {
   ToyDefinition,
   ToyGLContext,
   ToyInstance,
+  WheelUse,
 } from './types';
 
 export { registerToy, allToys, getToy, clearToys } from './registry';
@@ -37,7 +39,7 @@ export { createRng } from './rng';
 export { createLoop } from './loop';
 export type { Loop, LoopHooks } from './loop';
 export { createPointerTracker } from './pointer';
-export type { PointerTracker } from './pointer';
+export type { MouseUses, PointerTracker } from './pointer';
 export { clickOver, createDetent, giveToward } from './detent';
 export type { Detent } from './detent';
 export { knobClick } from './knob-click';

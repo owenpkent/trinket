@@ -103,6 +103,7 @@ export default defineToy({
   accent: '#f58ac0',
   surface: '2d',
   panel: 'dials',
+  mouse: { right: 'Turn', wheel: { label: 'Points' } },
   controls: [
     {
       id: 'points',

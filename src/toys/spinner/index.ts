@@ -101,6 +101,7 @@ export default defineToy({
   tags: ['2d', 'tactile', 'momentum'],
   accent: '#52e0b6',
   surface: '2d',
+  mouse: { wheel: { label: 'Dial', up: '↺', down: '↻' } },
   tickRate: 60,
   panel: 'dials',
   controls: [

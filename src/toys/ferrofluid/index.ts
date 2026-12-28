@@ -22,6 +22,7 @@ export default defineToy({
   tags: ['fluid', 'webgl', 'magnetic'],
   accent: '#6f8cff',
   surface: 'webgl',
+  mouse: { right: 'Repel' },
   controls: [
     {
       id: 'count',

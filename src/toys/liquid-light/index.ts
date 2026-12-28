@@ -138,6 +138,7 @@ export default defineToy({
   accent: '#ff8a3d',
   surface: 'webgl',
   panel: 'dials',
+  mouse: { right: 'Press', wheel: { label: 'Bottle', up: '◀', down: '▶' } },
   controls: [
     {
       id: 'dish',
