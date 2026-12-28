@@ -41,7 +41,7 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
     <td width="50%"><img src="docs/media/hourglasses.png" alt="Hourglasses" /></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/media/drawing-gears.png" alt="Drawing Gears" /></td>
+    <td width="50%"><img src="docs/media/drawing-gears.png" alt="Spiro Gears" /></td>
     <td width="50%"><img src="docs/media/kaleidoscope.png" alt="Kaleidoscope" /></td>
   </tr>
   <tr>
@@ -83,7 +83,7 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
 | **Zen Garden**      | Raked sand over a height field. Drag to rake, wheel for width, right-drag to smooth, move the stones.    |
 | **Sand Table**      | A steel ball drifts and morphs through sand, forever. Drag to steer it, click for a new figure.          |
 | **Hourglasses**     | Brass hourglasses that turn themselves over. Set the time on a dial, click to flip, drag to turn it.     |
-| **Drawing Gears**   | Toothed gears of any shape roll round a ring and draw. Drag one in, pick a pen, click a line to edit it. |
+| **Spiro Gears**     | Toothed gears of any shape roll round a ring and draw. Drag one in, pick a pen, click a line to edit it. |
 | **Kaleidoscope**    | Woven ribbons between mirrors. Move to draw, hold for bolder, right-drag to turn it, wheel for points.   |
 | **Liquid Light**    | Dyed oil and water over a lamp, as at a 1960s concert. Stir it, pour from a bottle, press the glass.     |
 | **Ant Farm**        | A colony digs sand between two panes. Draw a tunnel and they dig it, click to feed, right-drag to pour.  |
@@ -139,7 +139,7 @@ app window that `run.py` opens has a temporary browser profile, so it starts
 afresh each time.
 
 The controls sit beside the toy, as a column, a bar or a row of dials. Pick one with
-the switch on the panel: each toy remembers its own. Sand Table and Drawing Gears
+the switch on the panel: each toy remembers its own. Sand Table and Spiro Gears
 draw all their controls themselves, so they have no panel.
 
 The site also opens on a phone or a tablet. The shelf and the controls fit the

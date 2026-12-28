@@ -113,8 +113,8 @@ All notable changes to this project are documented here. The format follows
   go and it springs to the nearest upright; held on its side the flow stops), or
   roll the wheel to tip it 15 degrees a notch. One to five glasses, six colours
   of sand and "Flip them all".
-- **Drawing Gears**: a toothed wheel rolls round a ring with a pen through one of
-  its holes, and draws loops and stars. It opens with a line begun and keeps
+- **Spiro Gears**: a toothed wheel rolls round a ring with a pen through one of
+  its holes, and draws loops and stars. It opens on a clean sheet and keeps
   still: it rolls when Play is pressed, one line at a time, or when the wheel is
   dragged round or thrown. Wheels are round, oval, triangular, square or
   five-sided, in eighteen sizes, and rings are round, oval, square, triangular or
@@ -128,7 +128,9 @@ All notable changes to this project are documented here. The format follows
   the lines on the sheet. Click a line there or in the drawing to change its ink
   or width, turn it round, hide it or delete it, or drop an ink on it. Every
   change can be undone, a clean sheet too. The tooth counts are real, so every
-  figure closes and everything drawn with one ring lines up. The sheet holds 24
+  figure closes and everything drawn with one ring lines up. The wheel moves as
+  steadily with corners as without, and its lines are as smooth on a bar as on a
+  round ring. The sheet holds 24
   lines, and the next one drawn after that replaces the first. A small window
   shows one side of the bench at a time, at a size that can be read and pressed.
   The research behind it is in `docs/SPIROGRAPHS.md`.
@@ -196,7 +198,7 @@ All notable changes to this project are documented here. The format follows
   for them underneath, clear of the bar at the top.
 - **Save picture**: a button at the bottom right of every toy saves it as a PNG, to
   wherever downloads go. A toy is saved as it looks, less the brass dials of Sand
-  Table and Hourglasses. Drawing Gears saves the drawing alone, without the gears
+  Table and Hourglasses. Spiro Gears saves the drawing alone, without the gears
   or the tray, 2400 pixels square, on its dark background or see-through. A toy
   can choose what to save with the new `picture()` hook and `copyCanvas()`.
 - **`onCanvas` controls** in the SDK: a control the toy draws itself, which the
@@ -265,7 +267,7 @@ All notable changes to this project are documented here. The format follows
 
 - A fingertip on the top edge of a toy no longer presses Shelf. A browser sends
   a touch to the nearest thing that answers a click, and the canvas was not one,
-  so a tap on Drawing Gears' own Gears button could leave the toy and lose the
+  so a tap on Spiro Gears' own Gears button could leave the toy and lose the
   drawing. The canvas answers now, and a tap stays with what is under the
   middle of the finger.
 - A toy whose controls start along the bottom was built at one size and resized

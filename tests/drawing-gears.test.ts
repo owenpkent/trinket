@@ -10,7 +10,10 @@ import drawingGears, {
   hoopAt,
   isWithin,
   lapsOf,
+  evenRoll,
+  indexAt,
   makeFigure,
+  meanMotion,
   makeWheel,
   penAt,
   pointsOf,
@@ -211,6 +214,67 @@ describe('the figures', () => {
   });
 });
 
+describe('smoothness', () => {
+  const spot = { x: 0, y: 0, a: 0 };
+  /** Every ring, with the shapes that are hardest on it. */
+  const sets = Object.keys(RINGS).flatMap((ringKey) =>
+    ['none', '60'].flatMap((hoop) =>
+      ['round', 'oval', 'triangle'].flatMap((shape) =>
+        [30, 63, 84].map((teeth) => ({ ringKey, hoop, shape, teeth })),
+      ),
+    ),
+  );
+
+  it('keeps every line close to the true curve, whatever the gears', () => {
+    for (const { ringKey, hoop, shape, teeth } of sets) {
+      const ring = ringWith(ringKey, hoop);
+      if (!ring || !fits(ring, teeth)) continue;
+      const wheel = makeWheel(ring, teeth, shape);
+      const figure = makeFigure(ring, wheel, holesOf(wheel)[0]);
+      const { points } = figure;
+      const count = points.length / 2;
+      let most = 0;
+      for (let turn = 0; turn < Math.min(figure.full, 3 * TAU); turn += 0.0037) {
+        const at = indexAt(figure, turn);
+        const i = Math.floor(at);
+        const k = (i + 1) % count;
+        penAt(ring, wheel, figure.reach, turn, spot);
+        const dx = points[k * 2] - points[i * 2];
+        const dy = points[k * 2 + 1] - points[i * 2 + 1];
+        const off = (spot.x - points[i * 2]) * dy - (spot.y - points[i * 2 + 1]) * dx;
+        most = Math.max(most, Math.abs(off) / (Math.hypot(dx, dy) || 1));
+      }
+      expect(most, `${ringKey} ${hoop} ${shape} ${teeth}`).toBeLessThan(0.2);
+    }
+  });
+
+  it('rolls every wheel by itself at a steady speed, corners and all', () => {
+    const by = TAU / 4.5 / 60;
+    for (const { ringKey, hoop, shape, teeth } of sets) {
+      const ring = ringWith(ringKey, hoop);
+      if (!ring || !fits(ring, teeth)) continue;
+      const wheel = makeWheel(ring, teeth, shape);
+      const mean = meanMotion(ring, wheel);
+      const name = `${ringKey} ${hoop} ${shape} ${teeth}`;
+      let turn = 0;
+      let most = 0;
+      wheelAt(ring, wheel, turn, spot);
+      for (let i = 0; i < 270; i++) {
+        const { x, y, a } = spot;
+        turn += evenRoll(ring, wheel, mean, turn, by);
+        wheelAt(ring, wheel, turn, spot);
+        const spin = (spot.a - a) * teeth * Math.SQRT1_2;
+        most = Math.max(most, Math.hypot(spot.x - x, spot.y - y, spin) / (by * mean));
+      }
+      expect(most, name).toBeLessThan(1.1);
+      // The same way back, and nothing for nothing.
+      const back = evenRoll(ring, wheel, mean, turn, -by);
+      expect(back, name).toBeLessThan(0);
+      expect(evenRoll(ring, wheel, mean, turn, 0)).toBe(0);
+    }
+  });
+});
+
 describe('the toy', () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -294,17 +358,26 @@ describe('the toy', () => {
     run.event('leave', 0, 0, 0);
     run.tick(2);
   };
+  /** With a first line begun, a little over five laps long, and stopped. */
   const paused = (): ToyRun => {
-    const run = runToy(drawingGears);
-    run.tick(60);
+    const run = runToy(drawingGears, { speed: 8 });
+    click(run, BENCH.play);
+    run.tick(198);
+    click(run, BENCH.play);
+    run.host.params.view.set('speed', 1);
+    // On to the same place every time, tooth by tooth.
+    for (let i = 0; i < 40 && Math.abs(bearing(run) - 72) > 2; i++) click(run, BENCH.tooth);
+    expect(Math.abs(bearing(run) - 72)).toBeLessThanOrEqual(2);
     return run;
   };
 
-  it('opens with a line begun, and stays still until Play is pressed', () => {
+  it('opens on a clean sheet, and stays still until Play is pressed', () => {
     const run = runToy(drawingGears);
-    expect(inked(run)).toEqual([FIRST]);
+    expect(run.host.picture()).toBeNull();
     run.tick(60 * 20);
     expect(moves(run)).toBe(false);
+    expect(run.host.picture()).toBeNull();
+    expect(inked(run)).toEqual([]);
     // Nothing that is put in, taken out or drawn by hand sets it going either.
     click(run, BENCH.triangle);
     click(run, BENCH.hoop60);
@@ -346,7 +419,7 @@ describe('the toy', () => {
     }
     for (let i = 0; i < 30; i++) click(run, BENCH.undo);
     expect(gears(run)).toBe(before);
-    expect(inked(run)).toEqual([FIRST]);
+    expect(inked(run)).toEqual([]);
   });
 
   it('rolls the wheel in a hoop, and swaps either for one that fits', () => {

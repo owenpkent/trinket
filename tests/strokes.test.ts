@@ -81,7 +81,7 @@ const cases: Case[] = [
     way: [0, -60],
     buttons: [LEFT],
   },
-  { name: 'Drawing Gears', toy: drawingGears, at: [700, 250], way: [40, 60], buttons: [LEFT] },
+  { name: 'Spiro Gears', toy: drawingGears, at: [700, 250], way: [40, 60], buttons: [LEFT] },
   { name: 'Bubble Wrap', toy: bubbleWrap, at: [500, 300], way: [200, 0], buttons: [LEFT] },
   {
     name: 'Kaleidoscope',

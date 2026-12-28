@@ -73,7 +73,7 @@ for something of that shape, as large as it goes clear of both. Beyond that
 a toy need do nothing for it: the shell renders once more and saves the canvas as a PNG. That is one reason
 `render` must only draw. If the canvas has things on it that do not belong in a
 picture, return a canvas from `picture()` with what does, at any size, or null if
-there is nothing to save yet. Drawing Gears leaves out its
+there is nothing to save yet. Spiro Gears leaves out its
 gears and its tray. Sand Table draws itself without its dials, takes a copy with the
 SDK's `copyCanvas(ctx.canvas)`, and draws the dials back at once.
 
