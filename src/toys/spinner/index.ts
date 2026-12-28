@@ -100,6 +100,7 @@ export default defineToy({
   author: 'OK Studio',
   tags: ['2d', 'tactile', 'momentum'],
   accent: '#52e0b6',
+  shelfShape: 'round',
   surface: '2d',
   tickRate: 60,
   panel: 'dials',

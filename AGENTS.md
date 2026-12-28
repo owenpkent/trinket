@@ -33,7 +33,8 @@ so there is no workflow file for it here.
 ```
 src/sdk/      the contract toys are written against, and nothing else
 src/shell/    the shelf, the toy host, the generated control panel
-src/toys/     one directory per toy, plus index.ts which registers them
+src/toys/     one directory per toy, with the picture of it that stands on the
+              shelf (shelf.webp), plus index.ts which registers them
 src-tauri/    the desktop window
 tests/        runs under Node with no DOM. toy-harness.ts runs a real toy in the
               real host with the browser faked. test_run.py covers run.py

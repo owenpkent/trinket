@@ -93,5 +93,5 @@ forever.
 Things the platform needs that are not a new toy. Look for the `sdk`
 and `shell` labels.
 
-- **A shelf that is not one flat grid** once there are more than about a dozen
-  toys.
+- **A way to sort the shelf**, or to keep favourites at the front, once there are
+  more planks than fit a window.

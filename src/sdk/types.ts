@@ -243,14 +243,19 @@ export interface ToyDefinition<S extends Surface = Surface> {
   /** URL-safe, stable, unique. Used in the hash route, as in #/lava-lamp. */
   id: string;
   name: string;
-  /** One sentence for the shelf card. */
+  /** One sentence. The shelf says it while the toy is pointed at. */
   blurb: string;
-  /** Who made it. Shown on the card. */
+  /** Who made it. Shown on the shelf beside the blurb. */
   author: string;
   /** Free-form, used for filtering. */
   tags?: readonly string[];
-  /** CSS color used to tint the toy's card and its control panel. */
+  /** CSS color of the toy's glow on the shelf and of its control panel. */
   accent: string;
+  /**
+   * How the toy's picture is framed on the shelf: 'round' on a stand, for a toy
+   * that is itself a disc. Left out, it is a plain wide frame.
+   */
+  shelfShape?: 'round';
   surface: S;
   /** Declared up front. The shell renders the panel for you. */
   controls?: readonly Control[];

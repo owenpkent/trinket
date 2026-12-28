@@ -222,6 +222,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **The shelf is a shelf.** It was a grid of cards with nothing on them but
+  words. Now every toy stands on a lit plank as a picture of itself in play,
+  with its name on a brass plate, and lifts and glows in its own colour when
+  pointed at. What it does is said at the top of the window, which stays put as
+  the shelf scrolls. A toy brings its picture as `shelf.webp` in its own folder,
+  and `shelfShape: 'round'` stands it up as a disc.
 - **The site fits a phone.** A toy whose controls start in a column at the
   side now starts with the bar along the bottom on a phone held upright, where
   the column left the toy 170 pixels of a 390 pixel screen, and a toy that

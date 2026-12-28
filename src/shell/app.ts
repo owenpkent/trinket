@@ -1,5 +1,4 @@
 import {
-  allToys,
   createParamStore,
   getToy,
   type PanelStyle,
@@ -22,6 +21,7 @@ import {
 import { createPanel, panelForRoom, roomOf, type Room } from './panel';
 import { downloadPicture } from './picture';
 import { routeId } from './route';
+import { renderShelf } from './shelf';
 import { renderSoundButton, startSound } from './sound-switch';
 
 /**
@@ -178,67 +178,6 @@ interface ChromeNeeds {
   reset: () => void;
   isPanelOpen: () => boolean;
   setPanelOpen: (open: boolean) => void;
-}
-
-function renderShelf(): HTMLElement {
-  const wrap = document.createElement('div');
-  wrap.className = 'shelf';
-
-  const header = document.createElement('header');
-  header.className = 'shelf-header';
-  header.innerHTML = `
-    <div class="shelf-brand">
-      <img class="shelf-mark" src="${markUrl}" alt="" width="60" height="60" />
-      <h1 class="shelf-title">Trinket</h1>
-    </div>
-    <p class="shelf-tagline">A shelf of things to fiddle with. Pick one up.</p>
-  `;
-  wrap.appendChild(header);
-
-  const grid = document.createElement('div');
-  grid.className = 'shelf-grid';
-  for (const toy of allToys()) {
-    grid.appendChild(renderCard(toy));
-  }
-  wrap.appendChild(grid);
-
-  const footer = document.createElement('footer');
-  footer.className = 'shelf-footer';
-  footer.innerHTML = `
-    <span>Every toy here is one file and a control list.</span>
-    <a href="https://github.com/owenpkent/trinket#adding-a-toy" target="_blank" rel="noreferrer">
-      Add your own
-    </a>
-  `;
-  wrap.appendChild(footer);
-
-  return wrap;
-}
-
-function renderCard(toy: ToyDefinition): HTMLElement {
-  const card = document.createElement('a');
-  card.className = 'card';
-  card.href = `#/${toy.id}`;
-  card.style.setProperty('--accent', toy.accent);
-
-  const name = document.createElement('h2');
-  name.className = 'card-name';
-  name.textContent = toy.name;
-
-  const blurb = document.createElement('p');
-  blurb.className = 'card-blurb';
-  blurb.textContent = toy.blurb;
-
-  const meta = document.createElement('div');
-  meta.className = 'card-meta';
-  meta.textContent = toy.author;
-
-  const glow = document.createElement('div');
-  glow.className = 'card-glow';
-  glow.setAttribute('aria-hidden', 'true');
-
-  card.append(glow, name, blurb, meta);
-  return card;
 }
 
 /**

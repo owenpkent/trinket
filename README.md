@@ -19,6 +19,8 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
 
 ---
 
+<img src="docs/media/shelf.png" alt="The shelf: toys standing on lit planks, with their names on brass plates" />
+
 <table>
   <tr>
     <td width="50%"><img src="docs/media/lava-lamp.png" alt="Lava Lamp" /></td>
@@ -211,7 +213,8 @@ export default defineToy({
 });
 ```
 
-Then add two lines to `src/toys/index.ts` and it appears on the shelf.
+Then add two lines to `src/toys/index.ts` and it appears on the shelf. Put a small
+picture of it in play beside it, as `shelf.webp`, and that is what stands there.
 
 ## Contributing
 

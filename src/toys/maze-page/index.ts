@@ -59,6 +59,7 @@ export default defineToy({
   author: 'OK Studio',
   tags: ['2d', 'calm'],
   accent: '#f5c46b',
+  shelfShape: 'round',
   surface: '2d',
   tickRate: 60,
   panel: 'column',
