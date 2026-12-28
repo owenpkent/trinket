@@ -5,6 +5,8 @@ import {
   carveMaze,
   createCarver,
   createRng,
+  fitCanvas,
+  SAVE_CORNER,
   hexMaze,
   mazeDistances,
   mazeStepBack,
@@ -125,6 +127,45 @@ describe('carving', () => {
       const ways = grid.around[cell].filter((i) => open[i]);
       expect(ways.length).toBeGreaterThan(1);
       for (const i of ways) expect(beyond(grid.walls[i], cell)).toBeGreaterThanOrEqual(0);
+    }
+  });
+});
+
+describe('fitting on the canvas', () => {
+  it('stays in the middle, below the bar and clear of the Save picture button', () => {
+    for (const [cssWidth, cssHeight] of [
+      [1100, 720],
+      [844, 720],
+      [390, 700],
+      [1900, 400],
+      [420, 140],
+    ]) {
+      for (const dpr of [1, 1.5]) {
+        for (const [wide, tall, round] of [
+          [1, 1, true],
+          [1, 1, false],
+          [3, 1, false],
+          [1, 3, false],
+          [cssWidth, cssHeight, false],
+        ] as const) {
+          const view = { width: cssWidth * dpr, height: cssHeight * dpr, dpr };
+          const fit = fitCanvas(view, wide, tall, 20, round);
+          const name = `${wide} by ${tall} in ${cssWidth} by ${cssHeight}`;
+          expect(fit.x, name).toBe(view.width / 2);
+          const halfX = (wide * fit.scale) / 2;
+          const halfY = (tall * fit.scale) / 2;
+          expect(halfX, name).toBeGreaterThan(0);
+          expect(fit.y - halfY, name).toBeGreaterThanOrEqual(60 * dpr);
+          expect(fit.y + halfY, name).toBeLessThanOrEqual(view.height);
+          expect(halfX, name).toBeLessThanOrEqual(view.width / 2);
+          const dx = view.width - SAVE_CORNER.width * dpr - fit.x;
+          const dy = view.height - SAVE_CORNER.height * dpr - fit.y;
+          const clear = round
+            ? Math.hypot(Math.max(0, dx), Math.max(0, dy)) >= halfX - 1e-6
+            : halfX <= dx + 1e-6 || halfY <= dy + 1e-6;
+          expect(clear, name).toBe(true);
+        }
+      }
     }
   });
 });

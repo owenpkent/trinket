@@ -60,6 +60,13 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
     <td width="50%"><img src="docs/media/clouds.png" alt="Clouds" /></td>
     <td width="50%"><img src="docs/media/clouds-rain.png" alt="Clouds, with towers raining at sunset" /></td>
   </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/growing-maze.png" alt="Growing Maze" /></td>
+    <td width="50%"><img src="docs/media/marble-maze.png" alt="Marble Maze" /></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/maze-page.png" alt="Maze Page" /></td>
+  </tr>
 </table>
 
 ## What is on the shelf
@@ -82,6 +89,9 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
 | **Ant Farm**        | A colony digs sand between two panes. Draw a tunnel and they dig it, click to feed, right-drag to pour.  |
 | **Aquarium**        | A planted tank of tropical fish. Click to feed them, right-click to tap the glass, wheel for the lamp.   |
 | **Clouds**          | A sky to sculpt: wisps high up, heaps lower, mist on the hills. Hold to puff, hold on for rain.          |
+| **Growing Maze**    | A maze that carves itself. Drag to carve, click to pour water through it, right-drag to wall it up.      |
+| **Marble Maze**     | A wooden box that tilts toward the cursor. Steel marbles roll and clack; click for a new maze.           |
+| **Maze Page**       | A printed maze to trace in light. Click once and the line follows the cursor, or drag.                   |
 
 Every toy is one folder: an entry file plus, where it needs them, its shaders, its simulation or
 its drawing code. That is on purpose: the interesting

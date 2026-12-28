@@ -68,7 +68,8 @@ when the toy is registered.
 Every toy has a Save picture button in its bottom right corner. Keep anything to be
 pressed out of there: the SDK's `SAVE_CORNER` is its size in CSS pixels. The bar along
 the top lies over the canvas too, 60 CSS pixels deep, and a toy with buttons of its own
-keeps them out from under it. Beyond that
+keeps them out from under it. `fitCanvas(ctx, wide, tall)` gives the middle and the scale
+for something of that shape, as large as it goes clear of both. Beyond that
 a toy need do nothing for it: the shell renders once more and saves the canvas as a PNG. That is one reason
 `render` must only draw. If the canvas has things on it that do not belong in a
 picture, return a canvas from `picture()` with what does, at any size, or null if
