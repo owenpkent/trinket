@@ -92,6 +92,19 @@ describe('the colony', () => {
     }
   });
 
+  it('is still at work when it has been left alone for a long while', () => {
+    // A farm this size once stopped for good after sixteen minutes.
+    const colony = farm(5, 80, 250, 180);
+    run(colony, 18 * 60);
+    let before = colony.sand.slice();
+    for (let stretch = 0; stretch < 3; stretch++) {
+      run(colony, 120);
+      expect(changed(before, colony.sand)).toBeGreaterThan(50);
+      expect(colony.ants.some((ant) => ant.task !== 'idle')).toBe(true);
+      before = colony.sand.slice();
+    }
+  });
+
   it('carries what it digs out of doors, and loses none of it on the way', () => {
     const colony = farm();
     const before = colony.skin.reduce((sum, y, x) => sum + Math.max(0, colony.ground[x] - y), 0);
