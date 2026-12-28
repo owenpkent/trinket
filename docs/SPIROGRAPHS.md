@@ -95,7 +95,8 @@ The two classic rings are 96 teeth inside with 144 outside, and 105 inside with
   wheel or hole drew it.
 - By itself, the wheel keeps its motion steady and not its pace along the ring. At a
   steady pace along it, a gear with corners all but stops on every flat side and
-  whips round every corner. A lap takes as long either way.
+  whips round every corner. The whole figure takes as long either way. One lap of it
+  can be quicker than the next, since there is more to see on some laps than others.
 - A line has more points where it bends more, which keeps it within a fifth of a
   unit of the true curve. A wheel swings right round on the corner of a bar, so a
   line drawn on one needs many more than a line drawn on a round ring.

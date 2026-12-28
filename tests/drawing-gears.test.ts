@@ -273,6 +273,28 @@ describe('smoothness', () => {
       expect(evenRoll(ring, wheel, mean, turn, 0)).toBe(0);
     }
   });
+
+  // Not by the mean the toy works with, which is what could be wrong.
+  it('takes as long over a whole figure as it would at a steady pace along the ring', () => {
+    const by = (TAU / 4.5 / 60) * 8;
+    for (const [ringKey, hoop, shape, teeth] of [
+      ['out150', '84', 'pentagon', 42],
+      ['in105', '84', 'pentagon', 42],
+      ['out150', 'none', 'square', 63],
+      ['in96', '60', 'pentagon', 36],
+    ] as const) {
+      const ring = ringWith(ringKey, hoop)!;
+      const wheel = makeWheel(ring, teeth, shape);
+      const mean = meanMotion(ring, wheel);
+      const full = lapsOf(ring, teeth) * TAU;
+      let ticks = 0;
+      for (let turn = 0; turn < full; ticks++) turn += evenRoll(ring, wheel, mean, turn, by);
+      const ratio = ticks / (full / by);
+      const name = `${ringKey} ${hoop} ${shape} ${teeth}`;
+      expect(ratio, name).toBeGreaterThan(0.995);
+      expect(ratio, name).toBeLessThan(1.005);
+    }
+  });
 });
 
 describe('the toy', () => {
@@ -596,6 +618,48 @@ describe('the toy', () => {
     const [x, y] = [...run.drawing().matchAll(/translate\((.*),(.*)\)/g)][1].slice(1).map(Number);
     return Math.round((Math.atan2(x, -y) / TAU) * 360);
   };
+
+  /** Where the middle of the wheel is, from the middle of the ring. */
+  const middle = (run: ToyRun): number[] =>
+    [...run.drawing().matchAll(/translate\((.*),(.*)\)/g)][1].slice(1).map(Number);
+
+  it('lets a wheel go as fast as it was seen to move, however near a corner it is', () => {
+    const coast = (sweep: number): { held: number; first: number; all: number } => {
+      const run = runToy(drawingGears);
+      click(run, BENCH.triangle);
+      click(run, BENCH.tooth);
+      click(run, BENCH.tooth);
+      const at = (i: number): [number, number] => [
+        Math.round(550 + 200 * Math.sin((sweep * i) / 20)),
+        Math.round(385 - 200 * Math.cos((sweep * i) / 20)),
+      ];
+      const gap = (a: number[], b: number[]): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
+      run.event('move', ...at(0), 0);
+      run.event('down', ...at(0), LEFT);
+      run.tick();
+      for (let i = 1; i < 19; i++) {
+        run.event('move', ...at(i), LEFT);
+        run.tick();
+      }
+      run.event('move', ...at(19), LEFT);
+      const before = middle(run);
+      run.event('move', ...at(20), LEFT);
+      const last = middle(run);
+      run.event('up', ...at(20), 0);
+      const first = middle(run);
+      run.tick(60);
+      return { held: gap(before, last), first: gap(last, first), all: gap(last, middle(run)) };
+    };
+    // On a flat side, a hair before the corner it would whip round.
+    const flat = coast(0.745);
+    expect(flat.held).toBeLessThan(0.2);
+    expect(flat.first).toBeLessThan(0.3);
+    expect(flat.all).toBeLessThan(2);
+    // Let go in the middle of the whip, it does go on.
+    const corner = coast(0.8);
+    expect(corner.held).toBeGreaterThan(1);
+    expect(corner.all).toBeGreaterThan(3);
+  });
 
   it('puts a wheel where it is dropped, inside the ring or out', () => {
     const run = paused();
