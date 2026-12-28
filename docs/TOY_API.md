@@ -366,6 +366,16 @@ for lighting the mark. Call `knobClick(up)` when a hand turns it to another posi
 for the sound. It needs no volume control of yours. Sand Table and Hourglasses do all
 this for their brass dials.
 
+Mazes are in the SDK too, for Growing Maze, Marble Maze and Maze Page. `squareMaze`,
+`hexMaze` and `roundMaze` give a grid: cells, every wall there could be, and `at(x, y)`
+for the cell at a place. A corridor is 1 wide and the middle is at 0, 0, so scale the
+canvas to suit. Which walls are open is a `Uint8Array` of your own: `carveMaze` makes a
+whole one, `createCarver` opens one wall a step and grows from corridors opened by hand,
+and `openDeadEnds` adds loops. `mazeDistances` measures from one cell to every other, and
+`mazeStepBack` walks back along that. `traceWall` and `tracePassage` add to a path, and
+`alongPassage` moves something between two cells; use them, and round mazes bend as they
+should.
+
 ## Sound
 
 Toys are silent unless they have a reason not to be. A toy that makes a sound

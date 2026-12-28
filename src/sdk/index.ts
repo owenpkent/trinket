@@ -49,3 +49,19 @@ export type { FullscreenShader, RenderPair, RenderTarget, TargetFormat, TargetOp
 export { buildRampLut, hexToRgb, mixRgb, packRgba, rgbToHex } from './color';
 export { TAU, clamp, damp, lerp, remap, smoothstep, wrap } from './math';
 export { audio, setSound, setVolume } from './sound';
+export {
+  alongPassage,
+  beyond,
+  carveMaze,
+  createCarver,
+  hexMaze,
+  mazeDistances,
+  mazeStepBack,
+  openDeadEnds,
+  roundMaze,
+  squareMaze,
+  tracePassage,
+  traceWall,
+  wallBetween,
+} from './maze';
+export type { MazeCarver, MazeGrid, MazeWall } from './maze';
