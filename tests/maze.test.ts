@@ -22,6 +22,7 @@ const GRIDS: Record<string, MazeGrid> = {
   'one row': squareMaze(6, 1),
   hexagonal: hexMaze(13, 10),
   'hexagonal, odd': hexMaze(6, 7),
+  'hexagonal, one row': hexMaze(3, 1),
   round: roundMaze(9),
   'small round': roundMaze(1),
 };
@@ -114,6 +115,15 @@ describe('carving', () => {
     expect(carver.step()).toBe(-1);
   });
 
+  it('leaves a wall shut that was put back, though it cuts cells off', () => {
+    const small = squareMaze(5, 5);
+    const carver = createCarver(small, createRng(7), 0);
+    carver.open[carver.step()] = 0;
+    while (carver.step() >= 0);
+    // Finished is nothing left to grow into, and not every cell in reach.
+    expect(reachedFrom(small, carver.open, 0)).toBe(1);
+  });
+
   it('never opens the outside', () => {
     const carver = createCarver(grid, createRng(5), 0);
     carver.join(grid.walls.findIndex((wall) => wall.b < 0));
@@ -127,6 +137,18 @@ describe('carving', () => {
       const ways = grid.around[cell].filter((i) => open[i]);
       expect(ways.length).toBeGreaterThan(1);
       for (const i of ways) expect(beyond(grid.walls[i], cell)).toBeGreaterThanOrEqual(0);
+    }
+  });
+});
+
+describe('a hexagon', () => {
+  it('is found right out to its points, and not past its slanted sides', () => {
+    for (const grid of [hexMaze(3, 1), hexMaze(3, 3)]) {
+      const middle = grid.at(grid.x[1], grid.y[1]);
+      const at = (x: number, y: number): number => grid.at(grid.x[1] + x, grid.y[1] + y);
+      expect(at(0, -0.5)).toBe(middle);
+      expect(at(0.48, -0.4)).toBe(-1);
+      expect(at(0.48, 0.2)).toBe(middle);
     }
   });
 });

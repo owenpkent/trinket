@@ -109,9 +109,11 @@ export function hexMaze(columns: number, rows: number): MazeGrid {
   const x = new Float32Array(columns * rows);
   const y = new Float32Array(columns * rows);
   const walls: MazeWall[] = [];
-  const shift = rows > 1 ? 0.25 : 0;
-  const placeX = (column: number, row: number): number =>
-    column - (columns - 1) / 2 + (row % 2 === 0 ? -shift : shift);
+  // One row alone is in the middle. The rows that would be beside it are still
+  // half a cell along, which is what gives its cells their points.
+  const middle = rows > 1 ? 0 : 0.25;
+  const shiftOf = (row: number): number => middle + (row % 2 === 0 ? -0.25 : 0.25);
+  const placeX = (column: number, row: number): number => column - (columns - 1) / 2 + shiftOf(row);
   const placeY = (row: number): number => (row - (rows - 1) / 2) * HEX_ROW;
   const cellAt = (column: number, row: number): number =>
     column >= 0 && column < columns && row >= 0 && row < rows ? row * columns + column : -1;
@@ -152,7 +154,7 @@ export function hexMaze(columns: number, rows: number): MazeGrid {
     x,
     y,
     walls,
-    width: columns + 2 * shift,
+    width: columns + (rows > 1 ? 0.5 : 0),
     height: (rows - 1) * HEX_ROW + 2 * HEX_CORNER,
     curved: false,
     at(px, py) {
@@ -161,9 +163,8 @@ export function hexMaze(columns: number, rows: number): MazeGrid {
       let best = Infinity;
       let found = -1;
       for (let row = near; row <= near + 1; row++) {
-        const offset = Math.abs(row) % 2 === 0 ? -shift : shift;
-        const column = Math.round(px + (columns - 1) / 2 - offset);
-        const dx = px - (column - (columns - 1) / 2 + offset);
+        const column = Math.round(px + (columns - 1) / 2 - shiftOf(row));
+        const dx = px - placeX(column, row);
         const dy = py - placeY(row);
         const d = dx * dx + dy * dy;
         if (d < best) {
@@ -307,7 +308,12 @@ export interface MazeCarver {
   readonly open: Uint8Array;
   /** Which cells have been reached. */
   readonly reached: Uint8Array;
-  /** Open one more wall and say which, or -1 when every cell is joined up. */
+  /**
+   * Open one more wall and say which, or -1 when there is nothing left to grow
+   * into. That is every cell, unless a wall it had opened was put back in `open`:
+   * that wall stays shut, and what it cuts off is not joined again. Ask
+   * mazeDistances what can be reached after that.
+   */
   step(): number;
   /** Open a wall that somebody chose. What it leads to joins in, and grows too. */
   join(wall: number): void;

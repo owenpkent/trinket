@@ -44,21 +44,48 @@ export function renderShelf(): HTMLElement {
 
   const grid = document.createElement('div');
   grid.className = 'shelf-planks';
-  for (const toy of allToys()) {
-    const item = renderItem(toy);
-    const tell = (): void => {
-      const by = document.createElement('span');
-      by.className = 'shelf-by';
-      by.textContent = `by ${toy.author}`;
-      says.replaceChildren(`${toy.blurb} `, by);
-    };
-    const hush = (): void => {
+  const say = (toy: ToyDefinition | null): void => {
+    header.classList.toggle('is-telling', toy !== null);
+    if (!toy) {
       says.textContent = TAGLINE;
-    };
-    item.addEventListener('mouseenter', tell);
-    item.addEventListener('mouseleave', hush);
-    item.addEventListener('focus', tell);
-    item.addEventListener('blur', hush);
+      return;
+    }
+    const by = document.createElement('span');
+    by.className = 'shelf-by';
+    by.textContent = `by ${toy.author}`;
+    says.replaceChildren(`${toy.blurb} `, by);
+  };
+  // A finger cannot point at a toy without opening it, so it has a button to
+  // ask with. What it asked about stays up until it asks again.
+  let asked: { toy: ToyDefinition; button: HTMLElement } | null = null;
+  const ask = (toy: ToyDefinition, button: HTMLElement): void => {
+    const same = asked?.button === button;
+    asked?.button.setAttribute('aria-pressed', 'false');
+    asked = same ? null : { toy, button };
+    asked?.button.setAttribute('aria-pressed', 'true');
+    say(asked?.toy ?? null);
+  };
+  for (const toy of allToys()) {
+    const link = renderLink(toy);
+    const tell = (): void => say(toy);
+    const hush = (): void => say(asked?.toy ?? null);
+    link.addEventListener('mouseenter', tell);
+    link.addEventListener('mouseleave', hush);
+    link.addEventListener('focus', tell);
+    link.addEventListener('blur', hush);
+
+    const about = document.createElement('button');
+    about.type = 'button';
+    about.className = 'item-about';
+    about.textContent = 'i';
+    about.setAttribute('aria-label', `What ${toy.name} does`);
+    about.setAttribute('aria-pressed', 'false');
+    about.addEventListener('click', () => ask(toy, about));
+
+    const item = document.createElement('div');
+    item.className = 'item';
+    item.style.setProperty('--accent', toy.accent);
+    item.append(link, about);
     grid.appendChild(item);
   }
   wrap.appendChild(grid);
@@ -76,15 +103,14 @@ export function renderShelf(): HTMLElement {
   return wrap;
 }
 
-function renderItem(toy: ToyDefinition): HTMLElement {
-  const item = document.createElement('a');
-  item.className = 'item';
-  item.classList.toggle('item-round', toy.shelfShape === 'round');
-  item.href = `#/${toy.id}`;
+function renderLink(toy: ToyDefinition): HTMLElement {
+  const link = document.createElement('a');
+  link.className = 'item-link';
+  link.classList.toggle('item-round', toy.shelfShape === 'round');
+  link.href = `#/${toy.id}`;
   // A press that slides is still a press, not the start of dragging a link.
-  item.draggable = false;
-  item.setAttribute('aria-description', toy.blurb);
-  item.style.setProperty('--accent', toy.accent);
+  link.draggable = false;
+  link.setAttribute('aria-description', toy.blurb);
 
   const frame = document.createElement('div');
   frame.className = 'item-frame';
@@ -107,6 +133,6 @@ function renderItem(toy: ToyDefinition): HTMLElement {
   plate.className = 'item-plate';
   plate.textContent = toy.name;
 
-  item.append(frame, plate);
-  return item;
+  link.append(frame, plate);
+  return link;
 }

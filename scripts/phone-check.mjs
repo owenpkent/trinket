@@ -291,6 +291,52 @@ const checks = {
     }
   },
 
+  // A finger cannot point without pressing, so what a toy does has a button of
+  // its own. Both a toy with controls and one with none to say it later.
+  async 'what a toy does can be read on the shelf before it is opened'() {
+    for (const [width, height] of [UPRIGHT, [320, 640], SIDEWAYS]) {
+      for (const toy of ['lava-lamp', 'drawing-gears']) {
+        const phone = await openPhone('', [width, height]);
+        const item = `.item:has([href="#/${toy}"])`;
+        const name = `${width} wide, ${toy}`;
+        await phone.evaluate(
+          `document.querySelector('${item}').scrollIntoView({ block: 'center' })`,
+        );
+        await phone.tapOn(`${item} .item-about`);
+        expect(`${name}: asking leaves the shelf open`, await phone.route(), '#/');
+        expect(
+          `${name}: and says all of it, inside the header`,
+          await phone.evaluate(`(() => {
+            const says = document.querySelector('.shelf-says');
+            const box = says.getBoundingClientRect();
+            const header = document.querySelector('.shelf-header').getBoundingClientRect();
+            const blurb = document.querySelector('[href="#/${toy}"]').getAttribute('aria-description');
+            return [says.textContent.startsWith(blurb), box.top >= 0 && box.bottom <= header.bottom];
+          })()`),
+          [true, true],
+        );
+        await phone.tapOn(`${item} .item-picture`);
+        expect(`${name}: one tap on the picture opens it`, await phone.route(), `#/${toy}`);
+        await phone.close();
+      }
+      const phone = await openPhone('', [width, height]);
+      expect(
+        `${width} wide: no toy says more than the header holds, or hides its button`,
+        await phone.evaluate(`(() => {
+          const room = document.querySelector('.shelf-header').offsetHeight;
+          return [...document.querySelectorAll('.item')].filter((item) => {
+            const about = item.querySelector('.item-about');
+            about.click();
+            const over = document.querySelector('.shelf-says').offsetHeight > room;
+            return over || about.offsetWidth < 44 || about.offsetHeight < 44;
+          }).map((item) => item.textContent);
+        })()`),
+        [],
+      );
+      await phone.close();
+    }
+  },
+
   // A toy told a size it will not keep can be changed by it for good: Lava
   // Lamp squeezed into a strip comes back with every blob the same size.
   async 'a toy is given one new size for a turn, and no size in between'() {

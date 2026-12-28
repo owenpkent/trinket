@@ -158,7 +158,8 @@ All notable changes to this project are documented here. The format follows
 - **Maze Page**: a maze printed on dark paper, to trace with a line of light. Click
   once and the line follows the cursor with no button held, until the next click;
   or hold and drag. It keeps to the corridors, forgives a shaky hand and draws back
-  when you do. Right-click takes back a line, and the wheel picks one of six inks.
+  when you do. Right-click takes back a line, and the wheel picks one of six inks. The page holds
+  60 lines, and the next one after that replaces the first.
   "Show the way" dots the way through, and Save picture gives the page alone.
 - **Mazes** in the SDK: square, hexagonal and round grids, a carver that can work
   one wall at a time, and the way from any cell to any other. `fitCanvas()` puts
@@ -226,7 +227,8 @@ All notable changes to this project are documented here. The format follows
   words. Now every toy stands on a lit plank as a picture of itself in play,
   with its name on a brass plate, and lifts and glows in its own colour when
   pointed at. What it does is said at the top of the window, which stays put as
-  the shelf scrolls. A toy brings its picture as `shelf.webp` in its own folder,
+  the shelf scrolls. On a touch screen, where there is no pointing without
+  pressing, each toy has a small button that says it. A toy brings its picture as `shelf.webp` in its own folder,
   and `shelfShape: 'round'` stands it up as a disc.
 - **The site fits a phone.** A toy whose controls start in a column at the
   side now starts with the bar along the bottom on a phone held upright, where

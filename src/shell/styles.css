@@ -169,7 +169,12 @@ a {
 
 .item {
   position: relative;
+}
+
+.item-link {
+  position: relative;
   display: flex;
+  height: 100%;
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
@@ -251,13 +256,13 @@ a {
   white-space: nowrap;
 }
 
-.item:focus-visible .item-frame {
+.item-link:focus-visible .item-frame {
   outline: 2px solid var(--text);
   outline-offset: 3px;
 }
 
-.item:focus-visible .item-frame,
-.item:active .item-frame {
+.item-link:focus-visible .item-frame,
+.item-link:active .item-frame {
   transform: translateY(-10px) scale(1.04);
   box-shadow:
     0 0 60px 2px var(--accent),
@@ -266,11 +271,58 @@ a {
 
 /* A finger leaves a hover behind it, so only a real cursor gets one. */
 @media (hover: hover) {
-  .item:hover .item-frame {
+  .item-link:hover .item-frame {
     transform: translateY(-10px) scale(1.04);
     box-shadow:
       0 0 60px 2px var(--accent),
       0 16px 14px -4px #000a;
+  }
+}
+
+/* What a toy does, for a finger to ask. A cursor only has to point at the toy. */
+.item-about {
+  display: none;
+}
+
+@media (any-pointer: coarse) {
+  /* A fingertip's worth of button, most of it over the bare wall above the
+     frame, round a mark small enough to leave the picture be. */
+  .item-about {
+    position: absolute;
+    z-index: 2;
+    right: max(0px, calc(50% - var(--frame-width) / 2 - 16px));
+    bottom: calc(var(--edge) + var(--frame-height) - 24px);
+    display: grid;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--text);
+    font:
+      600 14px/1 Georgia,
+      serif;
+    cursor: pointer;
+    place-items: center;
+  }
+
+  .item-about::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 9px;
+    border: 1px solid #6b7f9e;
+    border-radius: 50%;
+    background: #131b29;
+  }
+
+  .item-about[aria-pressed='true'] {
+    color: #231803;
+  }
+
+  .item-about[aria-pressed='true']::before {
+    border-color: #ffe9b8;
+    background: #d9a648;
   }
 }
 
@@ -849,14 +901,19 @@ a {
     padding: 0 14px;
   }
 
-  /* As many lines as the header holds. The rest is in the toy's own controls. */
   .shelf-says {
-    display: -webkit-box;
-    overflow: hidden;
     font-size: 12px;
     line-height: 1.35;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 4;
+  }
+
+  /* The longest of them needs the whole width to be read to the end. */
+  .shelf-header.is-telling > :not(.shelf-says) {
+    display: none;
+  }
+
+  .is-telling .shelf-says {
+    margin: 0;
+    text-align: left;
   }
 
   .shelf-footer {

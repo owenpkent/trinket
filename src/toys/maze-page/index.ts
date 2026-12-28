@@ -32,6 +32,12 @@ const HOLD = 0.8;
 /** A press that moves less than this, in CSS px, is a click that leaves the pen down. */
 const CLICK = 5;
 const HISTORY = 100;
+/**
+ * The lines a page holds. All but one are drawn again whenever the pen goes down
+ * or up, so there has to be an end to them. After this many a new one takes the
+ * place of the first, and undo gives that back.
+ */
+const MAX_LINES = 60;
 /** Seconds the old page takes to make way for a new one. */
 const TURN = 0.4;
 /** Seconds the opening line takes to come in. */
@@ -302,6 +308,7 @@ export default defineToy({
       // A dot in the middle of the page is a click and not a line.
       if (live.n > 1 || atGap) {
         lines.push({ cells: live.cells.slice(0, live.n), ink: live.ink });
+        if (lines.length > MAX_LINES) lines.shift();
       } else if (!carried) {
         lines = before;
         settle();

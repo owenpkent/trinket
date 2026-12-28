@@ -47,7 +47,8 @@ export const cellPath = (
     const outer = ring + 0.5 + pad;
     c.moveTo(outer * Math.cos(from), outer * Math.sin(from));
     c.arc(0, 0, outer, from, to);
-    c.arc(0, 0, ring - 0.5 - pad, to, from, true);
+    // In a tiny maze the pad is wider than the first ring is from the middle.
+    c.arc(0, 0, Math.max(0, ring - 0.5 - pad), to, from, true);
     c.closePath();
   }
 };

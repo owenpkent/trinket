@@ -110,6 +110,19 @@ describe('Marble Maze', () => {
 });
 
 describe('Growing Maze', () => {
+  it('survives a big window of tiny corridors being made a small one', () => {
+    for (const shape of ['round', 'square', 'hex']) {
+      const settings = { shape, size: 12, speed: 200 };
+      const run = runToy(growingMaze, settings, { width: 1664, height: 1080 });
+      run.tick(60 * 4);
+      run.resize(420, 140);
+      click(run, 210, 100);
+      expect(run.drawing()).toContain('drawImage');
+      run.resize(1664, 1080);
+      expect(run.drawing()).not.toMatch(/NaN|Infinity/);
+    }
+  });
+
   it('goes on growing until it is done, and starts another in its own time', () => {
     const run = runToy(growingMaze, { speed: 200 });
     const lines = (): number => run.drawing().split('drawImage').length;
@@ -191,6 +204,31 @@ describe('Maze Page', () => {
       return run.saved();
     };
     expect(reach(true)).toBe(reach(false));
+  });
+
+  it('keeps so many lines and no more, and gives back the one it let go', () => {
+    const run = settled();
+    const strokes = (): number => run.saved().split('stroke()').length;
+    // Two places far enough apart that each drag is a line of its own.
+    const draw = (i: number): void => {
+      const x = i % 2 === 0 ? 300 : 750;
+      run.event('move', x, 250, 0);
+      run.event('down', x, 250, LEFT);
+      run.tick();
+      run.event('move', x + 40, 290, LEFT);
+      run.tick();
+      run.event('up', x + 40, 290, 0);
+      run.tick(3);
+    };
+    for (let i = 0; i < 80; i++) draw(i);
+    const full = strokes();
+    const before = run.saved();
+    for (let i = 0; i < 40; i++) draw(i);
+    expect(strokes()).toBe(full);
+    for (let i = 0; i < 40; i++) click(run, 750, 250, RIGHT);
+    run.tick(60);
+    expect(strokes()).toBe(full);
+    expect(run.saved().length).toBe(before.length);
   });
 
   it('gives a picture of its own size', () => {
