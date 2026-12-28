@@ -299,14 +299,19 @@ export function penAt(ring: Ring, wheel: Outline, reach: number, turn: number, o
 
 /** The pieces a roll is measured in, in teeth of the ring. */
 const PIECE = 0.25;
-const MOST_PIECES = 5000;
+/**
+ * A prime, so that a figure sampled this often is not sampled at the same places
+ * on every corner. At 5000, one that has 1000 corners was measured at five places
+ * on each, and came out 15% livelier than it is.
+ */
+const MOST_PIECES = 4999;
 /** The last piece of a roll is cut down to this, for a corner may begin inside it. */
 const FINEST = PIECE / 64;
 const before: Place = { x: 0, y: 0, a: 0 };
 const after: Place = { x: 0, y: 0, a: 0 };
 
 /** How far the wheel is seen to move between two turns: its parts, taken together. */
-function motionBetween(ring: Ring, wheel: Outline, from: number, to: number): number {
+export function motionBetween(ring: Ring, wheel: Outline, from: number, to: number): number {
   wheelAt(ring, wheel, from, before);
   wheelAt(ring, wheel, to, after);
   const spin = (after.a - before.a) * wheel.teeth * Math.SQRT1_2;
@@ -325,12 +330,6 @@ export function meanMotion(ring: Ring, wheel: Outline): number {
     sum += motionBetween(ring, wheel, from, from + piece);
   }
   return sum / count / piece;
-}
-
-/** How lively the wheel is at `turn`, where 1 is its average. */
-export function livelinessAt(ring: Ring, wheel: Outline, mean: number, turn: number): number {
-  const half = (TAU * PIECE) / ring.outline.teeth / 2;
-  return motionBetween(ring, wheel, turn - half, turn + half) / (2 * half * mean);
 }
 
 /**
@@ -862,6 +861,8 @@ export default defineToy({
     let travel = 0;
     let slack = 0;
     let handOmega = 0;
+    /** The same for the wheel in the hand, by how fast it is seen to move. */
+    let seenOmega = 0;
     /** The right button is down, and how far it has gone since. */
     let rightDown = false;
     let rightTravel = 0;
@@ -1997,6 +1998,7 @@ export default defineToy({
           slack = 0;
           omega = 0;
           handOmega = 0;
+          seenOmega = 0;
         }
       }
       if (carry && !rightDown) moveCarry(pointer.primary);
@@ -2013,6 +2015,7 @@ export default defineToy({
         const by = chosen ? swept : swept * leverage();
         travel += Math.hypot(tx - fx, ty - fy);
         slack += by;
+        let seen = 0;
         if (!dragging && travel > CLICK_MOVE * ctx.dpr) {
           dragging = true;
           if (chosen) {
@@ -2027,11 +2030,15 @@ export default defineToy({
             chosen.tilt += slack;
             marksStale = true;
           } else {
+            // Only this tick's share, where the hand had some way to go first.
+            const share = slack === 0 ? 0 : by / Math.abs(slack);
+            seen = (motionBetween(ring, wheel, turn, turn + slack) / mean) * share;
             roll(slack);
           }
           slack = 0;
         }
         handOmega = damp(handOmega, by / dt, HAND_RATE, dt);
+        seenOmega = damp(seenOmega, seen / dt, HAND_RATE, dt);
         if (!pointer.primary) {
           grabbed = false;
           if (!dragging) {
@@ -2045,9 +2052,10 @@ export default defineToy({
             }
           } else if (!chosen) {
             if (Math.abs(handOmega) > TURN_ROUND) direction = Math.sign(handOmega);
-            // It leaves the hand as fast as it was seen to go there.
-            const thrown = handOmega * livelinessAt(ring, wheel, mean, turn);
-            omega = clamp(thrown, -MAX_THROW, MAX_THROW);
+            // It leaves the hand as fast as it was seen to go there, and not as
+            // fast as the hand: on a flat side it hardly moves, however near the
+            // corner is.
+            omega = clamp(seenOmega, -MAX_THROW, MAX_THROW);
             wait = 0;
           }
         }
