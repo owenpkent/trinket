@@ -83,7 +83,7 @@ merge criteria, not aspirations. "Instant" in particular means the toy must be
 doing something the frame it opens. Falling Sand seeds a starting scene, Ripple
 Pool seeds a few drops, and Ferrofluid runs an attract mode until the pointer
 first touches the canvas, all for this reason. Spiro Gears is the one exception,
-by the owner's choice: it opens with a line begun, and waits for Play or a hand.
+by the owner's choice: it opens on a clean sheet, and waits for Play or a hand.
 
 ## Verifying visual work
 

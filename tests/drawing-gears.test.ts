@@ -358,17 +358,26 @@ describe('the toy', () => {
     run.event('leave', 0, 0, 0);
     run.tick(2);
   };
+  /** With a first line begun, a little over five laps long, and stopped. */
   const paused = (): ToyRun => {
-    const run = runToy(drawingGears);
-    run.tick(60);
+    const run = runToy(drawingGears, { speed: 8 });
+    click(run, BENCH.play);
+    run.tick(198);
+    click(run, BENCH.play);
+    run.host.params.view.set('speed', 1);
+    // On to the same place every time, tooth by tooth.
+    for (let i = 0; i < 40 && Math.abs(bearing(run) - 72) > 2; i++) click(run, BENCH.tooth);
+    expect(Math.abs(bearing(run) - 72)).toBeLessThanOrEqual(2);
     return run;
   };
 
-  it('opens with a line begun, and stays still until Play is pressed', () => {
+  it('opens on a clean sheet, and stays still until Play is pressed', () => {
     const run = runToy(drawingGears);
-    expect(inked(run)).toEqual([FIRST]);
+    expect(run.host.picture()).toBeNull();
     run.tick(60 * 20);
     expect(moves(run)).toBe(false);
+    expect(run.host.picture()).toBeNull();
+    expect(inked(run)).toEqual([]);
     // Nothing that is put in, taken out or drawn by hand sets it going either.
     click(run, BENCH.triangle);
     click(run, BENCH.hoop60);
@@ -410,7 +419,7 @@ describe('the toy', () => {
     }
     for (let i = 0; i < 30; i++) click(run, BENCH.undo);
     expect(gears(run)).toBe(before);
-    expect(inked(run)).toEqual([FIRST]);
+    expect(inked(run)).toEqual([]);
   });
 
   it('rolls the wheel in a hoop, and swaps either for one that fits', () => {

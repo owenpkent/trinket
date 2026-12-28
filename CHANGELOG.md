@@ -114,7 +114,7 @@ All notable changes to this project are documented here. The format follows
   roll the wheel to tip it 15 degrees a notch. One to five glasses, six colours
   of sand and "Flip them all".
 - **Spiro Gears**: a toothed wheel rolls round a ring with a pen through one of
-  its holes, and draws loops and stars. It opens with a line begun and keeps
+  its holes, and draws loops and stars. It opens on a clean sheet and keeps
   still: it rolls when Play is pressed, one line at a time, or when the wheel is
   dragged round or thrown. Wheels are round, oval, triangular, square or
   five-sided, in eighteen sizes, and rings are round, oval, square, triangular or

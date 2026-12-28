@@ -661,8 +661,6 @@ const AIM_TIME = 1.2;
 /** Seconds before it rolls on after a new gear is put in, so passing one by leaves no ink. */
 const SETTLE_TIME = 0.7;
 
-/** Laps already drawn when the toy opens. */
-const OPENING_LAPS = 5.2;
 /** Seconds of stillness before the gears dim to show a finished drawing. */
 const DIM_AFTER = 2.5;
 const DIM = 0.16;
@@ -1958,7 +1956,6 @@ export default defineToy({
 
     syncGears();
     beginLine();
-    roll(Math.min(OPENING_LAPS * TAU, full * 0.6));
     layout();
 
     const update = (dt: number): void => {
