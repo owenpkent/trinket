@@ -252,7 +252,8 @@ describe('strokes that share a tick stay apart', () => {
       run.tick(20);
       run.event('move', 650, 360, 0);
       run.event('down', 650, 360, LEFT);
-      run.tick(20);
+      // Long enough to catch it: a short press is a click, which spins it.
+      run.tick(60);
       run.event('up', 650, 360, 0);
       run.tick(60);
       run.event('move', 760, 360, 0);
@@ -273,7 +274,8 @@ describe('strokes that share a tick stay apart', () => {
       run.tick(20);
       run.event('move', 650, 360, 0);
       run.event('down', 650, 360, LEFT);
-      run.tick(20);
+      // Long enough to catch it: a short press is a click, which spins it.
+      run.tick(60);
       run.event('up', 650, 360, 0);
       run.tick(60);
       if (button !== 0) run.event('down', 650, 360, button);
