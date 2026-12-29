@@ -231,13 +231,13 @@ All notable changes to this project are documented here. The format follows
   holds it up at once: a large picture of it, its name, what it does and who
   made it, with the window lit in its colours. Nothing opens until you press
   Play, or the large picture, so a toy can be read about first, with a finger
-  as well as with a cursor. A cursor heading up to Play does not pick up the
-  toys it passes over on the way unless it stops on one, and after a click on a
-  toy it takes a long rest on another to change it, until the cursor has left
-  the row.
-  Coming back from a toy, the shelf is still holding it. A toy brings its
-  picture as `shelf.webp` in its own folder, and `shelfShape: 'round'` shows it
-  as a disc.
+  as well as with a cursor. Play is in the same place for every toy, so it
+  does not move as they are looked through. A cursor heading up to Play does
+  not pick up the toys it passes over on the way unless it stops on one, and
+  after a click on a toy it takes a long rest on another to change it, until
+  the cursor has left the row. Coming back from a toy, the shelf is still
+  holding it. A toy brings its picture as `shelf.webp` in its own folder, and
+  `shelfShape: 'round'` shows it as a disc.
 - **The site fits a phone.** A toy whose controls start in a column at the
   side now starts with the bar along the bottom on a phone held upright, where
   the column left the toy 170 pixels of a 390 pixel screen, and a toy that
@@ -246,8 +246,10 @@ All notable changes to this project are documented here. The format follows
   screen the buttons, sliders and colour wells are
   44 pixels tall, the bar above a toy no longer stays faded for want of a
   cursor to bring it back, two quick taps on a button no longer zoom the page,
-  and nothing sits under a notch or a home bar. On a narrow screen the shelf
-  puts a toy's words under its picture. With a mouse, a window wider than 640 pixels and
+  and nothing sits under a notch or a home bar. On a phone the shelf puts a
+  toy's words under its picture and keeps it, and Play, where they are while
+  the row of toys scrolls beneath them, and with the phone on its side the row
+  goes down the right. With a mouse, a window wider than 640 pixels and
   taller than 440 looks as it did. The toys are still made for a mouse:
   right-drag, the wheel and hovering have no finger equivalent yet.
 

@@ -172,12 +172,13 @@ a {
   aspect-ratio: 5 / 3;
 }
 
-/* Every toy's words are in the one cell, so it is as tall as the longest. */
+/* Every toy's words are in the one cell, so it is as tall as the longest, and
+   each fills it: the name at the top and Play at the bottom. So Play is in
+   the same place for every toy, and does not move as they are looked through. */
 .case-words {
   display: grid;
   min-width: 0;
   flex: 0 1 430px;
-  align-items: center;
 }
 
 .case-words > * {
@@ -340,7 +341,7 @@ a {
 }
 
 .case-by {
-  margin: 6px 0 0;
+  margin: 6px 0 24px;
   color: var(--text-dim);
   font-size: 13px;
 }
@@ -354,7 +355,7 @@ a {
   align-items: center;
   justify-content: center;
   gap: 12px;
-  margin-top: 24px;
+  margin-top: auto;
   padding: 0 34px 0 28px;
   border-radius: 28px;
   background: color-mix(in srgb, var(--accent) 72%, white);
@@ -527,22 +528,39 @@ a {
     font-size: 14px;
   }
 
+  .case-by {
+    margin-bottom: 14px;
+  }
+
   .case-play {
     height: 48px;
-    margin-top: 14px;
     font-size: 17px;
   }
 }
 
-/* No room for the words beside the picture, so they go under it, and the case
-   is as tall as the two of them. The row then runs on down the page. */
-@media (max-width: 760px) {
+/*
+ * A phone held upright, or any window as narrow. There is no room for the
+ * words beside the picture, so they go under it, and the row gets what is left
+ * of the screen and scrolls inside that. So the toy being held, and Play, stay
+ * where they are while the row is looked through, and picking a toy from the
+ * end of it does not send the page back to the top.
+ */
+@media (max-width: 559px), (max-width: 760px) and (min-height: 521px) {
   .shelf {
     --gutter: 16px;
   }
 
   .shelf-header {
-    height: 56px;
+    height: 52px;
+  }
+
+  .shelf-mark {
+    width: 32px;
+    height: 32px;
+  }
+
+  .shelf-title {
+    font-size: 21px;
   }
 
   .shelf-says {
@@ -553,43 +571,145 @@ a {
     min-height: 0;
     flex: none;
     flex-direction: column;
-    gap: 18px;
-    padding: 4px 0 24px;
+    gap: 14px;
+    padding: 2px 0 12px;
     container-type: normal;
   }
 
-  /* Never so tall that the words and Play are pushed off a short screen. */
+  /* As wide as the screen, unless that would leave the row under three rows
+     or so of what is left. */
   .case-pictures {
-    width: min(100%, 520px, max(220px, (100dvh - 420px) * 5 / 3));
+    width: min(100%, 520px, max(190px, (100dvh - 470px) * 5 / 3));
   }
 
   .case-words {
     width: 100%;
     flex: none;
-    align-items: start;
   }
 
   .case-name {
-    font-size: 32px;
+    font-size: 28px;
   }
 
   .case-blurb {
-    margin-top: 8px;
+    margin-top: 6px;
     font-size: 15px;
+    line-height: 1.4;
+  }
+
+  .case-by {
+    margin: 4px 0 14px;
   }
 
   .case-play {
     width: min(100%, 420px);
-    margin-top: 16px;
+    height: 52px;
   }
 
-  /* Wide enough that each is a fingertip tall. */
+  /* Wide enough that each is a fingertip tall. The room round them is for the
+     ring of the one that is held, which a scrolling box would cut off, and at
+     the bottom for the last row to come clear of the fade. */
   .shelf-strip {
     --pick: 76px;
+
+    min-height: 128px;
+    flex: 1 1 0;
+    align-content: start;
+    margin: 0 -6px;
+    padding: 8px 6px 30px;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #2c3a50 transparent;
+    /* Fading out at the bottom says that there is more of it. */
+    mask-image: linear-gradient(transparent, #000 8px, #000 calc(100% - 30px), transparent);
   }
 
+  /* It points at the source, which is not read on a phone, and the row is
+     better for the room. */
   .shelf-footer {
-    flex-wrap: wrap;
+    display: none;
+  }
+}
+
+/*
+ * A phone on its side: wide and very low. A row along the bottom would leave
+ * the toy being held no height at all, so the row goes down the side, three
+ * toys across, or two on a small phone.
+ */
+@media (max-height: 520px) and (min-width: 560px) and (max-width: 960px) {
+  .shelf {
+    --gutter: 16px;
+    --row-width: 266px;
+
+    display: grid;
+    /* Not taller than the screen, or the row would have nothing to scroll in. */
+    height: max(100%, 300px);
+    min-height: 0;
+    grid-template:
+      'header strip' auto
+      'case strip' minmax(0, 1fr)
+      / minmax(0, 1fr) var(--row-width);
+    column-gap: 20px;
+  }
+
+  .shelf-header {
+    height: 48px;
+    grid-area: header;
+  }
+
+  .shelf-says,
+  .shelf-footer {
+    display: none;
+  }
+
+  .shelf-case {
+    min-height: 0;
+    grid-area: case;
+    gap: 22px;
+    padding: 0 0 14px;
+  }
+
+  .case-pictures {
+    width: min(50cqw, (100cqh - 14px) * 5 / 3);
+  }
+
+  .case-name {
+    font-size: 26px;
+  }
+
+  .case-blurb {
+    margin-top: 6px;
+    line-height: 1.4;
+  }
+
+  .case-by {
+    margin-bottom: 12px;
+  }
+
+  .case-play {
+    min-width: 150px;
+    height: 46px;
+  }
+
+  .shelf-strip {
+    --pick: 76px;
+
+    min-height: 0;
+    grid-area: strip;
+    align-content: start;
+    padding: 12px 6px 30px;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #2c3a50 transparent;
+    mask-image: linear-gradient(transparent, #000 10px, #000 calc(100% - 30px), transparent);
+  }
+}
+
+@media (max-height: 520px) and (min-width: 560px) and (max-width: 799px) {
+  .shelf {
+    --row-width: 182px;
   }
 }
 

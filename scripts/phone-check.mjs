@@ -346,6 +346,63 @@ const checks = {
         })()`),
         [],
       );
+      // The toy being held and Play stay where they are while the row is
+      // looked through: the page does not scroll, the row does.
+      expect(
+        `${width} wide: the page does not scroll, and the row scrolls where it must`,
+        await phone.evaluate(`(() => {
+          const stage = document.querySelector('.stage');
+          const strip = document.querySelector('.shelf-strip');
+          const fits = strip.scrollHeight <= strip.clientHeight;
+          return [stage.scrollHeight <= stage.clientHeight, stage.scrollWidth <= stage.clientWidth,
+            fits || getComputedStyle(strip).overflowY === 'auto'];
+        })()`),
+        [true, true, true],
+      );
+      expect(
+        `${width} wide: Play is in the same place for every toy`,
+        await phone.evaluate(`(() => {
+          // Where it comes to rest, not where it is on the way there.
+          const still = document.createElement('style');
+          still.textContent = '.case-card { transform: none !important; transition: none !important; }';
+          document.head.append(still);
+          const tops = [...document.querySelectorAll('.pick')].map((pick) => {
+            pick.click();
+            return Math.round(document.querySelector('.case-card.is-held .case-play').getBoundingClientRect().top);
+          });
+          still.remove();
+          return new Set(tops).size;
+        })()`),
+        1,
+      );
+      // The row fades out at its edges. The toy at its far end, picked and
+      // then come back to from playing it, is clear of that both times.
+      const clear = `(() => {
+        const strip = document.querySelector('.shelf-strip');
+        const style = getComputedStyle(strip);
+        const row = strip.getBoundingClientRect();
+        const pick = document.querySelector('.pick[aria-pressed="true"]');
+        const box = pick.getBoundingClientRect();
+        return [pick.dataset.toy, box.top >= row.top + parseFloat(style.paddingTop) - 1,
+          box.bottom <= row.bottom - parseFloat(style.paddingBottom) + 1];
+      })()`;
+      const last = await phone.evaluate(
+        "[...document.querySelectorAll('.pick')].at(-1).dataset.toy",
+      );
+      await phone.evaluate("document.querySelector('.shelf-strip').scrollTop = 0");
+      await phone.evaluate("[...document.querySelectorAll('.pick')].at(-1).click()");
+      expect(
+        `${width} wide: the last toy, picked, is clear of the fade`,
+        await phone.evaluate(clear),
+        [last, true, true],
+      );
+      await phone.tapOn('.case-card.is-held .case-play');
+      await phone.tapOn('.chrome-back');
+      expect(`${width} wide: and still is on coming back from it`, await phone.evaluate(clear), [
+        last,
+        true,
+        true,
+      ]);
       // A press that follows a pick at once goes to the toy just picked, and
       // not to the one that is still fading out over it.
       expect(

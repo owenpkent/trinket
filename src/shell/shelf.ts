@@ -150,6 +150,19 @@ export function renderShelf(putBack = ''): HTMLElement {
   strip.setAttribute('role', 'group');
   strip.setAttribute('aria-label', 'Toys');
 
+  // On a phone the row scrolls in a box of its own, which fades out at its
+  // edges. This brings a toy clear of the fade, by moving the row and nothing
+  // else: the page stays where it is.
+  const reveal = (pick: HTMLElement): void => {
+    const row = strip.getBoundingClientRect();
+    const box = pick.getBoundingClientRect();
+    const style = getComputedStyle(strip);
+    const under = box.bottom - (row.bottom - parseFloat(style.paddingBottom));
+    const over = row.top + parseFloat(style.paddingTop) - box.top;
+    if (under > 0) strip.scrollTop += under;
+    else if (over > 0) strip.scrollTop -= over;
+  };
+
   let held: Place | undefined;
   let lit = 0;
   const hold = (next: Place): void => {
@@ -275,8 +288,9 @@ export function renderShelf(putBack = ''): HTMLElement {
       // A finger that taps leaves no cursor behind to carry the choice away.
       chosen = (event as PointerEvent).pointerType !== 'touch';
       hold(place);
-      // On a small screen the row runs on below the fold, and what was picked
-      // is said above it.
+      reveal(place.pick);
+      // Where the window is too low for all of it, what was picked is said
+      // above the row, and may be off the top.
       const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       showcase.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
     });
@@ -288,6 +302,11 @@ export function renderShelf(putBack = ''): HTMLElement {
   const first = heldAtFirst(allToys(), putBack);
   const firstPlace = places.find((place) => place.toy === first);
   if (firstPlace) hold(firstPlace);
+  // The toy just put back may be at the far end of the row. Once the shelf is
+  // on the page, that is: until then there is nothing to measure.
+  requestAnimationFrame(() => {
+    if (firstPlace) reveal(firstPlace.pick);
+  });
 
   wrap.append(showcase, strip);
 
