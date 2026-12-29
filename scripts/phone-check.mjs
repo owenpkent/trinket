@@ -291,47 +291,75 @@ const checks = {
     }
   },
 
-  // A finger cannot point without pressing, so what a toy does has a button of
-  // its own. Both a toy with controls and one with none to say it later.
-  async 'what a toy does can be read on the shelf before it is opened'() {
+  // Picking a toy on the shelf holds it up and says what it does, and nothing
+  // opens until Play, so a finger can read about a toy as well as a cursor
+  // can. Both a toy that is shown as a disc and one that is not.
+  async 'a toy on the shelf is picked, read about, and then played'() {
     for (const [width, height] of [UPRIGHT, [320, 640], SIDEWAYS]) {
-      for (const toy of ['lava-lamp', 'drawing-gears']) {
+      for (const toy of ['aquarium', 'drawing-gears']) {
         const phone = await openPhone('', [width, height]);
-        const item = `.item:has([href="#/${toy}"])`;
+        const pick = `.pick[data-toy="${toy}"]`;
         const name = `${width} wide, ${toy}`;
         await phone.evaluate(
-          `document.querySelector('${item}').scrollIntoView({ block: 'center' })`,
+          `document.querySelector('${pick}').scrollIntoView({ block: 'center' })`,
         );
-        await phone.tapOn(`${item} .item-about`);
-        expect(`${name}: asking leaves the shelf open`, await phone.route(), '#/');
+        await phone.tapOn(pick);
+        // The shelf scrolls back up to what was picked.
+        await sleep(700);
+        expect(`${name}: picking it leaves the shelf open`, await phone.route(), '#/');
         expect(
-          `${name}: and says all of it, inside the header`,
+          `${name}: and its name, what it does and Play are all on the screen`,
           await phone.evaluate(`(() => {
-            const says = document.querySelector('.shelf-says');
-            const box = says.getBoundingClientRect();
-            const header = document.querySelector('.shelf-header').getBoundingClientRect();
-            const blurb = document.querySelector('[href="#/${toy}"]').getAttribute('aria-description');
-            return [says.textContent.startsWith(blurb), box.top >= 0 && box.bottom <= header.bottom];
+            const card = document.querySelector('.case-card.is-held');
+            const onScreen = (part) => {
+              const box = card.querySelector(part).getBoundingClientRect();
+              return box.height > 0 && box.top >= 0 && box.bottom <= innerHeight;
+            };
+            return [card.dataset.toy, ...['.case-name', '.case-blurb', '.case-play'].map(onScreen)];
           })()`),
-          [true, true],
+          [toy, true, true, true],
         );
-        await phone.tapOn(`${item} .item-picture`);
-        expect(`${name}: one tap on the picture opens it`, await phone.route(), `#/${toy}`);
+        await phone.tapOn('.case-card.is-held .case-play');
+        expect(`${name}: Play opens it`, await phone.route(), `#/${toy}`);
+        await phone.tapOn('.chrome-back');
+        expect(
+          `${name}: and the shelf is still holding it after`,
+          await phone.evaluate("document.querySelector('.case-card.is-held').dataset.toy"),
+          toy,
+        );
+        await phone.tapOn('.case-picture.is-held');
+        expect(`${name}: its picture opens it too`, await phone.route(), `#/${toy}`);
         await phone.close();
       }
       const phone = await openPhone('', [width, height]);
       expect(
-        `${width} wide: no toy says more than the header holds, or hides its button`,
+        `${width} wide: no toy moves the row as it is picked, or is too small to press`,
         await phone.evaluate(`(() => {
-          const room = document.querySelector('.shelf-header').offsetHeight;
-          return [...document.querySelectorAll('.item')].filter((item) => {
-            const about = item.querySelector('.item-about');
-            about.click();
-            const over = document.querySelector('.shelf-says').offsetHeight > room;
-            return over || about.offsetWidth < 44 || about.offsetHeight < 44;
-          }).map((item) => item.textContent);
+          const stage = document.querySelector('.stage');
+          const strip = document.querySelector('.shelf-strip');
+          const top = () => Math.round(strip.getBoundingClientRect().top + stage.scrollTop);
+          const before = top();
+          return [...document.querySelectorAll('.pick')].filter((pick) => {
+            pick.click();
+            return top() !== before || pick.offsetWidth < 44 || pick.offsetHeight < 44;
+          }).map((pick) => pick.getAttribute('aria-label'));
         })()`),
         [],
+      );
+      // A press that follows a pick at once goes to the toy just picked, and
+      // not to the one that is still fading out over it.
+      expect(
+        `${width} wide: Play is the held toy's the moment it is picked`,
+        await phone.evaluate(`(() => {
+          const picks = [...document.querySelectorAll('.pick')];
+          picks[0].click();
+          picks[1].click();
+          const play = document.querySelector('.case-card.is-held .case-play');
+          const box = play.getBoundingClientRect();
+          const under = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+          return under === play && play.getAttribute('href') === '#/' + picks[1].dataset.toy;
+        })()`),
+        true,
       );
       await phone.close();
     }
