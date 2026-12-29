@@ -13,11 +13,14 @@ import {
   DEFAULT_PALETTE,
   FADE_FROM,
   FADE_TO,
+  LEG,
   MAX_ARMS,
   MAX_WINDING,
+  mixture,
+  MORPHING,
   PALETTES,
+  ROAD,
   SURROUND,
-  toLinear,
   topSpin,
   WIND_RATE,
 } from './limits';
@@ -81,8 +84,12 @@ export default defineToy({
       id: 'colours',
       type: 'select',
       label: 'Colours',
-      default: DEFAULT_PALETTE,
-      options: Object.entries(PALETTES).map(([value, { label }]) => ({ value, label })),
+      default: MORPHING,
+      options: [
+        { value: MORPHING, label: 'Morphing' },
+        ...Object.entries(PALETTES).map(([value, { label }]) => ({ value, label })),
+      ],
+      help: 'Morphing passes slowly through all of them. It waits while the spiral is stopped.',
     },
   ],
   setup(ctx) {
@@ -123,18 +130,26 @@ export default defineToy({
     /** The furthest this press has been from where it began. */
     let reach = 0;
 
+    const there = ROAD.length - 1;
+    /** How far the colours are along the road, and past its end, on the way back. */
+    let trip = ROAD.indexOf(DEFAULT_PALETTE);
     let colours = '';
-    let wantLight = toLinear(PALETTES[DEFAULT_PALETTE].light);
-    let wantDark = toLinear(PALETTES[DEFAULT_PALETTE].dark);
-    const dye = (): void => {
+    const wantLight = new Float32Array(3);
+    const wantDark = new Float32Array(3);
+    const dye = (dt: number): void => {
       const chosen = params.str('colours');
-      if (chosen === colours) return;
+      if (chosen === MORPHING) {
+        // Stopped is stopped: the picture is to be still, colours and all.
+        if (running) trip = (trip + dt / LEG) % (2 * there);
+      } else if (chosen !== colours) {
+        // Every set is a place on the road, so morphing sets out from this one.
+        const place = ROAD.indexOf(chosen);
+        if (place >= 0) trip = place;
+      }
       colours = chosen;
-      const palette = PALETTES[chosen] ?? PALETTES[DEFAULT_PALETTE];
-      wantLight = toLinear(palette.light);
-      wantDark = toLinear(palette.dark);
+      mixture(trip <= there ? trip : 2 * there - trip, wantLight, wantDark);
     };
-    dye();
+    dye(0);
     const light = Float32Array.from(wantLight);
     const dark = Float32Array.from(wantDark);
 
@@ -211,7 +226,7 @@ export default defineToy({
       turnStep = spin * dt;
       turn = wrap(turn + turnStep, TAU);
 
-      dye();
+      dye(dt);
       for (let i = 0; i < 3; i++) {
         light[i] = damp(light[i], wantLight[i], DYE, dt);
         dark[i] = damp(dark[i], wantDark[i], DYE, dt);

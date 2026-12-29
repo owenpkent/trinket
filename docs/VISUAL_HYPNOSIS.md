@@ -260,7 +260,7 @@ Swirl and not anything to do with hypnosis: that word is the suggestion [4].
 | Arms    | 1 to 4, whole numbers, opening on 3. Changing it fades the picture out and in |
 | Winding | 0 (straight spokes) to 4.9, which is 2 pairs along a radius. Opens on 3       |
 | Pace    | 0.3 to 2 pairs a second when left alone. Opens on 1                           |
-| Colours | Lagoon, Dusk, Moss, Brass                                                     |
+| Colours | Morphing, which it opens on, or one set: Lagoon, Dusk, Moss, Brass            |
 
 - **The stop is the point, and it is still unproven.** The aftereffect is well established,
   but at low contrast and below the best speed it may be faint. See [Not yet done](#not-yet-done).
@@ -308,6 +308,13 @@ breaks one.
 | Dusk    | `#8f67d9` | `#346cc4` | 0.142    | 0.051 |
 | Moss    | `#568a3c` | `#167b71` | 0.138    | 0.050 |
 | Brass   | `#98791b` | `#6a7329` | 0.138    | 0.049 |
+
+**Morphing** takes the colours slowly along the sets in the order of their hues (Brass,
+Moss, Lagoon, Dusk) and back, 12 seconds from one to the next. Every colour on the way is a
+mixture of two measured neighbours in linear light, so its brightness lies between theirs:
+the contrast stays between 0.137 and 0.142, and the brightness of a band drifts by less
+than 0.001 a second. Because neighbours are close in hue, no mixture passes through grey.
+It waits while the spiral is stopped, so that a stopped picture is completely still.
 
 The speed test does not trust the code's own sums. It reads what each frame was drawn
 with and works out the rate from one frame to the next, while a hand goes round the

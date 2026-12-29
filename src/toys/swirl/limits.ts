@@ -88,7 +88,7 @@ export function toLinear(hex: string): Rgb {
 }
 
 /** How bright a colour is, 0 to 1, as the web's rule measures it. */
-export function brightness(rgb: Rgb): number {
+export function brightness(rgb: ArrayLike<number>): number {
   return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
 }
 
@@ -113,3 +113,32 @@ export const PALETTES: Record<string, Palette> = {
 };
 
 export const DEFAULT_PALETTE = 'lagoon';
+
+/** The choice that is no one set: the colours pass slowly through all of them. */
+export const MORPHING = 'morphing';
+/**
+ * The sets in the order of their hues. This is the road the morphing colours
+ * travel, there and back. Neighbours here are neighbours in hue, so no mixture
+ * on the way passes through grey.
+ */
+export const ROAD: readonly string[] = ['brass', 'moss', 'lagoon', 'dusk'];
+/** Seconds from one set to the next. Slow: a change of colour is never an event. */
+export const LEG = 12;
+
+const LIGHTS = ROAD.map((name) => toLinear(PALETTES[name].light));
+const DARKS = ROAD.map((name) => toLinear(PALETTES[name].dark));
+
+/**
+ * The two colours at a place along the road: 0 is its first set, and each set
+ * after is one further. Between two sets it is a mixture of them in linear
+ * light, so each brightness lies between theirs, and the mixture is no further
+ * apart in brightness than the measured sets it is made of.
+ */
+export function mixture(place: number, light: Float32Array, dark: Float32Array): void {
+  const from = Math.min(ROAD.length - 2, Math.max(0, Math.floor(place)));
+  const t = Math.min(1, Math.max(0, place - from));
+  for (let i = 0; i < 3; i++) {
+    light[i] = LIGHTS[from][i] + (LIGHTS[from + 1][i] - LIGHTS[from][i]) * t;
+    dark[i] = DARKS[from][i] + (DARKS[from + 1][i] - DARKS[from][i]) * t;
+  }
+}

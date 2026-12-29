@@ -9,12 +9,15 @@ import {
   CONTRAST_LIMIT,
   FADE_FROM,
   FADE_TO,
+  LEG,
   MAX_ARMS,
   MAX_WINDING,
+  mixture,
   PAIRS_LIMIT,
   PALETTES,
   RADIAL_PAIRS,
   REACH,
+  ROAD,
   STEP_LIMIT,
   strength,
   SURROUND,
@@ -114,6 +117,50 @@ describe('the limits Swirl keeps to', () => {
     }
     // Going from any set to any other is no flash either.
     expect(Math.max(...all) - Math.min(...all)).toBeLessThan(STEP_LIMIT);
+  });
+
+  it('morphs only between sets that were measured, and stays inside them', () => {
+    expect([...ROAD].sort()).toEqual(Object.keys(PALETTES).sort());
+    const light = new Float32Array(3);
+    const dark = new Float32Array(3);
+    for (let step = 0; step <= (ROAD.length - 1) * 100; step++) {
+      mixture(step / 100, light, dark);
+      const high = brightness(light);
+      const low = brightness(dark);
+      const contrast = (high - low) / (high + low);
+      expect(contrast).toBeLessThan(CONTRAST_LIMIT);
+      // And it never fades away on the road: there is always a spiral to see.
+      expect(contrast).toBeGreaterThan(0.12);
+      expect(light[0] / (light[0] + light[1] + light[2])).toBeLessThan(0.8);
+      expect(dark[0] / (dark[0] + dark[1] + dark[2])).toBeLessThan(0.8);
+    }
+  });
+
+  it('lets its colours morph through every set with no step in brightness', () => {
+    const run = runToy(swirl);
+    const near = (a: number[], hex: string): boolean =>
+      toLinear(hex).every((part, i) => Math.abs(part - a[i]) < 0.01);
+    const met = new Set<string>();
+    let last = frame(run);
+    const first = last;
+    let furthest = 0;
+    // There and back along the whole road, and a little more.
+    for (let i = 0; i < 2 * (ROAD.length - 1) * LEG * FRAMES + 120; i++) {
+      const next = frame(run);
+      const high = brightness(next.light);
+      const low = brightness(next.dark);
+      expect((high - low) / (high + low)).toBeLessThan(CONTRAST_LIMIT);
+      // A second of it changes the brightness by far less than counts as a flash.
+      expect(Math.abs(high - brightness(last.light)) * FRAMES).toBeLessThan(STEP_LIMIT / 4);
+      expect(Math.abs(low - brightness(last.dark)) * FRAMES).toBeLessThan(STEP_LIMIT / 4);
+      for (const [name, { light, dark }] of Object.entries(PALETTES)) {
+        if (near(next.light, light) && near(next.dark, dark)) met.add(name);
+      }
+      furthest = Math.max(furthest, Math.abs(next.light[0] - first.light[0]));
+      last = next;
+    }
+    expect([...met].sort()).toEqual(Object.keys(PALETTES).sort());
+    expect(furthest).toBeGreaterThan(0.2);
   });
 
   it('draws with the colours that were measured, and only mixes them', () => {
@@ -335,6 +382,38 @@ describe('Swirl in the hand', () => {
       expect(Math.abs(seen[i].show - seen[i - 1].show)).toBeLessThan(0.1);
     }
     expect(seen[seen.length - 1].show).toBe(1);
+  });
+
+  it('holds its colours still while it is stopped, and goes on when started', () => {
+    const run = runToy(swirl);
+    run.tick(120);
+    click(run, 700, 300);
+    // Long enough for the colours to finish arriving where they were going.
+    run.tick(360);
+    const stopped = frame(run);
+    run.tick(900);
+    const later = frame(run);
+    expect(later.light).toEqual(stopped.light);
+    expect(later.dark).toEqual(stopped.dark);
+    click(run, 700, 300);
+    run.tick(600);
+    expect(frame(run).light).not.toEqual(stopped.light);
+  });
+
+  it('sets out from the set it was on when told to morph', () => {
+    const run = runToy(swirl, { colours: 'brass' });
+    run.tick(360);
+    const brass = frame(run);
+    toLinear(PALETTES.brass.light).forEach((part, i) =>
+      expect(brass.light[i]).toBeCloseTo(part, 3),
+    );
+    run.host.params.view.set('colours', 'morphing');
+    const next = frame(run);
+    // No jump to somewhere else on the road.
+    next.light.forEach((part, i) => expect(part).toBeCloseTo(brass.light[i], 2));
+    run.tick(LEG * FRAMES);
+    const moss = frame(run);
+    toLinear(PALETTES.moss.light).forEach((part, i) => expect(moss.light[i]).toBeCloseTo(part, 1));
   });
 
   it('keeps its place when the window changes', () => {
