@@ -4,18 +4,25 @@ import markUrl from '../../assets/icon.svg';
 /**
  * The shelf: one toy held up to look at, and every toy in a row beneath it.
  *
- * Resting the cursor on a toy in the row holds it up: a big picture of it, its
- * name, what it does, and Play. A click does the same, as a finger must.
+ * Pointing at a toy in the row holds it up: a big picture of it, its name,
+ * what it does, and Play. A click does the same, as a finger must.
  * Nothing opens until Play is pressed, so a toy can be read about first.
  */
 
 /** How often a cursor over a toy is looked at, in milliseconds. */
 const LOOK = 80;
 
-/** A cursor that has moved less than this between two looks is resting. */
-const STILL = 8;
+/**
+ * A cursor that has moved less than this between two looks is resting. Small,
+ * so that a slow hand still on its way somewhere is not taken to have stopped:
+ * this is 50 pixels a second, and a toy in the row is about that tall.
+ */
+const STILL = 4;
 
-/** How many looks in a row a cursor must rest for after a toy has been clicked. */
+/** How many looks in a row a cursor must rest for, to be pointing at a toy. */
+const PAUSE = 2;
+
+/** And how many after a toy has been clicked, which is most of a second. */
 const SURE = 10;
 
 /**
@@ -28,10 +35,50 @@ export function restedFor(looks: number, moved: number): number {
 
 /**
  * Whether a cursor that has rested for this many looks is pointing at the toy
- * under it. One is enough, unless a toy has just been chosen with a click.
+ * under it. It takes more of them when a toy has just been chosen with a click.
  */
 export function isPointing(looks: number, chosen: boolean): boolean {
-  return looks >= (chosen ? SURE : 1);
+  return looks >= (chosen ? SURE : PAUSE);
+}
+
+/** How far back along its path a cursor's heading is taken from, at the least. */
+const STEP = 12;
+
+/** A box on the screen, as `getBoundingClientRect` gives one. */
+interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/**
+ * Whether a cursor at `x, y` and moving by `dx, dy` is heading for the box:
+ * whether it would cross it if it kept straight on. This is the whole of what
+ * tells a cursor going up to Play from one looking along the row, and it goes
+ * by where Play is and not by how steep the way is, since from the end of a
+ * wide row the way to Play is nearly level. A move too short to have a
+ * heading is heading nowhere.
+ */
+export function headsFor(x: number, y: number, dx: number, dy: number, box: Box): boolean {
+  if (Math.hypot(dx, dy) < STEP / 2) return false;
+  // How far along the line it is inside the box, one direction at a time.
+  let enters = 0;
+  let leaves = Infinity;
+  for (const [from, by, low, high] of [
+    [x, dx, box.left, box.right],
+    [y, dy, box.top, box.bottom],
+  ] as const) {
+    if (by === 0) {
+      if (from < low || from > high) return false;
+      continue;
+    }
+    const one = (low - from) / by;
+    const other = (high - from) / by;
+    enters = Math.max(enters, Math.min(one, other));
+    leaves = Math.min(leaves, Math.max(one, other));
+  }
+  return enters <= leaves;
 }
 
 /**
@@ -124,24 +171,63 @@ export function renderShelf(putBack = ''): HTMLElement {
     glows[lit]?.classList.add('is-lit');
   };
 
-  // Play is above the row, so a cursor on its way there crosses other toys.
-  // If each of those were held up as it was crossed, Play would open a toy
-  // that was never meant. So pointing at a toy is resting on it, however
-  // briefly, and a cursor that is only passing over holds nothing up. Which
-  // way it is going says less than that: from the end of a wide row the way
-  // to Play is nearly level, the same as looking along the row.
+  // Pointing at a toy holds it up at once. But Play is above the row, so a
+  // cursor on its way there crosses other toys, and if each of those were
+  // held up as it was crossed, Play would open a toy that was never meant. So
+  // a toy the cursor comes onto while heading for the case, where Play and
+  // the big picture are, is held up only if the cursor comes to rest on it.
   //
   // A click on a toy says plainly which one is wanted. Until the cursor has
   // left the row after one, it takes a long rest on another toy to change it,
-  // so that a slow hand can get to Play too.
+  // so that a slow hand, which rests wherever it is, can get to Play too.
   let chosen = false;
   let cursorX = 0;
   let cursorY = 0;
+  // Two places the cursor has been, the older a step or two back along its
+  // path. Its heading is from there, and not from its last move, which for a
+  // slow hand is a pixel one way or the other.
+  let backX = 0;
+  let backY = 0;
+  let midX = 0;
+  let midY = 0;
+  let tracking = false;
+  // Before the toys' own listeners hear of a move, so they have the heading.
+  wrap.addEventListener(
+    'pointermove',
+    (event) => {
+      cursorX = event.clientX;
+      cursorY = event.clientY;
+      if (!tracking) {
+        tracking = true;
+        backX = midX = cursorX;
+        backY = midY = cursorY;
+      }
+      if (Math.hypot(cursorX - midX, cursorY - midY) > STEP) {
+        backX = midX;
+        backY = midY;
+        midX = cursorX;
+        midY = cursorY;
+      }
+    },
+    { capture: true },
+  );
+  const headingForCase = (x: number, y: number): boolean => {
+    const picture = pictures.getBoundingClientRect();
+    const said = words.getBoundingClientRect();
+    return headsFor(backX, backY, x - backX, y - backY, {
+      left: Math.min(picture.left, said.left),
+      top: Math.min(picture.top, said.top),
+      right: Math.max(picture.right, said.right),
+      bottom: Math.max(picture.bottom, said.bottom),
+    });
+  };
+
   let watching: number | undefined;
   const stopWatching = (): void => {
     window.clearInterval(watching);
     watching = undefined;
   };
+  /** Hold the toy up once the cursor has rested on it. */
   const watch = (place: Place): void => {
     stopWatching();
     let lastX = cursorX;
@@ -160,10 +246,6 @@ export function renderShelf(putBack = ''): HTMLElement {
       }
     }, LOOK);
   };
-  strip.addEventListener('pointermove', (event) => {
-    cursorX = event.clientX;
-    cursorY = event.clientY;
-  });
   strip.addEventListener('pointerleave', () => {
     chosen = false;
     stopWatching();
@@ -179,10 +261,13 @@ export function renderShelf(putBack = ''): HTMLElement {
     place.pick.addEventListener('pointerenter', (event) => {
       // A finger does not point, it presses, and the click says so.
       if (event.pointerType === 'touch') return;
+      stopWatching();
+      if (place === held) return;
+      // This comes before the move that brought the cursor here is heard of.
       cursorX = event.clientX;
       cursorY = event.clientY;
-      if (place === held) stopWatching();
-      else watch(place);
+      if (chosen || (tracking && headingForCase(cursorX, cursorY))) watch(place);
+      else hold(place);
     });
     place.pick.addEventListener('pointerleave', stopWatching);
     place.pick.addEventListener('click', (event) => {

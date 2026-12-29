@@ -2,7 +2,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { allToys } from '@sdk';
-import { heldAtFirst, isPointing, restedFor } from '../src/shell/shelf';
+import { headsFor, heldAtFirst, isPointing, restedFor } from '../src/shell/shelf';
 import '../src/toys';
 
 const toysDir = fileURLToPath(new URL('../src/toys/', import.meta.url));
@@ -40,16 +40,39 @@ describe('the shelf', () => {
     expect(heldAtFirst([], 'two')).toBeUndefined();
   });
 
-  // A cursor going up to Play crosses toys it does not mean, and must not
-  // pick them up on the way. One that stops on a toy means it.
-  it('takes a cursor that rests on a toy as pointing, and not one passing over', () => {
-    // 60 pixels of a toy crossed in three looks, at the pace of a slow hand.
-    const crossing = [20, 20, 20].reduce(restedFor, 0);
+  // The case, with Play in it, above a row of toys that starts at y = 560.
+  const theCase = { left: 30, top: 120, right: 1070, bottom: 480 };
+
+  // Pointing at a toy holds it up at once, except for a cursor on its way to
+  // Play, which crosses toys it does not mean. Up is a smaller y.
+  it('tells a cursor heading for Play from one looking along the row', () => {
+    expect(headsFor(500, 640, 0, -16, theCase)).toBe(true);
+    // From the far end of the lower row, where the way to Play is nearly level.
+    expect(headsFor(40, 640, 15, -4, theCase)).toBe(true);
+    expect(headsFor(1060, 640, -15, -4, theCase)).toBe(true);
+    // Along the row, with the little rise and fall of a hand.
+    expect(headsFor(500, 640, 16, 0, theCase)).toBe(false);
+    expect(headsFor(500, 640, 16, -1, theCase)).toBe(false);
+    expect(headsFor(500, 640, -16, 1, theCase)).toBe(false);
+    // Down onto the row from the case, or away below it.
+    expect(headsFor(500, 500, 0, 16, theCase)).toBe(false);
+    // Too short a move to have a heading: the first after a rest, or a tremor.
+    expect(headsFor(500, 640, 0, -3, theCase)).toBe(false);
+  });
+
+  // A cursor heading for Play must not pick up the toys it crosses on the
+  // way, however slowly it goes. One that stops on a toy means it.
+  it('takes a cursor that stops on a toy as pointing, and not one passing over', () => {
+    // A toy crossed in half a second, 6 pixels a look: a slow hand, still moving.
+    const crossing = [6, 6, 6, 6, 6, 6].reduce(restedFor, 0);
     expect(isPointing(crossing, false)).toBe(false);
     // Then it stops there, give or take a tremor.
-    expect(isPointing(restedFor(crossing, 2), false)).toBe(true);
+    const stopped = [1, 0].reduce(restedFor, crossing);
+    expect(isPointing(stopped, false)).toBe(true);
+    // One look with no move in it is not yet a stop.
+    expect(isPointing(restedFor(crossing, 0), false)).toBe(false);
     // Moving on again starts the count over.
-    expect(restedFor(restedFor(crossing, 2), 30)).toBe(0);
+    expect(restedFor(stopped, 30)).toBe(0);
   });
 
   // After a click the toy is chosen, and a pause on the way to Play is not a

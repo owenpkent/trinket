@@ -227,13 +227,14 @@ All notable changes to this project are documented here. The format follows
 
 - **The shelf shows the toys, and holds one up.** It was a grid of cards with
   nothing on them but words. Now every toy is a picture of itself in play, in a
-  row along the bottom of the window. Rest the cursor on one, or click it, and
-  the shelf holds it up: a large picture of it, its name, what it does and who
+  row along the bottom of the window. Point at one, or click it, and the shelf
+  holds it up at once: a large picture of it, its name, what it does and who
   made it, with the window lit in its colours. Nothing opens until you press
   Play, or the large picture, so a toy can be read about first, with a finger
-  as well as with a cursor. A cursor that only passes over a toy on its way up
-  to Play does not pick it up, and after a click on a toy it takes a long rest
-  on another to change it, until the cursor has left the row.
+  as well as with a cursor. A cursor heading up to Play does not pick up the
+  toys it passes over on the way unless it stops on one, and after a click on a
+  toy it takes a long rest on another to change it, until the cursor has left
+  the row.
   Coming back from a toy, the shelf is still holding it. A toy brings its
   picture as `shelf.webp` in its own folder, and `shelfShape: 'round'` shows it
   as a disc.

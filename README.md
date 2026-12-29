@@ -215,7 +215,7 @@ export default defineToy({
 
 Then add two lines to `src/toys/index.ts` and it appears on the shelf. Put a small
 picture of it in play beside it, as `shelf.webp`, and that is what stands there.
-Resting the cursor on it there holds it up with its name and its blurb, and Play opens it.
+Pointing at it there holds it up with its name and its blurb, and Play opens it.
 
 ## Contributing
 
