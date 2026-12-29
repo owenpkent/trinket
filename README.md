@@ -80,6 +80,7 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
 | **Ripple Pool**     | A wave-equation height field, lit and refracted per pixel. Move the mouse to disturb it.                 |
 | **Ferrofluid**      | Anisotropic metaballs that spike along the field lines toward your cursor.                               |
 | **Spinner**         | A weighted spinner you click, flick or catch, inside a dial that clicks round on the wheel.              |
+| **Swirl**           | A slow spiral in soft colours that draws inward. Click to stop it, drag to turn it, wheel to wind it.    |
 | **Bubble Wrap**     | Bubbles that hold out, then pop, out loud. Click, sweep or rest the cursor to pop; the wheel feeds more. |
 | **Newton's Cradle** | Chrome balls on strings. Pull one or two aside and let go; the wheel taps an end ball.                   |
 | **Zen Garden**      | Raked sand over a height field. Drag to rake, wheel for width, right-drag to smooth, move the stones.    |

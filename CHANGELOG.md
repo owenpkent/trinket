@@ -8,6 +8,16 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Swirl**: a slow spiral in a porthole, drawing inward. Look into the middle,
+  then click: it stops dead, and the still picture seems to swirl on. Drag
+  turns it, a throw coasts back to its own pace, and the wheel winds the arms
+  tighter or looser. A turning spiral is a moving striped pattern, which a few
+  people are sensitive to, so the toy is built inside limits taken from the
+  seizure guidelines: two close colours that differ in hue far more than in
+  brightness, no more than 2.5 bands a second past any place, a disc of at most
+  a fifth of the window, and no flashing at all. `tests/swirl.test.ts` measures
+  each of them from what the toy draws. docs/VISUAL_HYPNOSIS.md is the research
+  behind it, including why it claims to do nothing.
 - **Spinner**: the first toy built around a click and a throw instead of a
   simulation to stir. Click it and it spins, faster with every click. Flick it
   and a quick hand gets back more than it gave, wherever the flick ends, and a

@@ -44,8 +44,9 @@ scripts/      icon and social preview generation (see docs/BRAND.md), and the
 fuzz/         Jazzer.js targets, seeds and dictionaries (nightly, not a PR gate)
 docs/         TOY_API.md is the reference for everything a toy can do; BRAND.md
               covers the mark, its colours and how to regenerate it;
-              SPIROGRAPHS.md is the research behind Spiro Gears, and
-              LIQUID_LIGHT.md the research behind Liquid Light;
+              SPIROGRAPHS.md is the research behind Spiro Gears,
+              LIQUID_LIGHT.md the research behind Liquid Light, and
+              VISUAL_HYPNOSIS.md the research and safety limits behind Swirl;
               DEPLOYMENT.md is where the site is hosted and the plan for it
 public/       files served as they are, such as the social preview card
 assets/       the source mark, icon.svg, that every icon is generated from

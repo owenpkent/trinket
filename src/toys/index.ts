@@ -17,6 +17,7 @@ import mazePage from './maze-page';
 import newtonsCradle from './newtons-cradle';
 import ripplePool from './ripple-pool';
 import spinner from './spinner';
+import swirl from './swirl';
 import sandTable from './sand-table';
 import zenGarden from './zen-garden';
 
@@ -32,6 +33,7 @@ for (const toy of [
   ripplePool,
   ferrofluid,
   spinner,
+  swirl,
   bubbleWrap,
   newtonsCradle,
   zenGarden,

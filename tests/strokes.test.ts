@@ -18,6 +18,7 @@ import newtonsCradle from '../src/toys/newtons-cradle';
 import ripplePool from '../src/toys/ripple-pool';
 import sandTable from '../src/toys/sand-table';
 import spinner from '../src/toys/spinner';
+import swirl from '../src/toys/swirl';
 import zenGarden from '../src/toys/zen-garden';
 import { runToy, type ToyRun } from './toy-harness';
 
@@ -60,6 +61,7 @@ const cases: Case[] = [
   { name: 'Sand Table, smoothing', toy: sandTable, at: [550, 360], way: [90, 0], buttons: [RIGHT] },
   { name: 'Spinner', toy: spinner, at: [650, 360], way: [0, 42], buttons: [LEFT] },
   { name: 'Spinner, the dial', toy: spinner, at: [795, 360], way: [0, 60], buttons: [LEFT] },
+  { name: 'Swirl', toy: swirl, at: [680, 390], way: [0, 60], buttons: [LEFT] },
   {
     name: "Newton's Cradle",
     toy: newtonsCradle,
