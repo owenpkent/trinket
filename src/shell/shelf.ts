@@ -4,10 +4,35 @@ import markUrl from '../../assets/icon.svg';
 /**
  * The shelf: one toy held up to look at, and every toy in a row beneath it.
  *
- * Picking a toy from the row holds it up: a big picture of it, its name, what
- * it does, and Play. Nothing opens until Play is pressed, so a toy can be read
- * about first, and a finger can do that as well as a cursor can.
+ * Resting the cursor on a toy in the row holds it up: a big picture of it, its
+ * name, what it does, and Play. A click does the same, as a finger must.
+ * Nothing opens until Play is pressed, so a toy can be read about first.
  */
+
+/** How often a cursor over a toy is looked at, in milliseconds. */
+const LOOK = 80;
+
+/** A cursor that has moved less than this between two looks is resting. */
+const STILL = 8;
+
+/** How many looks in a row a cursor must rest for after a toy has been clicked. */
+const SURE = 10;
+
+/**
+ * For how many looks in a row the cursor has now been resting, given how many
+ * it had been and how far it has moved since the last one.
+ */
+export function restedFor(looks: number, moved: number): number {
+  return moved < STILL ? looks + 1 : 0;
+}
+
+/**
+ * Whether a cursor that has rested for this many looks is pointing at the toy
+ * under it. One is enough, unless a toy has just been chosen with a click.
+ */
+export function isPointing(looks: number, chosen: boolean): boolean {
+  return looks >= (chosen ? SURE : 1);
+}
 
 /**
  * What each toy looks like in play, by the folder it lives in, which is its id.
@@ -99,6 +124,51 @@ export function renderShelf(putBack = ''): HTMLElement {
     glows[lit]?.classList.add('is-lit');
   };
 
+  // Play is above the row, so a cursor on its way there crosses other toys.
+  // If each of those were held up as it was crossed, Play would open a toy
+  // that was never meant. So pointing at a toy is resting on it, however
+  // briefly, and a cursor that is only passing over holds nothing up. Which
+  // way it is going says less than that: from the end of a wide row the way
+  // to Play is nearly level, the same as looking along the row.
+  //
+  // A click on a toy says plainly which one is wanted. Until the cursor has
+  // left the row after one, it takes a long rest on another toy to change it,
+  // so that a slow hand can get to Play too.
+  let chosen = false;
+  let cursorX = 0;
+  let cursorY = 0;
+  let watching: number | undefined;
+  const stopWatching = (): void => {
+    window.clearInterval(watching);
+    watching = undefined;
+  };
+  const watch = (place: Place): void => {
+    stopWatching();
+    let lastX = cursorX;
+    let lastY = cursorY;
+    let looks = 0;
+    watching = window.setInterval(() => {
+      looks = restedFor(looks, Math.hypot(cursorX - lastX, cursorY - lastY));
+      lastX = cursorX;
+      lastY = cursorY;
+      // A toy opened from the keyboard takes the shelf away with the cursor
+      // still over it, and nothing would say that it had left.
+      if (!wrap.isConnected) stopWatching();
+      else if (isPointing(looks, chosen)) {
+        stopWatching();
+        hold(place);
+      }
+    }, LOOK);
+  };
+  strip.addEventListener('pointermove', (event) => {
+    cursorX = event.clientX;
+    cursorY = event.clientY;
+  });
+  strip.addEventListener('pointerleave', () => {
+    chosen = false;
+    stopWatching();
+  });
+
   const places = allToys().map((toy): Place => {
     const place = {
       toy,
@@ -106,7 +176,19 @@ export function renderShelf(putBack = ''): HTMLElement {
       picture: renderPicture(toy),
       card: renderCard(toy),
     };
-    place.pick.addEventListener('click', () => {
+    place.pick.addEventListener('pointerenter', (event) => {
+      // A finger does not point, it presses, and the click says so.
+      if (event.pointerType === 'touch') return;
+      cursorX = event.clientX;
+      cursorY = event.clientY;
+      if (place === held) stopWatching();
+      else watch(place);
+    });
+    place.pick.addEventListener('pointerleave', stopWatching);
+    place.pick.addEventListener('click', (event) => {
+      stopWatching();
+      // A finger that taps leaves no cursor behind to carry the choice away.
+      chosen = (event as PointerEvent).pointerType !== 'touch';
       hold(place);
       // On a small screen the row runs on below the fold, and what was picked
       // is said above it.

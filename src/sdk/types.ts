@@ -243,7 +243,7 @@ export interface ToyDefinition<S extends Surface = Surface> {
   /** URL-safe, stable, unique. Used in the hash route, as in #/lava-lamp. */
   id: string;
   name: string;
-  /** One sentence. The shelf says it when the toy is picked. */
+  /** One sentence. The shelf says it when the toy is pointed at or picked. */
   blurb: string;
   /** Who made it. Shown on the shelf under the blurb. */
   author: string;

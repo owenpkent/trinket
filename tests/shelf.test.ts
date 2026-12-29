@@ -2,7 +2,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { allToys } from '@sdk';
-import { heldAtFirst } from '../src/shell/shelf';
+import { heldAtFirst, isPointing, restedFor } from '../src/shell/shelf';
 import '../src/toys';
 
 const toysDir = fileURLToPath(new URL('../src/toys/', import.meta.url));
@@ -38,5 +38,27 @@ describe('the shelf', () => {
     expect(heldAtFirst(toys, '')).toBe(toys[0]);
     expect(heldAtFirst(toys, 'gone')).toBe(toys[0]);
     expect(heldAtFirst([], 'two')).toBeUndefined();
+  });
+
+  // A cursor going up to Play crosses toys it does not mean, and must not
+  // pick them up on the way. One that stops on a toy means it.
+  it('takes a cursor that rests on a toy as pointing, and not one passing over', () => {
+    // 60 pixels of a toy crossed in three looks, at the pace of a slow hand.
+    const crossing = [20, 20, 20].reduce(restedFor, 0);
+    expect(isPointing(crossing, false)).toBe(false);
+    // Then it stops there, give or take a tremor.
+    expect(isPointing(restedFor(crossing, 2), false)).toBe(true);
+    // Moving on again starts the count over.
+    expect(restedFor(restedFor(crossing, 2), 30)).toBe(0);
+  });
+
+  // After a click the toy is chosen, and a pause on the way to Play is not a
+  // change of mind. A long rest on another toy still is.
+  it('takes a longer rest to change a toy that was clicked', () => {
+    const pause = [1, 0, 3].reduce(restedFor, 0);
+    expect(isPointing(pause, false)).toBe(true);
+    expect(isPointing(pause, true)).toBe(false);
+    const stay = Array.from({ length: 12 }, () => 0).reduce(restedFor, 0);
+    expect(isPointing(stay, true)).toBe(true);
   });
 });
