@@ -222,6 +222,7 @@ export default defineToy({
   author: 'OK Studio',
   tags: ['2d', 'tactile', 'calm'],
   accent: BRASS,
+  shelfShape: 'round',
   surface: '2d',
   tickRate: 60,
   // Every setting is a brass dial on the canvas, so the shell shows no panel.

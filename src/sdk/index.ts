@@ -43,9 +43,26 @@ export type { Detent } from './detent';
 export { knobClick } from './knob-click';
 export { createParamStore } from './params';
 export type { ParamStore, ParamValue } from './params';
-export { SAVE_CORNER, copyCanvas } from './canvas';
+export { SAVE_CORNER, TOP_BAR, copyCanvas, fitCanvas } from './canvas';
+export type { Fit } from './canvas';
 export { createFullscreenShader, createProgram, createRenderPair, createRenderTarget } from './gl';
 export type { FullscreenShader, RenderPair, RenderTarget, TargetFormat, TargetOptions } from './gl';
 export { buildRampLut, hexToRgb, mixRgb, packRgba, rgbToHex } from './color';
 export { TAU, clamp, damp, lerp, remap, smoothstep, wrap } from './math';
 export { audio, setSound, setVolume } from './sound';
+export {
+  alongPassage,
+  beyond,
+  carveMaze,
+  createCarver,
+  hexMaze,
+  mazeDistances,
+  mazeStepBack,
+  openDeadEnds,
+  roundMaze,
+  squareMaze,
+  tracePassage,
+  traceWall,
+  wallBetween,
+} from './maze';
+export type { MazeCarver, MazeGrid, MazeWall } from './maze';

@@ -7,10 +7,13 @@ import clouds from '../src/toys/clouds';
 import drawingGears from '../src/toys/drawing-gears';
 import fallingSand from '../src/toys/falling-sand';
 import ferrofluid from '../src/toys/ferrofluid';
+import growingMaze from '../src/toys/growing-maze';
 import hourglasses from '../src/toys/hourglasses';
 import kaleidoscope from '../src/toys/kaleidoscope';
 import lavaLamp from '../src/toys/lava-lamp';
 import liquidLight from '../src/toys/liquid-light';
+import marbleMaze from '../src/toys/marble-maze';
+import mazePage from '../src/toys/maze-page';
 import newtonsCradle from '../src/toys/newtons-cradle';
 import ripplePool from '../src/toys/ripple-pool';
 import sandTable from '../src/toys/sand-table';
@@ -96,6 +99,16 @@ const cases: Case[] = [
   { name: 'Aquarium', toy: aquarium, at: [500, 300], way: [60, 0], buttons: [LEFT, RIGHT] },
   { name: 'Ripple Pool', toy: ripplePool, at: [500, 300], way: [60, 0], buttons: [LEFT, RIGHT] },
   { name: 'Clouds', toy: clouds, at: [500, 300], way: [60, 0], buttons: [LEFT, RIGHT] },
+  // Two or three corridors, so that a drag always has a wall to cross.
+  {
+    name: 'Growing Maze',
+    toy: growingMaze,
+    at: [550, 300],
+    way: [60, 40],
+    buttons: [LEFT, RIGHT],
+  },
+  { name: 'Marble Maze', toy: marbleMaze, at: [550, 300], way: [60, 40], buttons: [LEFT] },
+  { name: 'Maze Page', toy: mazePage, at: [550, 300], way: [60, 40], buttons: [LEFT] },
 ];
 
 interface Gesture {

@@ -141,6 +141,30 @@ All notable changes to this project are documented here. The format follows
   so the pattern opens and folds; right-drag turns it by hand. The wheel sets how
   many points there are, from 3 to 16. Six sets of colours. It opens with a figure
   and draws on by itself while nobody does, which "Draw by itself" turns off.
+- **Growing Maze**: a maze that carves itself out of dark stone while you watch,
+  round, square or hexagonal. Drag to carve corridors of your own, which it grows
+  into the rest. Click to pour water: it floods every corridor it can reach, its
+  colour drifting as it goes, and runs on when a wall in its way is opened.
+  Right-drag puts walls back. A thread of light shows the way from the cursor to
+  the last drop, and the wheel sets how wide the corridors are. A finished maze
+  rests a while, then dissolves and another grows.
+- **Marble Maze**: a wooden labyrinth box seen from above, with no holes in it.
+  It tilts toward the cursor with no button held, and steel marbles roll through
+  it. Pick one up, right-click for one more (up to twelve, also on the wheel), or
+  click the board and its walls sink and others rise. It sways by itself, in
+  silence, until it is touched. After that the marbles knock on the wood, click on
+  each other and rumble as they roll, with a Volume slider down to silence.
+  Walnut, oak or slate.
+- **Maze Page**: a maze printed on dark paper, to trace with a line of light. Click
+  once and the line follows the cursor with no button held, until the next click;
+  or hold and drag. It keeps to the corridors, forgives a shaky hand and draws back
+  when you do. Right-click takes back a line, and the wheel picks one of six inks. The page holds
+  60 lines, and the next one after that replaces the first.
+  "Show the way" dots the way through, and Save picture gives the page alone.
+- **Mazes** in the SDK: square, hexagonal and round grids, a carver that can work
+  one wall at a time, and the way from any cell to any other. `fitCanvas()` puts
+  something of any shape in the middle of the canvas, clear of the bar and the Save
+  picture button.
 - **Liquid Light**: dyed oil and dyed water in a dish on a lamp, as projected
   behind bands in the 1960s. The two never mix: the oil keeps its round, dark
   edges while the dyes marble into raised, lit folds. Hold the left button to
@@ -199,6 +223,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **The shelf is a shelf.** It was a grid of cards with nothing on them but
+  words. Now every toy stands on a lit plank as a picture of itself in play,
+  with its name on a brass plate, and lifts and glows in its own colour when
+  pointed at. What it does is said at the top of the window, which stays put as
+  the shelf scrolls. On a touch screen, where there is no pointing without
+  pressing, each toy has a small button that says it. A toy brings its picture as `shelf.webp` in its own folder,
+  and `shelfShape: 'round'` stands it up as a disc.
 - **The site fits a phone.** A toy whose controls start in a column at the
   side now starts with the bar along the bottom on a phone held upright, where
   the column left the toy 170 pixels of a 390 pixel screen, and a toy that

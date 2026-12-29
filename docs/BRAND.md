@@ -32,14 +32,14 @@ what they write. `npm run icon` also writes Android and iOS icons into
 
 ## Colours
 
-| Name  | Value     | Use                                                       |
-| ----- | --------- | --------------------------------------------------------- |
-| Cyan  | `#5cc4ee` | The shell's `--accent` on the shelf: its links and focus. |
-| Brass | `#d9a648` | The mark's other arm, and the accent of Hourglasses.      |
-| Navy  | `#0b0d12` | The shell's background, `--bg`.                           |
+| Name  | Value     | Use                                                                                                  |
+| ----- | --------- | ---------------------------------------------------------------------------------------------------- |
+| Cyan  | `#5cc4ee` | The shell's `--accent` on the shelf: its links and focus.                                            |
+| Brass | `#d9a648` | The mark's other arm, and the accent of Hourglasses. The shelf's nameplates are a lit version of it. |
+| Navy  | `#0b0d12` | The shell's background, `--bg`.                                                                      |
 
 Each toy also declares an accent of its own (Lava Lamp's is orange), which
-colours its card on the shelf, its bar and its panel while it is open. The
+colours its glow on the shelf, its bar and its panel while it is open. The
 brand cyan is what is left everywhere else: the shelf itself and its links.
 
 ## Do not

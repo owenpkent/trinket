@@ -80,6 +80,9 @@ export function runToy(
         if (key === 'checkFramebufferStatus') return () => 'FRAMEBUFFER_COMPLETE';
         if (key.startsWith('create')) return () => ({ addColorStop: () => {} });
         return (...args: unknown[]) => {
+          // A real canvas throws for this one, and the host then stops the toy.
+          if ((key === 'arc' && Number(args[2]) < 0) || (key === 'ellipse' && Number(args[2]) < 0))
+            throw new RangeError(`${key} with a negative radius: ${print(args[2])}`);
           calls?.push(`${key}(${args.map(print).join()})`);
           return null;
         };

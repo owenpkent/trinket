@@ -74,110 +74,256 @@ a {
 
 .stage-shelf {
   overflow-y: auto;
-  background:
-    radial-gradient(1200px 600px at 20% -10%, #1a2138 0%, transparent 60%),
-    radial-gradient(900px 500px at 90% 10%, #201a2e 0%, transparent 55%), var(--bg);
+  background: #0a0e16;
+  scrollbar-width: thin;
+  scrollbar-color: #2c3a50 transparent;
 }
 
 .shelf {
-  max-width: 1080px;
+  /* One plank and what stands on it. The planks are drawn this far apart. */
+  --row: 226px;
+  /* The front edge of a plank, where the nameplates are. */
+  --edge: 45px;
+  --frame-width: 206px;
+  --frame-height: 134px;
+  --disc: 152px;
+
+  /* Seven to a plank at the widest, and three planks fit a full HD screen. */
+  max-width: 1760px;
   margin: 0 auto;
-  padding: 64px 32px 48px;
+  padding: 0 28px 32px;
 }
 
-.shelf-brand {
+/* Stays put, since it is what says what each toy does. Tall enough for the
+   longest of them, so that the shelf never jumps as the words change. */
+.shelf-header {
+  position: sticky;
+  z-index: 3;
+  top: 0;
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
+  height: 84px;
+  /* Over the shelf's own margins too, or the cabinet's edge shows beside it. */
+  margin: 0 -28px;
+  padding: 0 34px;
+  background: linear-gradient(#0a0e16 84%, transparent);
 }
 
 .shelf-mark {
-  width: 60px;
-  height: 60px;
+  width: 44px;
+  height: 44px;
   flex: none;
 }
 
 .shelf-title {
   margin: 0;
-  font-size: 40px;
+  font-size: 28px;
   font-weight: 650;
   letter-spacing: -0.02em;
 }
 
-.shelf-tagline {
-  margin: 6px 0 40px;
+.shelf-says {
+  max-width: 660px;
+  margin: 0 0 0 auto;
   color: var(--text-dim);
-  font-size: 15px;
+  text-align: right;
 }
 
-.shelf-grid {
+.shelf-by {
+  opacity: 0.7;
+  white-space: nowrap;
+}
+
+/* Each row, from the top: a strip light, the wall it falls on, and the plank.
+   The light falls away toward the two ends. */
+.shelf-planks {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(248px, 1fr));
-  gap: 18px;
+  grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
+  grid-auto-rows: var(--row);
+  padding: 0 14px;
+  border: 10px solid #131b29;
+  border-radius: 6px;
+  box-shadow:
+    0 0 0 1px #263349,
+    0 30px 60px #0009;
+  background:
+    linear-gradient(90deg, #131b29, transparent 9% 91%, #131b29),
+    linear-gradient(
+      #ffe9c4 3px,
+      #ffcf8a4d 3px,
+      #ffc87a1f 26%,
+      transparent 62%,
+      transparent calc(100% - var(--edge)),
+      #6b7f9e calc(100% - var(--edge)),
+      #6b7f9e calc(100% - var(--edge) + 1px),
+      #3a4a64 calc(100% - var(--edge) + 1px),
+      #253248 calc(100% - var(--edge) + 13px),
+      #1c2637 calc(100% - var(--edge) + 14px),
+      #141c2a
+    ),
+    linear-gradient(#22304a, #121a29 80%);
+  background-repeat: repeat-y;
+  background-size: 100% var(--row);
 }
 
-.card {
+.item {
+  position: relative;
+}
+
+.item-link {
   position: relative;
   display: flex;
+  height: 100%;
   flex-direction: column;
-  gap: 8px;
-  padding: 20px;
-  min-height: 148px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--bg-raised);
-  overflow: hidden;
+  align-items: center;
+  justify-content: flex-end;
   cursor: pointer;
+  outline: none;
+}
+
+/* Standing on the plank a little way back from its front edge, and lighting
+   the wall behind it in the toy's own accent. */
+.item-frame {
+  position: relative;
+  width: var(--frame-width);
+  height: var(--frame-height);
+  margin-bottom: 8px;
+  padding: 5px;
+  border-radius: 7px;
+  background: linear-gradient(#3b465a, #161d2a);
+  box-shadow:
+    0 0 44px -6px color-mix(in srgb, var(--accent) 60%, transparent),
+    0 3px 5px #000a;
   transition:
-    transform 140ms ease,
-    border-color 140ms ease;
+    transform 200ms cubic-bezier(0.2, 0.8, 0.3, 1.3),
+    box-shadow 200ms ease;
 }
 
-@media (hover: hover) {
-  .card:hover {
-    transform: translateY(-3px);
-    border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
-  }
+.item-picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 3px;
+  object-fit: cover;
 }
 
-/* A soft bloom in the toy's own accent, so the shelf reads as a set of moods. */
-.card-glow {
+.item-blank {
+  background:
+    radial-gradient(closest-side, color-mix(in srgb, var(--accent) 70%, transparent), transparent),
+    #0b0f17;
+}
+
+.item-round .item-frame {
+  width: var(--disc);
+  height: var(--disc);
+  margin-bottom: 18px;
+  border-radius: 50%;
+}
+
+.item-round .item-picture {
+  border-radius: 50%;
+}
+
+/* The stand, and it stays on the plank when the disc is lifted off it. */
+.item-round::before {
+  content: '';
   position: absolute;
-  inset: -40% -20% auto -20%;
-  height: 140px;
-  background: radial-gradient(closest-side, var(--accent), transparent 75%);
-  opacity: 0.16;
-  transition: opacity 140ms ease;
-  pointer-events: none;
+  bottom: calc(var(--edge) - 9px);
+  left: 50%;
+  width: 74px;
+  height: 14px;
+  background: linear-gradient(#4a5870, #1b2433);
+  clip-path: polygon(14% 0, 86% 0, 100% 100%, 0 100%);
+  transform: translateX(-50%);
 }
 
+.item-plate {
+  position: relative;
+  /* Over the glow of the toy on the plank below, which reaches up to here. */
+  z-index: 1;
+  margin: 0 0 7px;
+  padding: 3px 12px;
+  border-radius: 2px;
+  background: linear-gradient(#e6bd6c, #b98a35);
+  box-shadow:
+    0 1px 2px #000a,
+    inset 0 1px #ffe9b8;
+  color: #231803;
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 17px;
+  white-space: nowrap;
+}
+
+.item-link:focus-visible .item-frame {
+  outline: 2px solid var(--text);
+  outline-offset: 3px;
+}
+
+.item-link:focus-visible .item-frame,
+.item-link:active .item-frame {
+  transform: translateY(-10px) scale(1.04);
+  box-shadow:
+    0 0 60px 2px var(--accent),
+    0 16px 14px -4px #000a;
+}
+
+/* A finger leaves a hover behind it, so only a real cursor gets one. */
 @media (hover: hover) {
-  .card:hover .card-glow {
-    opacity: 0.32;
+  .item-link:hover .item-frame {
+    transform: translateY(-10px) scale(1.04);
+    box-shadow:
+      0 0 60px 2px var(--accent),
+      0 16px 14px -4px #000a;
   }
 }
 
-.card-name {
-  position: relative;
-  margin: 0;
-  font-size: 18px;
-  font-weight: 600;
+/* What a toy does, for a finger to ask. A cursor only has to point at the toy. */
+.item-about {
+  display: none;
 }
 
-.card-blurb {
-  position: relative;
-  margin: 0;
-  flex: 1;
-  color: var(--text-dim);
-  font-size: 13px;
-}
+@media (any-pointer: coarse) {
+  /* A fingertip's worth of button, most of it over the bare wall above the
+     frame, round a mark small enough to leave the picture be. */
+  .item-about {
+    position: absolute;
+    z-index: 2;
+    right: max(0px, calc(50% - var(--frame-width) / 2 - 16px));
+    bottom: calc(var(--edge) + var(--frame-height) - 24px);
+    display: grid;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--text);
+    font:
+      600 14px/1 Georgia,
+      serif;
+    cursor: pointer;
+    place-items: center;
+  }
 
-.card-meta {
-  position: relative;
-  color: color-mix(in srgb, var(--accent) 70%, var(--text-dim));
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  .item-about::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 9px;
+    border: 1px solid #6b7f9e;
+    border-radius: 50%;
+    background: #131b29;
+  }
+
+  .item-about[aria-pressed='true'] {
+    color: #231803;
+  }
+
+  .item-about[aria-pressed='true']::before {
+    border-color: #ffe9b8;
+    background: #d9a648;
+  }
 }
 
 .shelf-footer {
@@ -732,22 +878,42 @@ a {
     bottom: calc(var(--dock-height) + 78px);
   }
 
-  /* The margins of a wide window would take a fifth of a phone. */
+  /* The margins of a wide window would take a fifth of a phone, and two toys
+     to a plank fit the narrowest. */
   .shelf {
-    padding: 28px 16px 32px;
+    --row: 184px;
+    --frame-width: min(154px, 40vw);
+    --frame-height: min(100px, 26vw);
+    --disc: min(120px, 32vw);
+
+    padding: 0 8px 24px;
   }
 
-  .shelf-mark {
-    width: 48px;
-    height: 48px;
+  .shelf-planks {
+    grid-template-columns: repeat(2, 1fr);
+    padding: 0;
+    border-width: 6px;
   }
 
-  .shelf-title {
-    font-size: 32px;
+  .shelf-header {
+    height: 72px;
+    margin: 0 -8px;
+    padding: 0 14px;
   }
 
-  .shelf-tagline {
-    margin-bottom: 24px;
+  .shelf-says {
+    font-size: 12px;
+    line-height: 1.35;
+  }
+
+  /* The longest of them needs the whole width to be read to the end. */
+  .shelf-header.is-telling > :not(.shelf-says) {
+    display: none;
+  }
+
+  .is-telling .shelf-says {
+    margin: 0;
+    text-align: left;
   }
 
   .shelf-footer {

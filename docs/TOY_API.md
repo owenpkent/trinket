@@ -14,10 +14,11 @@ import { defineToy } from '@sdk';
 export default defineToy({
   id: 'my-toy', // kebab-case, unique, doubles as the route (#/my-toy)
   name: 'My Toy',
-  blurb: 'One sentence. Shows on the shelf card and at the head of the controls column.',
+  blurb: 'One sentence. The shelf says it while you point at the toy; so does the controls column.',
   author: 'your name or handle',
   tags: ['2d', 'calm'], // optional, for filtering later
-  accent: '#9ad5c0', // tints the card and the control panel
+  accent: '#9ad5c0', // the toy's glow on the shelf, and its control panel
+  shelfShape: 'round', // optional, frames its shelf picture as a disc on a stand
   surface: '2d', // or 'webgl'
   tickRate: 60, // optional, simulation ticks per second (above 0, at most 1000)
   controls: [], // optional, see below
@@ -38,6 +39,13 @@ toys.
 
 The module is `src/toys/<id>/index.ts`, and it reaches the shelf through two lines in
 `src/toys/index.ts`: an import, and its place in the list there.
+
+What stands on the shelf is a picture beside the module, `src/toys/<id>/shelf.webp`
+(a `.png` or `.jpg` will do). Show the toy in play, with none of the shell's buttons
+in it: Save picture in the toy's own bar makes one. Crop it to 5:3 and size it to
+480x288, at most 60 KB, since the shelf loads them all at once. With
+`shelfShape: 'round'` only the middle square is seen, cut to a circle. Until there is
+a picture the toy stands there as a pane lit in its accent, but the tests ask for one.
 
 ## Lifecycle
 
@@ -68,7 +76,8 @@ when the toy is registered.
 Every toy has a Save picture button in its bottom right corner. Keep anything to be
 pressed out of there: the SDK's `SAVE_CORNER` is its size in CSS pixels. The bar along
 the top lies over the canvas too, 60 CSS pixels deep, and a toy with buttons of its own
-keeps them out from under it. Beyond that
+keeps them out from under it. `fitCanvas(ctx, wide, tall)` gives the middle and the scale
+for something of that shape, as large as it goes clear of both. Beyond that
 a toy need do nothing for it: the shell renders once more and saves the canvas as a PNG. That is one reason
 `render` must only draw. If the canvas has things on it that do not belong in a
 picture, return a canvas from `picture()` with what does, at any size, or null if
@@ -365,6 +374,16 @@ clicks, so give it both positions multiplied by `clicks`. `glint` is 1 as it lan
 for lighting the mark. Call `knobClick(up)` when a hand turns it to another position,
 for the sound. It needs no volume control of yours. Sand Table and Hourglasses do all
 this for their brass dials.
+
+Mazes are in the SDK too, for Growing Maze, Marble Maze and Maze Page. `squareMaze`,
+`hexMaze` and `roundMaze` give a grid: cells, every wall there could be, and `at(x, y)`
+for the cell at a place. A corridor is 1 wide and the middle is at 0, 0, so scale the
+canvas to suit. Which walls are open is a `Uint8Array` of your own: `carveMaze` makes a
+whole one, `createCarver` opens one wall a step and grows from corridors opened by hand,
+and `openDeadEnds` adds loops. `mazeDistances` measures from one cell to every other, and
+`mazeStepBack` walks back along that. `traceWall` and `tracePassage` add to a path, and
+`alongPassage` moves something between two cells; use them, and round mazes bend as they
+should.
 
 ## Sound
 

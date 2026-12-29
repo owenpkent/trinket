@@ -101,6 +101,7 @@ export default defineToy({
   author: 'OK Studio',
   tags: ['2d', 'calm', 'drawing'],
   accent: '#f58ac0',
+  shelfShape: 'round',
   surface: '2d',
   panel: 'dials',
   controls: [

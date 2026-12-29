@@ -726,6 +726,7 @@ export default defineToy({
   author: 'OK Studio',
   tags: ['2d', 'calm', 'drawing'],
   accent: '#7fb0ff',
+  shelfShape: 'round',
   surface: '2d',
   tickRate: 60,
   // All of these are on the bench. They are declared so that they are remembered.
