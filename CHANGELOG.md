@@ -163,6 +163,20 @@ All notable changes to this project are documented here. The format follows
   when you do. Right-click takes back a line, and the wheel picks one of six inks. The page holds
   60 lines, and the next one after that replaces the first.
   "Show the way" dots the way through, and Save picture gives the page alone.
+- **Tessellation**: tiles that cover the plane with no gap, four ways, picked
+  under Tiling. Bend: every side of the tile is a wire, and the same wire is a
+  side of the tile next door, so drag any handle and every tile changes with it
+  and they still fit. There are five tiles to start from, slid or turned about
+  their corners: squares, pinwheels, triangles, hexagons and trefoils. The right
+  button irons a wire flat. Flip: Truchet tiles that turn a quarter as the
+  pointer sweeps over them, back with the right button, by the notch on the
+  wheel, and in a ring that runs out from a click. Melt: squares that kink into
+  pinwheels where the pointer warms them, further with the button held, and set
+  again behind it. Penrose: kites and darts or rhombs, on a plane that slides
+  and glides with a drag, where each notch of the wheel splits every tile into
+  smaller ones or joins them back. Every tiling moves by itself until it is
+  touched, and is kept as it was left while another is looked at. Six sets of
+  colours, and New pattern for another start.
 - **Mazes** in the SDK: square, hexagonal and round grids, a carver that can work
   one wall at a time, and the way from any cell to any other. `fitCanvas()` puts
   something of any shape in the middle of the canvas, clear of the bar and the Save

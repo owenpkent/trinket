@@ -18,6 +18,7 @@ import newtonsCradle from '../src/toys/newtons-cradle';
 import ripplePool from '../src/toys/ripple-pool';
 import sandTable from '../src/toys/sand-table';
 import spinner from '../src/toys/spinner';
+import tessellation from '../src/toys/tessellation';
 import zenGarden from '../src/toys/zen-garden';
 import { runToy, type ToyRun } from './toy-harness';
 
@@ -109,6 +110,38 @@ const cases: Case[] = [
   },
   { name: 'Marble Maze', toy: marbleMaze, at: [550, 300], way: [60, 40], buttons: [LEFT] },
   { name: 'Maze Page', toy: mazePage, at: [550, 300], way: [60, 40], buttons: [LEFT] },
+  // The right button irons a wire for as long as it is held, wherever it goes.
+  {
+    name: 'Tessellation, bending',
+    toy: tessellation,
+    at: [520, 360],
+    way: [40, -30],
+    buttons: [LEFT],
+  },
+  {
+    name: 'Tessellation, flipping',
+    toy: tessellation,
+    settings: { tiling: 'flip-arcs' },
+    at: [500, 300],
+    way: [120, 0],
+    buttons: [LEFT, RIGHT],
+  },
+  {
+    name: 'Tessellation, melting',
+    toy: tessellation,
+    settings: { tiling: 'melt' },
+    at: [500, 300],
+    way: [90, 40],
+    buttons: [LEFT, RIGHT],
+  },
+  {
+    name: 'Tessellation, Penrose',
+    toy: tessellation,
+    settings: { tiling: 'penrose-kites' },
+    at: [500, 300],
+    way: [60, 20],
+    buttons: [LEFT],
+  },
 ];
 
 interface Gesture {
