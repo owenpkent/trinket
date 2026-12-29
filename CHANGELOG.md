@@ -9,8 +9,10 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - **Spinner**: the first toy built around a click and a throw instead of a
-  simulation to stir. Flick it and it keeps the speed of the flick, click it to
-  catch it, or brush the cursor across it with no button at all. The ring
+  simulation to stir. Click it and it spins, faster with every click. Flick it
+  and a quick hand gets back more than it gave, wherever the flick ends, and a
+  row of flicks winds it up. Hold it still to stop it, or brush the cursor
+  across it with no button at all. The ring
   around it is a dial that moves one detent per wheel notch, or by dragging,
   and whichever colour sits under the index is the colour the spinner takes.
 - **Bubble Wrap**: a sheet of bubbles that hold out for a moment and then give.
