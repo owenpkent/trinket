@@ -14,6 +14,7 @@ import lavaLamp from './lava-lamp';
 import liquidLight from './liquid-light';
 import marbleMaze from './marble-maze';
 import mazePage from './maze-page';
+import murmuration from './murmuration';
 import newtonsCradle from './newtons-cradle';
 import ripplePool from './ripple-pool';
 import spinner from './spinner';
@@ -43,6 +44,7 @@ for (const toy of [
   antFarm,
   aquarium,
   clouds,
+  murmuration,
   growingMaze,
   marbleMaze,
   mazePage,

@@ -14,6 +14,7 @@ import lavaLamp from '../src/toys/lava-lamp';
 import liquidLight from '../src/toys/liquid-light';
 import marbleMaze from '../src/toys/marble-maze';
 import mazePage from '../src/toys/maze-page';
+import murmuration from '../src/toys/murmuration';
 import newtonsCradle from '../src/toys/newtons-cradle';
 import ripplePool from '../src/toys/ripple-pool';
 import sandTable from '../src/toys/sand-table';
@@ -99,6 +100,14 @@ const cases: Case[] = [
   { name: 'Aquarium', toy: aquarium, at: [500, 300], way: [60, 0], buttons: [LEFT, RIGHT] },
   { name: 'Ripple Pool', toy: ripplePool, at: [500, 300], way: [60, 0], buttons: [LEFT, RIGHT] },
   { name: 'Clouds', toy: clouds, at: [500, 300], way: [60, 0], buttons: [LEFT, RIGHT] },
+  {
+    name: 'Murmuration',
+    toy: murmuration,
+    settings: { birds: 1000 },
+    at: [550, 330],
+    way: [60, 0],
+    buttons: [LEFT, RIGHT],
+  },
   // Two or three corridors, so that a drag always has a wall to cross.
   {
     name: 'Growing Maze',

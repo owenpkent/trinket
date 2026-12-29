@@ -101,6 +101,17 @@ All notable changes to this project are documented here. The format follows
   Hour turns the sun from sunrise over noon to sunset, and on to a moon and
   stars. Hour, wind (either way), the width of a puff (also on the wheel), how
   many clouds the sky makes, which kind, and Clear sky. It makes no sound.
+- **Murmuration**: thousands of starlings over their roost, already turning when
+  it opens. The flock is strung along the line its head has just flown, and
+  each bird keeps loosely to its own place on it while it minds its nearest
+  neighbours, so a turn runs down the flock and folds it over itself. A bird
+  that banks shows all of its wings, which makes the dark bands. Move and they
+  follow, circling the cursor; rest the hand for a while and they go their own
+  way again. Click or hold the left button to be the hawk: a hole opens round
+  the cursor, the fright crosses the flock from bird to bird, and they pour
+  back once it is gone. Right-hold calls them in close. Three looks: dusk over
+  a reed bed, ink on paper, and a night where they glow. Birds (1000 to 7000),
+  spread (also on the wheel) and pace. It makes no sound.
 - **Hourglasses**: three brass-capped hourglasses of different heights on a
   dark wooden table, each already pouring at a different stage. A glass that
   runs out waits a moment and turns itself over, so the sand never stops
