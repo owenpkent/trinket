@@ -26,14 +26,24 @@ const CLICK_TIME = 0.4;
 const CLICK_SLOP = 0.05;
 /** Each click adds this share of the speed still to be had, so every one counts. */
 const KICK = 0.25;
-/** How fast a hand resting on a turning spinner brings it to a stop, per second. */
-const GRIP = 9;
-/** A flick keeps all the speed it caught up to the first of these, and none by the second. */
-const KEEP_UNTIL = 0.25;
-const KEEP_NONE = 0.5;
-/** A throw is the hand's best few ticks out of its last tenth of a second. */
-const HAND_TICKS = 6;
-const BEST_TICKS = 3;
+/** Seconds of a hand resting on it before a turning spinner slows, and by which it has stopped. */
+const GRIP_FROM = 0.1;
+const GRIP_FULL = 0.4;
+/** A hand slower than this, in radians per second at the weights, is resting. */
+const RESTING = 0.5;
+/** The hand's speed is an average over this many ticks. */
+const HAND_TICKS = 3;
+/** A flick is over once the hand has been under half its best speed for this long, in seconds. */
+const FLICK_OVER = 0.2;
+/** Radians a hand has to go back the other way before it is a new flick. */
+const TURN_BACK = 0.1;
+/** A flick against the spin at this speed or more leaves none of it. */
+const STOPS_IT = 8;
+/**
+ * Where a throw takes hold, in radii: about at the weights. One lever for every
+ * flick, wherever it runs, so that a faster hand is always a faster throw.
+ */
+const THROW_LEVER = 0.75;
 /** How much more than the hand's own speed a fast flick gives, and where that starts and ends. */
 const BOOST = 0.5;
 const BOOST_FROM = 1;
@@ -200,17 +210,28 @@ export default defineToy({
     let handVy = 0;
 
     /* The hold on the spinner. */
-    let heldFor = 0;
+    let heldTicks = 0;
     /** Furthest the hand has been from where it pressed. */
     let reach = 0;
-    /** The speed it had when it was caught, and what the hand has not stopped yet. */
+    /** The speed it would have by now if nobody had caught it, and what the hand has left of it. */
     let caught = 0;
     let coast = 0;
+    /** Seconds the hand has held on without pushing it along. */
+    let gripped = 0;
     /** The hand has run off the rim with the button down, and the spinner is away. */
     let loose = false;
-    /** What the hand did in each of its last ticks: radians turned, and pixels moved. */
-    const turns = new Float64Array(HAND_TICKS);
+
+    /* The flick the hand is in the middle of. */
+    /** The hand's movement in each of its last ticks, in throw levers, and how many there were. */
     const moves = new Float64Array(HAND_TICKS);
+    let flickTicks = 0;
+    /** Its best speed so far, and the seconds since it was last near it. */
+    let best = 0;
+    let slowFor = 0;
+    /** Which way round it is going (1, -1, or 0 for not known yet), how far, and the furthest. */
+    let way = 0;
+    let swept = 0;
+    let furthest = 0;
     let brushPause = 0;
 
     /* Dial state. `detent` is unbounded: the ring just keeps turning. */
@@ -305,54 +326,89 @@ export default defineToy({
       kick();
     });
 
+    /** What the bearing leaves of a speed after this long. */
+    const slowed = (speed: number, dt: number): number => {
+      const friction = params.num('friction');
+      const left = damp(speed, 0, lerp(0.04, 1.4, friction * friction), dt);
+      // Pure exponential decay never reaches zero. A little dry friction
+      // lets the spinner actually come to rest.
+      const dry = lerp(0.06, 1.6, friction) * dt;
+      return Math.abs(left) <= dry ? 0 : left - Math.sign(left) * dry;
+    };
+
+    const newFlick = (): void => {
+      moves.fill(0);
+      flickTicks = 0;
+      best = 0;
+      slowFor = 0;
+    };
+
     const catchIt = (): void => {
       caught = omega;
       coast = omega;
-      heldFor = 0;
+      gripped = 0;
       loose = false;
-      turns.fill(0);
-      moves.fill(0);
+      way = 0;
+      swept = 0;
+      furthest = 0;
+      newFlick();
     };
 
-    /** The speed the hand is throwing at. */
-    const throwSpeed = (): number => {
-      // The best of the last moment, not the last of it: a hand eases off as
-      // the button comes up. One that has stopped for longer throws nothing.
-      let turned = 0;
-      let moved = 0;
-      let way = 0;
-      for (let i = 0; i < HAND_TICKS; i++) {
-        way += turns[i];
-        if (i + BEST_TICKS > HAND_TICKS) continue;
-        let turnedHere = 0;
-        let movedHere = 0;
-        for (let k = i; k < i + BEST_TICKS; k++) {
-          turnedHere += turns[k];
-          movedHere += moves[k];
-        }
-        turned = Math.max(turned, Math.abs(turnedHere));
-        moved = Math.max(moved, movedHere);
+    /** The hand's average speed over its last `count` ticks. */
+    const handSpeed = (count: number): number => {
+      let sum = 0;
+      for (let i = HAND_TICKS - count; i < HAND_TICKS; i++) sum += moves[i];
+      return sum / (count * tick);
+    };
+
+    /** The hand has hold, and turned the spinner by `turned` while moving `moved` pixels. */
+    const follow = (turned: number, moved: number, dt: number): void => {
+      swept += turned;
+      if (way === 0 && Math.abs(swept) > TURN_BACK / 5) way = Math.sign(swept);
+      if ((swept - furthest) * way > 0) furthest = swept;
+      else if ((furthest - swept) * way > TURN_BACK) {
+        // Swung back and now going the other way, which is the throw.
+        way = -way;
+        furthest = swept;
+        newFlick();
       }
-      const seconds = clamp(Math.round(heldFor / tick), 2, BEST_TICKS) * tick;
-      // A straight flick runs mostly past the hub and only partly around it. It
-      // still counts for the speed the hand had, and the side it passed on says
-      // which way it goes.
-      const speed = Math.max(turned, moved / spinRadius) / seconds;
-      return boosted(speed) * (Math.sign(way) || (caught < 0 ? -1 : 1));
+
+      if (flickTicks > 0 || moved > 0) flickTicks++;
+      moves.copyWithin(0, 1);
+      moves[HAND_TICKS - 1] = moved / (spinRadius * THROW_LEVER);
+      const now = handSpeed(HAND_TICKS);
+      // A hand eases off before the button comes up, so the best is kept
+      // through that. One that stays slow is setting the spinner down.
+      slowFor = now < best / 2 ? slowFor + dt : 0;
+      if (now > best || slowFor >= FLICK_OVER) {
+        best = now;
+        slowFor = 0;
+      }
+
+      // Pushed along, it only loses what it would have lost by itself.
+      caught = slowed(caught, dt);
+      if (way * caught <= 0 || now < RESTING) gripped += dt;
+      coast = caught * (1 - smoothstep(GRIP_FROM, GRIP_FULL, gripped));
     };
 
     const letGo = (): void => {
-      if (heldFor <= CLICK_TIME && reach < spinRadius * CLICK_SLOP) {
+      if (heldTicks <= Math.round(CLICK_TIME / tick) && reach < spinRadius * CLICK_SLOP) {
         omega = caught;
         kick();
         return;
       }
-      const thrown = throwSpeed();
+      // Over before there were ticks enough for an average: the best there is.
+      if (flickTicks <= HAND_TICKS) {
+        for (let count = 1; count <= flickTicks; count++) best = Math.max(best, handSpeed(count));
+      }
+      // The speed is the hand's own, and only the direction is how it went round
+      // the hub: a straight flick runs mostly past it. One dead across the middle
+      // has no direction, and helps the spinner on its way.
+      const thrown = boosted(best) * (way || Math.sign(swept) || (caught < 0 ? -1 : 1));
       // Flicked the way it was going, it gains on what it had, so a row of
-      // flicks winds it up. Against it, or after a hold, the hand has the say.
-      const kept =
-        thrown * caught > 0 ? caught * (1 - smoothstep(KEEP_UNTIL, KEEP_NONE, heldFor)) : coast;
-      omega = clamp(thrown + kept, -MAX_SPIN, MAX_SPIN);
+      // flicks winds it up. Against it, the flick takes that away first.
+      const kept = thrown * coast < 0 ? 1 - Math.min(1, Math.abs(thrown) / STOPS_IT) : 1;
+      omega = clamp(thrown + coast * kept, -MAX_SPIN, MAX_SPIN);
     };
 
     /**
@@ -367,12 +423,7 @@ export default defineToy({
     };
 
     const turnFreely = (dt: number): void => {
-      const friction = params.num('friction');
-      omega = damp(omega, 0, lerp(0.04, 1.4, friction * friction), dt);
-      // Pure exponential decay never reaches zero. A little dry friction
-      // lets the spinner actually come to rest.
-      const dry = lerp(0.06, 1.6, friction) * dt;
-      omega = Math.abs(omega) <= dry ? 0 : omega - Math.sign(omega) * dry;
+      omega = slowed(omega, dt);
       if (!touched && Math.abs(omega) < IDLE_SPIN) omega = IDLE_SPIN;
       angle += omega * dt;
     };
@@ -459,39 +510,34 @@ export default defineToy({
         if (pointer.pressed) {
           catchIt();
           reach = 0;
+          heldTicks = 0;
+        } else {
+          heldTicks++;
         }
-        heldFor += dt;
         reach = Math.max(
           reach,
           Math.hypot(stroke.toX - pointer.pressX, stroke.toY - pointer.pressY),
         );
-        const turned = (rx * moveY - ry * moveX) / lever;
-        turns.copyWithin(0, 1);
-        turns[HAND_TICKS - 1] = turned;
-        moves.copyWithin(0, 1);
-        moves[HAND_TICKS - 1] = Math.hypot(moveX, moveY);
 
         // A finger that runs off the end of an arm has thrown it, whether or
-        // not the button is up yet. Coming back over the spinner catches it.
+        // not the button is up yet, and has no more to do with it out there.
+        // Coming back over the spinner catches it.
         const off = distance >= split && reach >= spinRadius * CLICK_SLOP;
-        if (off && !loose) {
-          letGo();
-          loose = true;
-        } else if (off) {
-          passOver(cursorSpin, dt);
-        } else if (loose) {
-          catchIt();
+        if (loose && !off) catchIt();
+        if (!loose) {
+          const turned = (rx * moveY - ry * moveX) / lever;
+          follow(turned, Math.hypot(moveX, moveY), dt);
+          if (off) {
+            letGo();
+            loose = true;
+          } else {
+            // Held: it turns with the hand, and what speed it had runs out under
+            // the grip instead of stopping dead, so a click never makes it stutter.
+            angle += turned + coast * dt;
+            omega = clamp(cursorSpin + coast, -MAX_SPIN, MAX_SPIN);
+          }
         }
-
-        if (loose) {
-          turnFreely(dt);
-        } else {
-          // Held: it turns with the hand, and what speed it had runs out under
-          // the grip instead of stopping dead, so a click never makes it stutter.
-          coast = Math.abs(coast) < 0.3 ? 0 : damp(coast, 0, GRIP, dt);
-          angle += turned + coast * dt;
-          omega = clamp(cursorSpin + coast, -MAX_SPIN, MAX_SPIN);
-        }
+        if (loose) turnFreely(dt);
         if (!pointer.primary) {
           if (!loose) letGo();
           loose = false;

@@ -131,7 +131,7 @@ describe('Spinner', () => {
     const first = flick(run, ARM, DOWN, 800, 6);
     run.tick(15);
     const second = flick(run, ARM, DOWN, 800, 6);
-    expect(second).toBeGreaterThan(first + 8);
+    expect(second).toBeGreaterThan(first + 5);
     run.tick(15);
     expect(flick(run, ARM, UP, 1500, 6)).toBeLessThan(0);
   });
@@ -143,5 +143,103 @@ describe('Spinner', () => {
     move(run, [650, 480], UP, 800, 15, 0);
     run.tick();
     expect(spin(run)).toBeGreaterThan(thrown * 0.85);
+  });
+
+  /** Press, then move down by each of these in turn, one a tick, and let go on the last. */
+  const steps = (run: ToyRun, from: Point, down: number[]): number => {
+    let y = from[1];
+    run.event('move', ...from, 0);
+    run.event('down', ...from, LEFT);
+    down.forEach((step, i) => {
+      y += step;
+      run.event('move', from[0], y, LEFT);
+      if (i < down.length - 1) run.tick();
+    });
+    run.event('up', from[0], y, 0);
+    run.tick();
+    return spin(run);
+  };
+
+  it('goes faster for a faster hand from anywhere on it, in any direction', () => {
+    const wrong: string[] = [];
+    for (const from of [[610, 270], ARM, [570, 470], [450, 345], [690, 420], [552, 365]] as Point[])
+      for (const way of [DOWN, UP, [1, 0], [-1, 0], [Math.SQRT1_2, Math.SQRT1_2]] as Point[])
+        for (const ticks of [2, 4, 8, 12, 20]) {
+          let last = 0;
+          for (const speed of [600, 900, 1200, 1500, 2000, 3000]) {
+            const now = Math.abs(flick(atRest(), from, way, speed, ticks));
+            // At the top speed there is no faster to go.
+            if (now <= last && now < 44) wrong.push(`${from} ${way} ${ticks} ${speed}: ${now}`);
+            last = now;
+          }
+        }
+    expect(wrong).toEqual([]);
+  });
+
+  it('throws at the best speed of a flick that eases off before the button is up', () => {
+    const steady = steps(atRest(), ARM, Array<number>(12).fill(10));
+    const eased = steps(atRest(), ARM, [20, 20, 20, 20, 20, 20, 10, 8, 6, 4, 2, 1]);
+    expect(eased).toBeGreaterThan(steady + 2);
+  });
+
+  it('throws nothing when the hand has stopped first, and little when it has slowed', () => {
+    const still = Array<number>(20).fill(0);
+    expect(steps(atRest(), ARM, [20, 20, 20, 20, ...still])).toBeCloseTo(0, 5);
+    const slowed = steps(atRest(), [610, 270], [20, 20, 20, 20, ...still.map(() => 3)]);
+    expect(slowed).toBeLessThan(3);
+  });
+
+  it('goes the way the hand went last, after a swing back', () => {
+    expect(steps(atRest(), ARM, [-15, -20, -15, -5, 5, 15, 25, 25, 25])).toBeGreaterThan(8);
+    expect(steps(atRest(), ARM, [15, 20, 15, 5, -5, -15, -25, -25, -25])).toBeLessThan(-8);
+  });
+
+  it('is left alone by a hand that has run off the rim with the button down', () => {
+    const thrown = (across: number, brush: boolean): number => {
+      const run = atRest();
+      run.host.params.view.set('brush', brush);
+      run.event('move', 570, 470, 0);
+      run.event('down', 570, 470, LEFT);
+      move(run, [570, 470], DOWN, 300, 20, LEFT);
+      run.tick();
+      move(run, [570, 570], [1, 0], across * 60, 10, LEFT);
+      run.event('up', 570 + across * 10, 570, 0);
+      run.tick();
+      return spin(run);
+    };
+    for (const brush of [true, false]) {
+      const stayed = thrown(0, brush);
+      expect(stayed).toBeGreaterThan(0.5);
+      expect(thrown(30, brush)).toBeCloseTo(stayed, 5);
+      expect(thrown(-30, brush)).toBeCloseTo(stayed, 5);
+    }
+  });
+
+  it('is never slowed by a push the way it is going, however long', () => {
+    for (const speed of [200, 600, 1500])
+      for (const ticks of [6, 21, 40]) {
+        const spun = (): ToyRun => {
+          const run = atRest();
+          flick(run, ARM, DOWN, 1500, 6);
+          run.tick(15);
+          return run;
+        };
+        const free = spun();
+        free.event('leave', 0, 0, 0);
+        free.tick(ticks);
+        expect(flick(spun(), ARM, DOWN, speed, ticks)).toBeGreaterThan(spin(free));
+      }
+  });
+
+  it('counts a press of up to 0.4 seconds as a click, and a longer one as a hold', () => {
+    for (const [ticks, clicked] of [
+      [23, true],
+      [24, true],
+      [25, false],
+    ] as const) {
+      const run = atRest();
+      press(run, ARM, ticks);
+      expect([ticks, spin(run) > 5]).toEqual([ticks, clicked]);
+    }
   });
 });

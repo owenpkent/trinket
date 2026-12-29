@@ -222,9 +222,11 @@ notch.
   it suits a toy that only hovers. For a throw, smooth the stroke's own speed the
   same way from the moment of the grab, as `newtons-cradle` does. A hand that
   stops before letting go reads as zero, which is how a toy tells a throw from a
-  placement. When the flick is the whole point, take the best few ticks of the
-  last tenth of a second instead, as `spinner` does: a hand eases off, or runs
-  past the thing it is throwing, before the button comes up.
+  placement. When the flick is the whole point, keep the hand's best speed since
+  the flick began instead, as `spinner` does: a hand eases off, or runs past the
+  thing it is throwing, before the button comes up. Start again when it stays
+  slow or turns back, and judge every flick by one lever, or a faster hand can
+  come out as a weaker throw.
 - **`notches` is the wheel in clicks.** `wheel` is the raw delta, and its size per
   click varies with the browser, the zoom and the display scaling. `notches` is
   a whole number: one click of a detented wheel is 1, and a trackpad's stream of
