@@ -216,7 +216,7 @@ describe('Spinner', () => {
   });
 
   it('is never slowed by a push the way it is going, however long', () => {
-    for (const speed of [200, 600, 1500])
+    for (const speed of [30, 60, 72, 200, 600, 1500])
       for (const ticks of [6, 21, 40]) {
         const spun = (): ToyRun => {
           const run = atRest();
@@ -241,5 +241,39 @@ describe('Spinner', () => {
       press(run, ARM, ticks);
       expect([ticks, spin(run) > 5]).toEqual([ticks, clicked]);
     }
+  });
+
+  it('throws the same after a stop as it would with no stroke before it', () => {
+    for (const still of [15, 60]) {
+      const thrown = (before: boolean): number => {
+        const run = atRest();
+        const from: Point = before ? [610, 270] : [555, 270];
+        run.event('move', ...from, 0);
+        run.event('down', ...from, LEFT);
+        run.tick();
+        if (before) move(run, from, [-1, 0], 660, 5, LEFT);
+        run.tick(still);
+        const end = move(run, [555, 270], DOWN, 1200, 3, LEFT);
+        run.event('up', ...end, 0);
+        run.tick();
+        return spin(run);
+      };
+      expect(thrown(false)).toBeGreaterThan(8);
+      expect(thrown(true)).toBeCloseTo(thrown(false), 1);
+    }
+  });
+
+  it('is stopped by a hand that trembles in one place', () => {
+    const run = atRest();
+    flick(run, ARM, DOWN, 1500, 6);
+    run.event('move', ...ARM, 0);
+    run.event('down', ...ARM, LEFT);
+    for (let i = 0; i < 60; i++) {
+      run.event('move', ARM[0], ARM[1] + 4 * Math.sin(i), LEFT);
+      run.tick();
+    }
+    run.event('up', ...ARM, 0);
+    run.tick();
+    expect(Math.abs(spin(run))).toBeLessThan(4);
   });
 });
