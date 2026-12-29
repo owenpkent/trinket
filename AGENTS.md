@@ -43,7 +43,7 @@ scripts/      icon and social preview generation (see docs/BRAND.md), and the
 fuzz/         Jazzer.js targets, seeds and dictionaries (nightly, not a PR gate)
 docs/         TOY_API.md is the reference for everything a toy can do; BRAND.md
               covers the mark, its colours and how to regenerate it;
-              SPIROGRAPHS.md is the research behind Drawing Gears, and
+              SPIROGRAPHS.md is the research behind Spiro Gears, and
               LIQUID_LIGHT.md the research behind Liquid Light;
               DEPLOYMENT.md is where the site is hosted and the plan for it
 public/       files served as they are, such as the social preview card
@@ -82,8 +82,8 @@ The four design rules in the README (mouse only, no goal, instant, quiet) are th
 merge criteria, not aspirations. "Instant" in particular means the toy must be
 doing something the frame it opens. Falling Sand seeds a starting scene, Ripple
 Pool seeds a few drops, and Ferrofluid runs an attract mode until the pointer
-first touches the canvas, all for this reason. Drawing Gears is the one exception,
-by the owner's choice: it opens with a line begun, and waits for Play or a hand.
+first touches the canvas, all for this reason. Spiro Gears is the one exception,
+by the owner's choice: it opens on a clean sheet, and waits for Play or a hand.
 
 ## Verifying visual work
 

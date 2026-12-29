@@ -1,6 +1,6 @@
 # Spirographs
 
-The research behind [Drawing Gears](../src/toys/drawing-gears/index.ts), gathered
+The research behind [Spiro Gears](../src/toys/drawing-gears/index.ts), gathered
 in December 2026. That toy draws types 1 to 5 below.
 [Sand Table](../src/toys/sand-table/index.ts) already drew rosettes and petal
 rings, so this one had to bring something else: visible gears, and ink that stays.
@@ -81,7 +81,7 @@ The two classic rings are 96 teeth inside with 144 outside, and 105 inside with
 
 ## What was built
 
-- Drawing Gears has types 1 to 5: the rings and wheels in the table, shaped ones,
+- The toy has types 1 to 5: the rings and wheels in the table, shaped ones,
   and two hoops.
 - A shaped gear is made of arcs that run smoothly into each other, so where it
   touches and which way it faces are known exactly at every tooth. One rolling
@@ -93,6 +93,13 @@ The two classic rings are 96 teeth inside with 144 outside, and 105 inside with
 - The wheel's rotation depends only on where it touches the ring, never on where a
   line was started. That is why every line drawn with one ring lines up, whichever
   wheel or hole drew it.
+- By itself, the wheel keeps its motion steady and not its pace along the ring. At a
+  steady pace along it, a gear with corners all but stops on every flat side and
+  whips round every corner. The whole figure takes as long either way. One lap of it
+  can be quicker than the next, since there is more to see on some laps than others.
+- A line has more points where it bends more, which keeps it within a fifth of a
+  unit of the true curve. A wheel swings right round on the corner of a bar, so a
+  line drawn on one needs many more than a line drawn on a round ring.
 - A line is kept as the stretch of ring it covers and not as pixels, so it can be
   inked again, sharp, at any size, and recoloured, turned or hidden later.
 - The hoops have 60 teeth outside and 40 in the hole, and 84 and 48. They were
@@ -132,7 +139,8 @@ Not settled:
 Denys Fisher, a British engineer, developed Spirograph between 1962 and 1964 and
 showed it at the 1965 Nuremberg toy fair. Cycloid drawing machines and
 harmonographs are older. Spirograph is a Hasbro trademark, so the toy
-has a name of its own.
+has a name of its own. It was first called Drawing Gears, and its id is still
+`drawing-gears`.
 
 ## Sources
 

@@ -253,7 +253,7 @@ function expect(what, got, wanted) {
 
 const checks = {
   // Toys with buttons of their own keep the top 60px clear for the bar (see
-  // docs/TOY_API.md). Drawing Gears has its first row right under that. A
+  // docs/TOY_API.md). Spiro Gears has its first row right under that. A
   // browser sends a fingertip to the nearest thing that answers a click, so a
   // tap there went to Shelf, and the drawing was lost. The bar keeps to its
   // 60px, and the canvas answers a click, so a tap stays with what is under
