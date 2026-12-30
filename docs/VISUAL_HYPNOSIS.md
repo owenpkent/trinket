@@ -288,9 +288,11 @@ band = sin(arms * (a - turn) + winding * ln(r / R))
 - A resize moves the disc, which sweeps the bands past a pixel however slowly the spiral
   turns. So the bands are put away at once when the disc moves, and fade back in after it
   has been still for a quarter of a second.
-- A stop holds everything still, including a winding or a change of colour that had not yet
-  arrived. It goes on when started again. A wheel notch or a new setting while stopped is
-  still answered, and a notch goes from the winding on the screen.
+- A stop holds still the turning, and a winding or a change of colour that had not yet
+  arrived, which go on when it is started again. The one thing it does not hold is a change
+  of arms that was already fading: that finishes after the click, in about 0.6 seconds at
+  most. A wheel notch or a new setting while stopped is still answered, and a notch goes
+  from the winding on the screen.
 - The two colours are mixed in linear light and nothing brightens the result. A fixed
   grain hides banding. It never changes, since grain that flickered would be a flicker.
 

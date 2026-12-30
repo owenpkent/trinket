@@ -117,12 +117,18 @@ const seen = (one: Frame, px: number, py: number): { phase: number; level: numbe
  * how far the bands travel past it while they show, and by how often it really
  * goes from light to dark and back, which also catches a pattern that is hidden
  * and comes back somewhere else.
+ *
+ * A change from light to dark counts in a second only if both sights of it fall
+ * in that second. The side is remembered through blank frames, and one last seen
+ * before the second began is not a change seen within it.
  */
 const atPixel = (frames: Frame[], px: number, py: number): number => {
   const travelled: number[] = [0];
-  const flipped: number[] = [0];
+  // When the old side was last seen, and when the new one first was.
+  const flips: { from: number; to: number }[] = [];
   let last = seen(frames[0], px, py);
   let side = Math.sign(last.level);
+  let sighted = 0;
   for (let i = 1; i < frames.length; i++) {
     const next = seen(frames[i], px, py);
     const by = next.phase - last.phase;
@@ -130,19 +136,25 @@ const atPixel = (frames: Frame[], px: number, py: number): number => {
       last.level !== 0 && next.level !== 0
         ? Math.abs(Math.atan2(Math.sin(by), Math.cos(by))) / TAU
         : 0;
-    const now = Math.abs(next.level) > 0.2 ? Math.sign(next.level) : side;
-    flipped[i] = side !== 0 && now !== side ? 0.5 : 0;
-    side = now;
+    if (Math.abs(next.level) > 0.2) {
+      const now = Math.sign(next.level);
+      if (side !== 0 && now !== side) flips.push({ from: sighted, to: i });
+      side = now;
+      sighted = i;
+    }
     last = next;
   }
   let most = 0;
-  for (const passed of [travelled, flipped]) {
-    let sum = 0;
-    for (let i = 0; i < passed.length; i++) {
-      sum += passed[i] - (passed[i - FRAMES] ?? 0);
-      most = Math.max(most, sum);
-    }
+  let sum = 0;
+  for (let i = 0; i < travelled.length; i++) {
+    sum += travelled[i] - (travelled[i - FRAMES] ?? 0);
+    most = Math.max(most, sum);
   }
+  let first = 0;
+  flips.forEach(({ to }, i) => {
+    while (first <= i && flips[first].from <= to - FRAMES) first++;
+    most = Math.max(most, (i + 1 - first) / 2);
+  });
   return most;
 };
 
@@ -359,6 +371,24 @@ describe('the limits Swirl keeps to', () => {
       const frames = resizing(run, widths, 720, every);
       expect(worstPixel(frames, 1100, 720), `every ${every}`).toBeLessThanOrEqual(PAIRS_LIMIT);
     }
+  });
+
+  it('keeps to the limit when a resize is followed by a hand going round', () => {
+    const run = runToy(swirl, { arms: 4, pace: 2, winding: 0 }, { width: 800, height: 720 });
+    run.tick(480);
+    const frames = [frame(run)];
+    run.resize(820, 720);
+    frames.push(read(run.saved()));
+    run.event('move', 560, 390, 0);
+    run.event('down', 560, 390, LEFT);
+    for (let i = 0; i < 125; i++) {
+      run.event('move', 410 + 150 * Math.cos(0.14 * i), 390 + 150 * Math.sin(0.14 * i), LEFT);
+      frames.push(frame(run));
+    }
+    // The pixel where a sign from before the blank frames was once counted. The
+    // hand holds it at the limit, and the harness's frames are a hair over a
+    // tick each, so sixty of them see that hair more than a second's worth.
+    expect(atPixel(frames, 310.5, 290.5)).toBeLessThanOrEqual(PAIRS_LIMIT * 1.001);
   });
 
   it('hides the bands while its place is moving, and brings them back', () => {
