@@ -111,6 +111,12 @@ Ferrofluid is too heavy for software rendering and times out that way. Swap
 `--disable-gpu --enable-unsafe-swiftshader` for `--use-angle=d3d11` (on Windows)
 to render it on the GPU.
 
+Swirl comes out of that command as a plain disc, and is not broken. Chrome
+gives the window its size at the moment it takes the picture, and Swirl puts
+its bands away whenever its disc moves (see docs/VISUAL_HYPNOSIS.md). Take its
+picture over the DevTools protocol, with the size set before the page loads,
+as `scripts/phone-check.mjs` does.
+
 That command cannot check a phone layout. Headless Chrome will not lay a page
 out narrower than its smallest window, so `--window-size=390,844` gives a wide
 layout cropped to 390. `npm run phone` emulates one properly, over the DevTools
