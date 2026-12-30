@@ -15,6 +15,7 @@ import {
 import { createFlip, crossed } from '../src/toys/tessellation/flip';
 import { FAMILIES, bends, createMelt } from '../src/toys/tessellation/melt';
 import {
+  createPenrose,
   createTriangles,
   cut,
   wheel,
@@ -30,6 +31,13 @@ vi.setConfig({ testTimeout: 60_000 });
 const DT = 1 / 60;
 const VIEW: View = { width: 900, height: 600, unit: 90, lines: 2, dpr: 1 };
 const KINDS = Object.keys(SHAPES) as BendShape[];
+
+/**
+ * The Penrose triangles in a drawing, as they were filled: each a move and three
+ * lines, back to where it began. The outlines over them have two lines each.
+ */
+const filled = (drawn: string): string[] =>
+  drawn.match(/^moveTo\(.*\)\n(?:lineTo\(.*\)\n){3}(?!lineTo)/gm) ?? [];
 
 /** A pointer that is nowhere and holds nothing, to change as a test needs. */
 const noHand = (): Pointer => ({
@@ -621,6 +629,98 @@ describe('cutting Penrose tiles', () => {
   });
 });
 
+describe('drawing a screen full of Penrose tiles', () => {
+  const PHI = (1 + Math.sqrt(5)) / 2;
+  const LOOK = {
+    tiles: ['#000000', '#111111', '#222222', '#333333'],
+    rgb: [
+      [0, 0, 0],
+      [0.1, 0.1, 0.1],
+      [0.2, 0.2, 0.2],
+      [0.3, 0.3, 0.3],
+    ],
+    line: '#000000',
+    lineRgb: [0, 0, 0],
+  } as const;
+
+  /** Three splits of the sheet as it opens, and everything one frame then draws. */
+  const split = (kind: PenroseKind, view: View): string[] => {
+    const sheet = createPenrose(createRng(1), kind);
+    const pointer = noHand();
+    // A notch with the first tick, so that the sheet never drifts.
+    pointer.notches = -3;
+    sheet.update(DT, pointer, view);
+    pointer.notches = 0;
+    for (let i = 0; i < 60; i++) sheet.update(DT, pointer, view);
+    const calls: string[] = [];
+    const context = new Proxy({} as Record<string, unknown>, {
+      get:
+        (_, name: string) =>
+        (...args: number[]) =>
+          calls.push(`${name}(${args.map((value) => value.toFixed(4)).join()})`),
+      set: () => true,
+    });
+    sheet.draw(context as unknown as CanvasRenderingContext2D, view, LOOK, false);
+    return calls;
+  };
+
+  /** The triangles that sheet should hold, cut here from the wheel it starts from. */
+  const expected = (kind: PenroseKind, view: View): string[] => {
+    // Where the sheet opens, and the two units it builds beyond the canvas.
+    const [panX, panY] = [0.8, 0.5];
+    const halfX = view.width / 2 / view.unit + 2;
+    const halfY = view.height / 2 / view.unit + 2;
+    const box = [panX - halfX, panY - halfY, panX + halfX, panY + halfY] as const;
+    let from = createTriangles(30000);
+    let into = createTriangles(30000);
+    let fitted = from;
+    wheel(kind, PHI ** 24, from);
+    for (let n = 0; n < 27; n++) {
+      // A list with no room for the next cut leaves the tiles as they are.
+      if (!cut(kind, from, into, box)) break;
+      [from, into] = [into, from];
+      fitted = from;
+    }
+    return Array.from({ length: fitted.count }, (_, i) => {
+      const corner = (n: number): string => {
+        const x = view.width / 2 + (fitted.at[i * 6 + n * 2] - panX) * view.unit;
+        const y = view.height / 2 + (fitted.at[i * 6 + n * 2 + 1] - panY) * view.unit;
+        return `(${x.toFixed(4)},${y.toFixed(4)})`;
+      };
+      return [0, 1, 2, 0].map(corner).join();
+    });
+  };
+
+  for (const kind of ['kites', 'rhombs'] as const) {
+    for (const size of [90, 40]) {
+      it(`${kind} at Tile size ${size}: every tile, in a few long paths with no closePath`, () => {
+        const view: View = { width: 1920, height: 1080, unit: size, lines: 2, dpr: 1 };
+        const calls = split(kind, view);
+        const times = (name: string): number =>
+          calls.filter((call) => call.startsWith(`${name}(`)).length;
+
+        // Chrome takes longer over each closePath() the longer its path is.
+        expect(times('closePath')).toBe(0);
+        // Four colours at five brightnesses, and the outlines.
+        expect(times('beginPath')).toBeLessThanOrEqual(21);
+        expect(times('fill')).toBeLessThanOrEqual(20);
+        expect(times('stroke')).toBeLessThanOrEqual(21);
+
+        const drawn = filled(calls.join('\n') + '\n').map((triangle) =>
+          triangle
+            .trim()
+            .replace(/moveTo|lineTo/g, '')
+            .split('\n')
+            .join(),
+        );
+        const wanted = expected(kind, view);
+        expect(wanted.length).toBeGreaterThan(5000);
+        expect(drawn.sort()).toEqual(wanted.sort());
+      });
+    }
+  }
+});
+
 describe('the Tessellation toy', () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -763,7 +863,7 @@ describe('the Tessellation toy', () => {
   });
 
   it('splits Penrose tiles with the wheel, slides them with a drag, and lets them glide', () => {
-    const tiles = (drawn: string): number => drawn.split('closePath()').length - 1;
+    const tiles = (drawn: string): number => filled(drawn).length;
     const run = runToy(tessellation, { tiling: 'penrose-kites' });
     run.tick(10);
     run.event('move', 500, 300, 0);
@@ -841,8 +941,7 @@ describe('the Tessellation toy', () => {
     }
   });
 
-  const triangles = (run: ReturnType<typeof runToy>): number =>
-    settled(run).split('closePath()').length - 1;
+  const triangles = (run: ReturnType<typeof runToy>): number => filled(settled(run)).length;
 
   it('gets its fine Penrose tiles back after a larger window', () => {
     for (const tiling of ['penrose-kites', 'penrose-rhombs']) {

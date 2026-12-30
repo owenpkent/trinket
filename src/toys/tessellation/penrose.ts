@@ -326,6 +326,12 @@ export function createPenrose(rng: Rng, kind: PenroseKind): Sheet {
 
     // One path to a colour. The stroke in the same colour hides the seam
     // between the two halves of a tile.
+    //
+    // Each triangle goes back to its first corner with a line, and closePath()
+    // is never called. Chrome takes longer over every closePath() the longer the
+    // path already is, so one for each of 30,000 triangles took a quarter of a
+    // second a frame. The same triangles closed by a line took a few thousandths
+    // of that, and fill and stroke the same ground.
     c.lineJoin = 'round';
     c.lineCap = 'round';
     c.lineWidth = 1;
@@ -339,10 +345,12 @@ export function createPenrose(rng: Rng, kind: PenroseKind): Sheet {
       for (let i = 0; i < list.count; i++) {
         if (groups[i] !== group) continue;
         const o = i * 6;
-        c.moveTo(left + at[o] * unit, top + at[o + 1] * unit);
+        const ax = left + at[o] * unit;
+        const ay = top + at[o + 1] * unit;
+        c.moveTo(ax, ay);
         c.lineTo(left + at[o + 2] * unit, top + at[o + 3] * unit);
         c.lineTo(left + at[o + 4] * unit, top + at[o + 5] * unit);
-        c.closePath();
+        c.lineTo(ax, ay);
       }
       c.fill();
       c.stroke();
