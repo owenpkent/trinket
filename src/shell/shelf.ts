@@ -13,9 +13,10 @@ import markUrl from '../../assets/icon.svg';
 const LOOK = 80;
 
 /**
- * A cursor that has moved less than this between two looks is resting. Small,
- * so that a slow hand still on its way somewhere is not taken to have stopped:
- * this is 50 pixels a second, and a toy in the row is about that tall.
+ * A cursor less than this from where it came to rest is resting still. From
+ * where the rest began, and not from where it was at the last look: a hand
+ * creeping steadily along never seems to move from one look to the next, and
+ * would be taken to be resting for as long as it kept going.
  */
 const STILL = 4;
 
@@ -25,12 +26,26 @@ const PAUSE = 2;
 /** And how many after a toy has been clicked, which is most of a second. */
 const SURE = 10;
 
+/** A rest that may have begun: where, and for how many looks it has lasted. */
+export interface Rest {
+  x: number;
+  y: number;
+  looks: number;
+}
+
 /**
- * For how many looks in a row the cursor has now been resting, given how many
- * it had been and how far it has moved since the last one.
+ * Look at a cursor that is now at `x, y`, and say for how many looks in a row
+ * it has been resting. One that has strayed from where its rest began is
+ * resting no longer, and where it is now is where the next rest would begin.
  */
-export function restedFor(looks: number, moved: number): number {
-  return moved < STILL ? looks + 1 : 0;
+export function restedFor(rest: Rest, x: number, y: number): number {
+  if (Math.hypot(x - rest.x, y - rest.y) < STILL) rest.looks += 1;
+  else {
+    rest.x = x;
+    rest.y = y;
+    rest.looks = 0;
+  }
+  return rest.looks;
 }
 
 /**
@@ -186,13 +201,9 @@ export function renderShelf(putBack = ''): HTMLElement {
   /** Hold the toy up once the cursor has rested on it. */
   const watch = (place: Place): void => {
     stopWatching();
-    let lastX = cursorX;
-    let lastY = cursorY;
-    let looks = 0;
+    const rest: Rest = { x: cursorX, y: cursorY, looks: 0 };
     watching = window.setInterval(() => {
-      looks = restedFor(looks, Math.hypot(cursorX - lastX, cursorY - lastY));
-      lastX = cursorX;
-      lastY = cursorY;
+      const looks = restedFor(rest, cursorX, cursorY);
       // A toy opened from the keyboard takes the shelf away with the cursor
       // still over it, and nothing would say that it had left.
       if (!wrap.isConnected) stopWatching();
