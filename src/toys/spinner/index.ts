@@ -26,11 +26,11 @@ const CLICK_TIME = 0.4;
 const CLICK_SLOP = 0.05;
 /** Each click adds this share of the speed still to be had, so every one counts. */
 const KICK = 0.25;
-/** Seconds of a hand resting on it before a turning spinner slows, and by which it has stopped. */
+/** Seconds a hand can go without pushing it on before a turning spinner slows, and has stopped. */
 const GRIP_FROM = 0.1;
 const GRIP_FULL = 0.4;
-/** A hand slower than this, in radians per second at the weights, is resting. */
-const RESTING = 0.5;
+/** Radians further round that count as pushing it on. A hand that trembles gets no further. */
+const PUSHED_ON = 0.02;
 /** The hand's speed is an average over this many ticks. */
 const HAND_TICKS = 3;
 /** A flick is over once the hand has been under half its best speed for this long, in seconds. */
@@ -216,18 +216,29 @@ export default defineToy({
     /** The speed it would have by now if nobody had caught it, and what the hand has left of it. */
     let caught = 0;
     let coast = 0;
-    /** Seconds the hand has held on without pushing it along. */
+    /** How far round the hand has been since the catch, and where it last pushed the spinner on. */
+    let round = 0;
+    let pushedTo = 0;
+    /** Seconds since then, and the share of its speed the grip has left it. */
     let gripped = 0;
+    let left = 1;
     /** The hand has run off the rim with the button down, and the spinner is away. */
     let loose = false;
 
     /* The flick the hand is in the middle of. */
-    /** The hand's movement in each of its last ticks, in throw levers, and how many there were. */
+    /**
+     * What the hand did in each of its last ticks, and how many there were: its
+     * movement, in throw levers, and its turn about the hub, in radians.
+     */
     const moves = new Float64Array(HAND_TICKS);
+    const turns = new Float64Array(HAND_TICKS);
     let flickTicks = 0;
-    /** Its best speed so far, and the seconds since it was last near it. */
+    /** Its best speed so far, which way round that was, and the seconds since it was near it. */
     let best = 0;
+    let bestWay = 0;
     let slowFor = 0;
+    /** Its speed over the last few ticks. */
+    let now = 0;
     /** Which way round it is going (1, -1, or 0 for not known yet), how far, and the furthest. */
     let way = 0;
     let swept = 0;
@@ -336,29 +347,42 @@ export default defineToy({
       return Math.abs(left) <= dry ? 0 : left - Math.sign(left) * dry;
     };
 
+    /** Forget the whole flick. The next one owes nothing to it, or to how it stopped. */
     const newFlick = (): void => {
       moves.fill(0);
+      turns.fill(0);
       flickTicks = 0;
       best = 0;
+      bestWay = 0;
       slowFor = 0;
+      way = 0;
+      swept = 0;
+      furthest = 0;
     };
 
     const catchIt = (): void => {
       caught = omega;
       coast = omega;
+      round = 0;
+      pushedTo = 0;
       gripped = 0;
+      left = 1;
       loose = false;
-      way = 0;
-      swept = 0;
-      furthest = 0;
       newFlick();
     };
 
-    /** The hand's average speed over its last `count` ticks. */
-    const handSpeed = (count: number): number => {
-      let sum = 0;
-      for (let i = HAND_TICKS - count; i < HAND_TICKS; i++) sum += moves[i];
-      return sum / (count * tick);
+    /** Take the hand's last `count` ticks for its best, if they are. */
+    const rate = (count: number): void => {
+      let moved = 0;
+      let turned = 0;
+      for (let i = HAND_TICKS - count; i < HAND_TICKS; i++) {
+        moved += moves[i];
+        turned += turns[i];
+      }
+      now = moved / (count * tick);
+      if (now === 0 || now < best) return;
+      best = now;
+      bestWay = Math.sign(turned);
     };
 
     /** The hand has hold, and turned the spinner by `turned` while moving `moved` pixels. */
@@ -366,29 +390,33 @@ export default defineToy({
       swept += turned;
       if (way === 0 && Math.abs(swept) > TURN_BACK / 5) way = Math.sign(swept);
       if ((swept - furthest) * way > 0) furthest = swept;
-      else if ((furthest - swept) * way > TURN_BACK) {
-        // Swung back and now going the other way, which is the throw.
-        way = -way;
-        furthest = swept;
-        newFlick();
-      }
+      // Swung back and now going the other way, which is the throw.
+      else if ((furthest - swept) * way > TURN_BACK) newFlick();
 
       if (flickTicks > 0 || moved > 0) flickTicks++;
       moves.copyWithin(0, 1);
       moves[HAND_TICKS - 1] = moved / (spinRadius * THROW_LEVER);
-      const now = handSpeed(HAND_TICKS);
+      turns.copyWithin(0, 1);
+      turns[HAND_TICKS - 1] = turned;
+      rate(HAND_TICKS);
       // A hand eases off before the button comes up, so the best is kept
-      // through that. One that stays slow is setting the spinner down.
+      // through that. One that stays slow has stopped, or is setting it down.
       slowFor = now < best / 2 ? slowFor + dt : 0;
-      if (now > best || slowFor >= FLICK_OVER) {
-        best = now;
-        slowFor = 0;
-      }
+      if (slowFor >= FLICK_OVER) newFlick();
 
-      // Pushed along, it only loses what it would have lost by itself.
+      // Pushed on, however gently, it only loses what it would have lost by
+      // itself. Judged by ground gained and not by speed: a slow push gains a
+      // little every tick, and a hand that rests, trembles or pushes back none.
       caught = slowed(caught, dt);
-      if (way * caught <= 0 || now < RESTING) gripped += dt;
-      coast = caught * (1 - smoothstep(GRIP_FROM, GRIP_FULL, gripped));
+      round += turned;
+      if ((round - pushedTo) * Math.sign(caught) > PUSHED_ON) {
+        pushedTo = round;
+        gripped = 0;
+      } else {
+        gripped += dt;
+      }
+      left = Math.min(left, 1 - smoothstep(GRIP_FROM, GRIP_FULL, gripped));
+      coast = caught * left;
     };
 
     const letGo = (): void => {
@@ -399,12 +427,12 @@ export default defineToy({
       }
       // Over before there were ticks enough for an average: the best there is.
       if (flickTicks <= HAND_TICKS) {
-        for (let count = 1; count <= flickTicks; count++) best = Math.max(best, handSpeed(count));
+        for (let count = 1; count <= flickTicks; count++) rate(count);
       }
       // The speed is the hand's own, and only the direction is how it went round
       // the hub: a straight flick runs mostly past it. One dead across the middle
       // has no direction, and helps the spinner on its way.
-      const thrown = boosted(best) * (way || Math.sign(swept) || (caught < 0 ? -1 : 1));
+      const thrown = boosted(best) * (bestWay || (caught < 0 ? -1 : 1));
       // Flicked the way it was going, it gains on what it had, so a row of
       // flicks winds it up. Against it, the flick takes that away first.
       const kept = thrown * coast < 0 ? 1 - Math.min(1, Math.abs(thrown) / STOPS_IT) : 1;
