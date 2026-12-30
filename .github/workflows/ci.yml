@@ -39,6 +39,13 @@ jobs:
       - name: Build
         run: npm run build
 
+      # What gets published is dist/ alone, so the license and the NOTICE have
+      # to be in it. cmp fails on a missing file as well as a changed one.
+      - name: License files in the build
+        run: |
+          cmp LICENSE dist/LICENSE.txt
+          cmp NOTICE dist/NOTICE.txt
+
   prose:
     runs-on: ubuntu-latest
     steps:

@@ -56,16 +56,20 @@ export function startApp(root: HTMLElement): void {
     delete stage.dataset.panel;
   };
 
+  // The toy that was open last in this window, which the shelf holds up again.
+  let putBack = '';
+
   const showShelf = (): void => {
     teardown();
     nowOpen('');
     document.title = 'Trinket';
     stage.classList.add('stage-shelf');
-    stage.appendChild(renderShelf());
+    stage.appendChild(renderShelf(putBack));
   };
 
   const showToy = (definition: ToyDefinition): void => {
     teardown();
+    putBack = definition.id;
     document.title = `${definition.name} | Trinket`;
     stage.classList.add('stage-toy');
     stage.style.setProperty('--accent', definition.accent);
