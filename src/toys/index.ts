@@ -18,6 +18,7 @@ import murmuration from './murmuration';
 import newtonsCradle from './newtons-cradle';
 import ripplePool from './ripple-pool';
 import spinner from './spinner';
+import swirl from './swirl';
 import sandTable from './sand-table';
 import tessellation from './tessellation';
 import zenGarden from './zen-garden';
@@ -34,6 +35,7 @@ for (const toy of [
   ripplePool,
   ferrofluid,
   spinner,
+  swirl,
   bubbleWrap,
   newtonsCradle,
   zenGarden,

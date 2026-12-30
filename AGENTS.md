@@ -44,8 +44,9 @@ scripts/      icon and social preview generation (see docs/BRAND.md), and the
 fuzz/         Jazzer.js targets, seeds and dictionaries (nightly, not a PR gate)
 docs/         TOY_API.md is the reference for everything a toy can do; BRAND.md
               covers the mark, its colours and how to regenerate it;
-              SPIROGRAPHS.md is the research behind Spiro Gears, and
-              LIQUID_LIGHT.md the research behind Liquid Light;
+              SPIROGRAPHS.md is the research behind Spiro Gears,
+              LIQUID_LIGHT.md the research behind Liquid Light, and
+              VISUAL_HYPNOSIS.md the research and safety limits behind Swirl;
               DEPLOYMENT.md is where the site is hosted and the plan for it
 public/       files served as they are, such as the social preview card
 assets/       the source mark, icon.svg, that every icon is generated from
@@ -109,6 +110,12 @@ chrome --headless --disable-gpu --enable-unsafe-swiftshader \
 Ferrofluid is too heavy for software rendering and times out that way. Swap
 `--disable-gpu --enable-unsafe-swiftshader` for `--use-angle=d3d11` (on Windows)
 to render it on the GPU.
+
+Swirl comes out of that command as a plain disc, and is not broken. Chrome
+gives the window its size at the moment it takes the picture, and Swirl puts
+its bands away whenever its disc moves (see docs/VISUAL_HYPNOSIS.md). Take its
+picture over the DevTools protocol, with the size set before the page loads,
+as `scripts/phone-check.mjs` does.
 
 That command cannot check a phone layout. Headless Chrome will not lay a page
 out narrower than its smallest window, so `--window-size=390,844` gives a wide
