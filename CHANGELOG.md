@@ -225,6 +225,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **License**: Trinket is now under the Apache License 2.0 instead of MIT. It is
+  as free to use as before. The new `NOTICE` file carries the credit, and anyone
+  passing on Trinket or something built from it has to keep that credit with it.
+  Copies published before this change stay under MIT. The foot of the shelf now
+  says who made it, with a link to the source. The production build carries both
+  files, as `LICENSE.txt` and `NOTICE.txt`, so they are published with the site.
 - **The shelf shows the toys, and holds one up.** It was a grid of cards with
   nothing on them but words. Now every toy is a picture of itself in play, in a
   row along the bottom of the window. Rest the cursor on one, or click it, and
