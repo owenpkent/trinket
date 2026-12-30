@@ -68,6 +68,11 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
   </tr>
   <tr>
     <td width="50%"><img src="docs/media/maze-page.png" alt="Maze Page" /></td>
+    <td width="50%"><img src="docs/media/tessellation.png" alt="Tessellation, with one edge of a tile being bent" /></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/tessellation-flip.png" alt="Tessellation, with a ring of tiles turning" /></td>
+    <td width="50%"><img src="docs/media/tessellation-penrose.png" alt="Tessellation, as Penrose rhombs" /></td>
   </tr>
 </table>
 
@@ -87,6 +92,7 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
 | **Hourglasses**     | Brass hourglasses that turn themselves over. Set the time on a dial, click to flip, drag to turn it.     |
 | **Spiro Gears**     | Toothed gears of any shape roll round a ring and draw. Drag one in, pick a pen, click a line to edit it. |
 | **Kaleidoscope**    | Woven ribbons between mirrors. Move to draw, hold for bolder, right-drag to turn it, wheel for points.   |
+| **Tessellation**    | Tiles that always fit. Bend one edge and they all bend, or sweep to turn them, melt them, split them.    |
 | **Liquid Light**    | Dyed oil and water over a lamp, as at a 1960s concert. Stir it, pour from a bottle, press the glass.     |
 | **Ant Farm**        | A colony digs sand between two panes. Draw a tunnel and they dig it, click to feed, right-drag to pour.  |
 | **Aquarium**        | A planted tank of tropical fish. Click to feed them, right-click to tap the glass, wheel for the lamp.   |

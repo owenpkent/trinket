@@ -18,6 +18,7 @@ import newtonsCradle from './newtons-cradle';
 import ripplePool from './ripple-pool';
 import spinner from './spinner';
 import sandTable from './sand-table';
+import tessellation from './tessellation';
 import zenGarden from './zen-garden';
 
 /**
@@ -39,6 +40,7 @@ for (const toy of [
   hourglasses,
   drawingGears,
   kaleidoscope,
+  tessellation,
   liquidLight,
   antFarm,
   aquarium,
