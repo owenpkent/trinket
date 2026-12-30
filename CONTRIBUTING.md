@@ -142,6 +142,13 @@ out-of-memory is a finding. libFuzzer exits 0 on a
 dictionary it cannot parse, so `fuzz/dict.test.mjs` validates every dictionary
 in `npm test`, and `fuzz/run.mjs` fails any run that ends before its time budget.
 
+## License of contributions
+
+Trinket is under the [Apache License 2.0](LICENSE). Anything you send in for
+inclusion comes in under the same license, as its section 5 says, and you keep the
+copyright on what you wrote. Only send work you have the right to share, and say in
+the pull request if any of it came from somewhere else, shaders included.
+
 ## Reporting a problem
 
 Open an issue with your OS, browser or desktop build, GPU if the toy is a WebGL

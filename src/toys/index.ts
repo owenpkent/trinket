@@ -14,11 +14,13 @@ import lavaLamp from './lava-lamp';
 import liquidLight from './liquid-light';
 import marbleMaze from './marble-maze';
 import mazePage from './maze-page';
+import murmuration from './murmuration';
 import newtonsCradle from './newtons-cradle';
 import ripplePool from './ripple-pool';
 import spinner from './spinner';
 import swirl from './swirl';
 import sandTable from './sand-table';
+import tessellation from './tessellation';
 import zenGarden from './zen-garden';
 
 /**
@@ -41,10 +43,12 @@ for (const toy of [
   hourglasses,
   drawingGears,
   kaleidoscope,
+  tessellation,
   liquidLight,
   antFarm,
   aquarium,
   clouds,
+  murmuration,
   growingMaze,
   marbleMaze,
   mazePage,

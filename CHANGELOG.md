@@ -113,6 +113,17 @@ All notable changes to this project are documented here. The format follows
   Hour turns the sun from sunrise over noon to sunset, and on to a moon and
   stars. Hour, wind (either way), the width of a puff (also on the wheel), how
   many clouds the sky makes, which kind, and Clear sky. It makes no sound.
+- **Murmuration**: thousands of starlings over their roost, already turning when
+  it opens. The flock is strung along the line its head has just flown, and
+  each bird keeps loosely to its own place on it while it minds its nearest
+  neighbours, so a turn runs down the flock and folds it over itself. A bird
+  that banks shows all of its wings, which makes the dark bands. Move and they
+  follow, circling the cursor; rest the hand for a while and they go their own
+  way again. Click or hold the left button to be the hawk: a hole opens round
+  the cursor, the fright crosses the flock from bird to bird, and they pour
+  back once it is gone. Right-hold calls them in close. Three looks: dusk over
+  a reed bed, ink on paper, and a night where they glow. Birds (1000 to 7000),
+  spread (also on the wheel) and pace. It makes no sound.
 - **Hourglasses**: three brass-capped hourglasses of different heights on a
   dark wooden table, each already pouring at a different stage. A glass that
   runs out waits a moment and turns itself over, so the sand never stops
@@ -175,6 +186,21 @@ All notable changes to this project are documented here. The format follows
   when you do. Right-click takes back a line, and the wheel picks one of six inks. The page holds
   60 lines, and the next one after that replaces the first.
   "Show the way" dots the way through, and Save picture gives the page alone.
+- **Tessellation**: tiles that cover the plane with no gap, four ways, picked
+  under Tiling. Bend: every side of the tile is a wire, and the same wire is a
+  side of the tile next door, so drag any handle and every tile changes with it
+  and they still fit. There are five tiles to start from, slid or turned about
+  their corners: squares, pinwheels, triangles, hexagons and trefoils. The right
+  button irons a wire flat. Flip: Truchet tiles that turn a quarter as the
+  pointer sweeps over them, back with the right button, by the notch on the
+  wheel, and in a ring that runs out from a click. Melt: squares that kink into
+  pinwheels where the pointer warms them, further with the button held, and set
+  again behind it. Penrose: kites and darts or rhombs, on a plane that slides
+  and glides with a drag, where each notch of the wheel splits every tile into
+  smaller ones or joins them back. A window with too many tiles to draw shows
+  bigger ones, and a split that did not fit appears in a smaller window. Every
+  tiling moves by itself until it is touched, and is kept as it was left while
+  another is looked at. Six sets of colours, and New pattern for another start.
 - **Mazes** in the SDK: square, hexagonal and round grids, a carver that can work
   one wall at a time, and the way from any cell to any other. `fitCanvas()` puts
   something of any shape in the middle of the canvas, clear of the bar and the Save
@@ -237,13 +263,24 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- **The shelf is a shelf.** It was a grid of cards with nothing on them but
-  words. Now every toy stands on a lit plank as a picture of itself in play,
-  with its name on a brass plate, and lifts and glows in its own colour when
-  pointed at. What it does is said at the top of the window, which stays put as
-  the shelf scrolls. On a touch screen, where there is no pointing without
-  pressing, each toy has a small button that says it. A toy brings its picture as `shelf.webp` in its own folder,
-  and `shelfShape: 'round'` stands it up as a disc.
+- **License**: Trinket is now under the Apache License 2.0 instead of MIT. It is
+  as free to use as before. The new `NOTICE` file carries the credit, and anyone
+  passing on Trinket or something built from it has to keep that credit with it.
+  Copies published before this change stay under MIT. The foot of the shelf now
+  says who made it, with a link to the source. The production build carries both
+  files, as `LICENSE.txt` and `NOTICE.txt`, so they are published with the site.
+- **The shelf shows the toys, and holds one up.** It was a grid of cards with
+  nothing on them but words. Now every toy is a picture of itself in play, in a
+  row along the bottom of the window. Rest the cursor on one, or click it, and
+  the shelf holds it up: a large picture of it, its name, what it does and who
+  made it, with the window lit in its colours. Nothing opens until you press
+  Play, or the large picture, so a toy can be read about first, with a finger
+  as well as with a cursor. Play is in the same place for every toy, so it
+  does not move as they are looked through. A toy the cursor only passes over
+  is not picked up, so the way up to Play is clear, and after a click on a toy
+  it takes a long rest on another to change it, until the cursor has left the
+  row. Coming back from a toy, the shelf is still holding it. A toy brings its picture as `shelf.webp` in its own folder, and
+  `shelfShape: 'round'` shows it as a disc.
 - **The site fits a phone.** A toy whose controls start in a column at the
   side now starts with the bar along the bottom on a phone held upright, where
   the column left the toy 170 pixels of a 390 pixel screen, and a toy that
@@ -252,8 +289,11 @@ All notable changes to this project are documented here. The format follows
   screen the buttons, sliders and colour wells are
   44 pixels tall, the bar above a toy no longer stays faded for want of a
   cursor to bring it back, two quick taps on a button no longer zoom the page,
-  and nothing sits under a notch or a home bar. The shelf loses its wide
-  margins on a narrow screen. With a mouse, a window wider than 640 pixels and
+  and nothing sits under a notch or a home bar. On a phone the shelf puts a
+  toy's words under its picture and keeps it, and Play, where they are while
+  the row of toys scrolls beneath them, and with the phone on its side the row
+  goes down the right, where it all still fits with the browser's own bars
+  on the screen. With a mouse, a window wider than 640 pixels and
   taller than 440 looks as it did. The toys are still made for a mouse:
   right-drag, the wheel and hovering have no finger equivalent yet.
 

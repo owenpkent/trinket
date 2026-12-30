@@ -13,13 +13,13 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
 
 [![CI](https://github.com/owenpkent/trinket/actions/workflows/ci.yml/badge.svg)](https://github.com/owenpkent/trinket/actions/workflows/ci.yml)
 [![Demo](https://github.com/owenpkent/trinket/actions/workflows/pages.yml/badge.svg)](https://owenpkent.github.io/trinket/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 </div>
 
 ---
 
-<img src="docs/media/shelf.png" alt="The shelf: toys standing on lit planks, with their names on brass plates" />
+<img src="docs/media/shelf.png" alt="The shelf: one toy held up with its name, what it does and a Play button, and every toy in a row beneath it" />
 
 <table>
   <tr>
@@ -68,6 +68,19 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
   </tr>
   <tr>
     <td width="50%"><img src="docs/media/maze-page.png" alt="Maze Page" /></td>
+    <td width="50%"><img src="docs/media/murmuration.png" alt="Murmuration, at dusk" /></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/murmuration-ink.png" alt="Murmuration, in ink" /></td>
+    <td width="50%"><img src="docs/media/murmuration-night.png" alt="Murmuration, at night" /></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/tessellation.png" alt="Tessellation, with one edge of a tile being bent" /></td>
+    <td width="50%"><img src="docs/media/tessellation-flip.png" alt="Tessellation, with a ring of tiles turning" /></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/tessellation-penrose.png" alt="Tessellation, as Penrose rhombs" /></td>
+    <td width="50%"></td>
   </tr>
 </table>
 
@@ -88,10 +101,12 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
 | **Hourglasses**     | Brass hourglasses that turn themselves over. Set the time on a dial, click to flip, drag to turn it.     |
 | **Spiro Gears**     | Toothed gears of any shape roll round a ring and draw. Drag one in, pick a pen, click a line to edit it. |
 | **Kaleidoscope**    | Woven ribbons between mirrors. Move to draw, hold for bolder, right-drag to turn it, wheel for points.   |
+| **Tessellation**    | Tiles that always fit. Bend one edge and they all bend, or sweep to turn them, melt them, split them.    |
 | **Liquid Light**    | Dyed oil and water over a lamp, as at a 1960s concert. Stir it, pour from a bottle, press the glass.     |
 | **Ant Farm**        | A colony digs sand between two panes. Draw a tunnel and they dig it, click to feed, right-drag to pour.  |
 | **Aquarium**        | A planted tank of tropical fish. Click to feed them, right-click to tap the glass, wheel for the lamp.   |
 | **Clouds**          | A sky to sculpt: wisps high up, heaps lower, mist on the hills. Hold to puff, hold on for rain.          |
+| **Murmuration**     | Thousands of starlings that fold and turn as one. They follow the cursor; click or hold to be the hawk.  |
 | **Growing Maze**    | A maze that carves itself. Drag to carve, click to pour water through it, right-drag to wall it up.      |
 | **Marble Maze**     | A wooden box that tilts toward the cursor. Steel marbles roll and clack; click for a new maze.           |
 | **Maze Page**       | A printed maze to trace in light. Click once and the line follows the cursor, or drag.                   |
@@ -216,6 +231,7 @@ export default defineToy({
 
 Then add two lines to `src/toys/index.ts` and it appears on the shelf. Put a small
 picture of it in play beside it, as `shelf.webp`, and that is what stands there.
+Pointing at it there holds it up with its name and its blurb, and Play opens it.
 
 ## Contributing
 
@@ -260,6 +276,8 @@ The mark, its colours and how to regenerate the icons are in
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+Apache 2.0. See [LICENSE](LICENSE). Use it, change it, sell it; if you pass on a
+copy or something built from it, include the license and keep the credit in
+[NOTICE](NOTICE).
 
 Part of the [OK Studio](https://github.com/owenpkent) line of small, pointer-friendly tools.

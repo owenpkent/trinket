@@ -40,11 +40,6 @@ Gray-Scott on the GPU: paint seeds with the mouse and watch coral, spots or maze
 patterns grow. Two channels in a texture and a ping-pong pass. The SDK's
 render pairs are made for it.
 
-**Flocking** `2d`
-Boids that follow the cursor at a distance and scatter when you hold the button.
-Cheap to write, hard to tune into something that looks alive rather than
-mechanical. A spatial grid keeps it above a few hundred birds.
-
 **Slime Mould** `webgl`
 Physarum: agents that deposit a trail and steer toward it. Produces networks
 nothing else does. Render pairs again, as for reaction diffusion.
