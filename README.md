@@ -68,11 +68,19 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
   </tr>
   <tr>
     <td width="50%"><img src="docs/media/maze-page.png" alt="Maze Page" /></td>
-    <td width="50%"><img src="docs/media/tessellation.png" alt="Tessellation, with one edge of a tile being bent" /></td>
+    <td width="50%"><img src="docs/media/murmuration.png" alt="Murmuration, at dusk" /></td>
   </tr>
   <tr>
+    <td width="50%"><img src="docs/media/murmuration-ink.png" alt="Murmuration, in ink" /></td>
+    <td width="50%"><img src="docs/media/murmuration-night.png" alt="Murmuration, at night" /></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/tessellation.png" alt="Tessellation, with one edge of a tile being bent" /></td>
     <td width="50%"><img src="docs/media/tessellation-flip.png" alt="Tessellation, with a ring of tiles turning" /></td>
+  </tr>
+  <tr>
     <td width="50%"><img src="docs/media/tessellation-penrose.png" alt="Tessellation, as Penrose rhombs" /></td>
+    <td width="50%"></td>
   </tr>
 </table>
 
@@ -97,6 +105,7 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
 | **Ant Farm**        | A colony digs sand between two panes. Draw a tunnel and they dig it, click to feed, right-drag to pour.  |
 | **Aquarium**        | A planted tank of tropical fish. Click to feed them, right-click to tap the glass, wheel for the lamp.   |
 | **Clouds**          | A sky to sculpt: wisps high up, heaps lower, mist on the hills. Hold to puff, hold on for rain.          |
+| **Murmuration**     | Thousands of starlings that fold and turn as one. They follow the cursor; click or hold to be the hawk.  |
 | **Growing Maze**    | A maze that carves itself. Drag to carve, click to pour water through it, right-drag to wall it up.      |
 | **Marble Maze**     | A wooden box that tilts toward the cursor. Steel marbles roll and clack; click for a new maze.           |
 | **Maze Page**       | A printed maze to trace in light. Click once and the line follows the cursor, or drag.                   |
