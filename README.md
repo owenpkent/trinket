@@ -19,7 +19,7 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
 
 ---
 
-<img src="docs/media/shelf.png" alt="The shelf: toys standing on lit planks, with their names on brass plates" />
+<img src="docs/media/shelf.png" alt="The shelf: one toy held up with its name, what it does and a Play button, and every toy in a row beneath it" />
 
 <table>
   <tr>
@@ -215,6 +215,7 @@ export default defineToy({
 
 Then add two lines to `src/toys/index.ts` and it appears on the shelf. Put a small
 picture of it in play beside it, as `shelf.webp`, and that is what stands there.
+Pointing at it there holds it up with its name and its blurb, and Play opens it.
 
 ## Contributing
 

@@ -225,13 +225,18 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- **The shelf is a shelf.** It was a grid of cards with nothing on them but
-  words. Now every toy stands on a lit plank as a picture of itself in play,
-  with its name on a brass plate, and lifts and glows in its own colour when
-  pointed at. What it does is said at the top of the window, which stays put as
-  the shelf scrolls. On a touch screen, where there is no pointing without
-  pressing, each toy has a small button that says it. A toy brings its picture as `shelf.webp` in its own folder,
-  and `shelfShape: 'round'` stands it up as a disc.
+- **The shelf shows the toys, and holds one up.** It was a grid of cards with
+  nothing on them but words. Now every toy is a picture of itself in play, in a
+  row along the bottom of the window. Rest the cursor on one, or click it, and
+  the shelf holds it up: a large picture of it, its name, what it does and who
+  made it, with the window lit in its colours. Nothing opens until you press
+  Play, or the large picture, so a toy can be read about first, with a finger
+  as well as with a cursor. Play is in the same place for every toy, so it
+  does not move as they are looked through. A toy the cursor only passes over
+  is not picked up, so the way up to Play is clear, and after a click on a toy
+  it takes a long rest on another to change it, until the cursor has left the
+  row. Coming back from a toy, the shelf is still holding it. A toy brings its picture as `shelf.webp` in its own folder, and
+  `shelfShape: 'round'` shows it as a disc.
 - **The site fits a phone.** A toy whose controls start in a column at the
   side now starts with the bar along the bottom on a phone held upright, where
   the column left the toy 170 pixels of a 390 pixel screen, and a toy that
@@ -240,8 +245,11 @@ All notable changes to this project are documented here. The format follows
   screen the buttons, sliders and colour wells are
   44 pixels tall, the bar above a toy no longer stays faded for want of a
   cursor to bring it back, two quick taps on a button no longer zoom the page,
-  and nothing sits under a notch or a home bar. The shelf loses its wide
-  margins on a narrow screen. With a mouse, a window wider than 640 pixels and
+  and nothing sits under a notch or a home bar. On a phone the shelf puts a
+  toy's words under its picture and keeps it, and Play, where they are while
+  the row of toys scrolls beneath them, and with the phone on its side the row
+  goes down the right, where it all still fits with the browser's own bars
+  on the screen. With a mouse, a window wider than 640 pixels and
   taller than 440 looks as it did. The toys are still made for a mouse:
   right-drag, the wheel and hovering have no finger equivalent yet.
 
