@@ -13,13 +13,13 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
 
 [![CI](https://github.com/owenpkent/trinket/actions/workflows/ci.yml/badge.svg)](https://github.com/owenpkent/trinket/actions/workflows/ci.yml)
 [![Demo](https://github.com/owenpkent/trinket/actions/workflows/pages.yml/badge.svg)](https://owenpkent.github.io/trinket/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 </div>
 
 ---
 
-<img src="docs/media/shelf.png" alt="The shelf: toys standing on lit planks, with their names on brass plates" />
+<img src="docs/media/shelf.png" alt="The shelf: one toy held up with its name, what it does and a Play button, and every toy in a row beneath it" />
 
 <table>
   <tr>
@@ -221,6 +221,7 @@ export default defineToy({
 
 Then add two lines to `src/toys/index.ts` and it appears on the shelf. Put a small
 picture of it in play beside it, as `shelf.webp`, and that is what stands there.
+Pointing at it there holds it up with its name and its blurb, and Play opens it.
 
 ## Contributing
 
@@ -265,6 +266,8 @@ The mark, its colours and how to regenerate the icons are in
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+Apache 2.0. See [LICENSE](LICENSE). Use it, change it, sell it; if you pass on a
+copy or something built from it, include the license and keep the credit in
+[NOTICE](NOTICE).
 
 Part of the [OK Studio](https://github.com/owenpkent) line of small, pointer-friendly tools.

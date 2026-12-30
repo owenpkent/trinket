@@ -27,6 +27,9 @@ Very little, which is why every option below is open.
 
 - `npm run build` writes a fully static `dist/`: about 200 KB of JavaScript and
   9 KB of CSS before compression, plus about 1 MB of source maps.
+- `dist/` also holds `LICENSE.txt` and `NOTICE.txt`, written by
+  `vite.config.ts` from the root files. A host has to publish them with the app,
+  and CI fails if either is missing or differs from its original.
 - Routes are in the URL hash (`#/<toy-id>`), so no rewrite or fallback rule is
   needed.
 - `vite.config.ts` sets a relative `base`, so the same build runs at a domain

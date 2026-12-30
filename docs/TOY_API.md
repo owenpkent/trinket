@@ -14,11 +14,11 @@ import { defineToy } from '@sdk';
 export default defineToy({
   id: 'my-toy', // kebab-case, unique, doubles as the route (#/my-toy)
   name: 'My Toy',
-  blurb: 'One sentence. The shelf says it while you point at the toy; so does the controls column.',
+  blurb: 'One sentence. The shelf says it when the toy is pointed at; so does the controls column.',
   author: 'your name or handle',
   tags: ['2d', 'calm'], // optional, for filtering later
   accent: '#9ad5c0', // the toy's glow on the shelf, and its control panel
-  shelfShape: 'round', // optional, frames its shelf picture as a disc on a stand
+  shelfShape: 'round', // optional, shows its shelf picture as a disc when it is held up
   surface: '2d', // or 'webgl'
   tickRate: 60, // optional, simulation ticks per second (above 0, at most 1000)
   controls: [], // optional, see below
@@ -43,9 +43,11 @@ The module is `src/toys/<id>/index.ts`, and it reaches the shelf through two lin
 What stands on the shelf is a picture beside the module, `src/toys/<id>/shelf.webp`
 (a `.png` or `.jpg` will do). Show the toy in play, with none of the shell's buttons
 in it: Save picture in the toy's own bar makes one. Crop it to 5:3 and size it to
-480x288, at most 60 KB, since the shelf loads them all at once. With
-`shelfShape: 'round'` only the middle square is seen, cut to a circle. Until there is
-a picture the toy stands there as a pane lit in its accent, but the tests ask for one.
+480x288, at most 60 KB, since the shelf loads them all at once. The same picture is
+the toy's place in the row and, larger, what is held up when it is pointed at, beside its
+name, its blurb and Play. With `shelfShape: 'round'` only the middle square of the
+large one is seen, cut to a circle. Until there is a picture the toy stands there as a
+pane lit in its accent, but the tests ask for one.
 
 ## Lifecycle
 
