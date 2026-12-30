@@ -338,6 +338,10 @@ a {
   color: var(--accent);
 }
 
+.shelf-footer .shelf-credit {
+  margin-left: auto;
+}
+
 @media (hover: hover) {
   .shelf-footer a:hover {
     text-decoration: underline;

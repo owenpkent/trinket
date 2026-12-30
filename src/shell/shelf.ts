@@ -97,6 +97,9 @@ export function renderShelf(): HTMLElement {
     <a href="https://github.com/owenpkent/trinket#adding-a-toy" target="_blank" rel="noreferrer">
       Add your own
     </a>
+    <a class="shelf-credit" href="https://github.com/owenpkent/trinket" target="_blank" rel="noreferrer">
+      Trinket by Owen P. Kent
+    </a>
   `;
   wrap.appendChild(footer);
 

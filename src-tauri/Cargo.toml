@@ -2,8 +2,8 @@
 name = "trinket"
 version = "0.1.0"
 description = "A desktop shelf of mouse-driven fidget toys."
-authors = ["Owen Kent"]
-license = "MIT"
+authors = ["Owen P. Kent"]
+license = "Apache-2.0"
 repository = "https://github.com/owenpkent/trinket"
 edition = "2021"
 rust-version = "1.92"
