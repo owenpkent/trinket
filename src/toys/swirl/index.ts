@@ -19,6 +19,7 @@ import {
   mixture,
   MORPHING,
   PALETTES,
+  REST,
   ROAD,
   SURROUND,
   topSpin,
@@ -109,6 +110,11 @@ export default defineToy({
       cy = fit.y;
     };
     layout();
+    /** Where the disc is on the screen, which the size of the buffer does not tell. */
+    const place = (): string => `${cx / ctx.dpr} ${cy / ctx.dpr} ${radius / ctx.dpr}`;
+    let placed = place();
+    /** Seconds still to wait before the bands may show, after the disc has moved. */
+    let rest = 0;
 
     const armsWanted = (): number => clamp(Math.round(params.num('arms')), 1, MAX_ARMS);
 
@@ -127,6 +133,11 @@ export default defineToy({
     let held = false;
     let dragging = false;
     let wasRunning = true;
+    // A stop holds still whatever was still on its way. These are the settings as
+    // they were at the stop: until one of them is changed, or it starts again,
+    // nothing moves toward them.
+    let parkedWinding = NaN;
+    let parkedColours = '';
     /** The furthest this press has been from where it began. */
     let reach = 0;
 
@@ -167,29 +178,6 @@ export default defineToy({
     };
 
     const update = (dt: number): void => {
-      if (pointer.notches !== 0) {
-        const to = params.num('winding') - pointer.notches * NOTCH;
-        params.set('winding', clamp(Math.round(to * 10) / 10, 0, MAX_WINDING));
-      }
-      // The winding moves the picture too, so it has a top speed of its own,
-      // and whatever it uses comes off what turning is allowed.
-      const target = clamp(params.num('winding'), 0, MAX_WINDING);
-      wind = clamp((target - winding) * WIND_EASE, -WIND_RATE, WIND_RATE);
-      windingStep = wind * dt;
-      winding += windingStep;
-
-      // A different number of arms cannot be reached by degrees, and a sudden
-      // change would flip half the disc at once. So it goes by way of nothing.
-      const wanted = armsWanted();
-      if (wanted !== arms) {
-        show = Math.max(0, show - dt / FADE_TIME);
-        if (show === 0) arms = wanted;
-      } else {
-        show = Math.min(1, show + dt / FADE_TIME);
-      }
-
-      const top = topSpin(arms, wind);
-
       if (pointer.pressed) {
         // A hand on it holds it still at once: that is the stop.
         held = true;
@@ -198,7 +186,43 @@ export default defineToy({
         wasRunning = running;
         running = false;
         spin = 0;
+        parkedWinding = clamp(params.num('winding'), 0, MAX_WINDING);
+        parkedColours = params.str('colours');
       }
+      if (pointer.notches !== 0) {
+        // Held short of what was asked, a notch goes from what is on the screen,
+        // or the picture could move against the way the wheel was rolled.
+        const from = Number.isNaN(parkedWinding) ? params.num('winding') : winding;
+        const to = from - pointer.notches * NOTCH;
+        params.set('winding', clamp(Math.round(to * 10) / 10, 0, MAX_WINDING));
+        parkedWinding = NaN;
+      }
+      // The winding moves the picture too, so it has a top speed of its own,
+      // and whatever it uses comes off what turning is allowed.
+      const target = clamp(params.num('winding'), 0, MAX_WINDING);
+      if (target !== parkedWinding) parkedWinding = NaN;
+      wind = Number.isNaN(parkedWinding)
+        ? clamp((target - winding) * WIND_EASE, -WIND_RATE, WIND_RATE)
+        : 0;
+      windingStep = wind * dt;
+      winding += windingStep;
+
+      // A different number of arms cannot be reached by degrees, and a sudden
+      // change would flip half the disc at once. So it goes by way of nothing.
+      const wanted = armsWanted();
+      if (rest > 0) {
+        // Nothing is showing, so the arms can change here and now.
+        rest -= dt;
+        arms = wanted;
+      } else if (wanted !== arms) {
+        show = Math.max(0, show - dt / FADE_TIME);
+        if (show === 0) arms = wanted;
+      } else {
+        show = Math.min(1, show + dt / FADE_TIME);
+      }
+
+      const top = topSpin(arms, wind);
+
       if (held) {
         const { stroke } = pointer;
         if (stroke.active && stroke.primary) {
@@ -214,7 +238,11 @@ export default defineToy({
           // thrown, and still if it was put down.
           running = dragging ? Math.abs(spin) > KEEP : !wasRunning;
           if (!running) spin = 0;
-          else if (!dragging) spin = ownSpin(top);
+          else {
+            parkedWinding = NaN;
+            parkedColours = '';
+            if (!dragging) spin = ownSpin(top);
+          }
         }
       } else if (running) {
         spin = damp(spin, ownSpin(top), SETTLE, dt);
@@ -227,9 +255,12 @@ export default defineToy({
       turn = wrap(turn + turnStep, TAU);
 
       dye(dt);
-      for (let i = 0; i < 3; i++) {
-        light[i] = damp(light[i], wantLight[i], DYE, dt);
-        dark[i] = damp(dark[i], wantDark[i], DYE, dt);
+      if (params.str('colours') !== parkedColours) parkedColours = '';
+      if (parkedColours === '') {
+        for (let i = 0; i < 3; i++) {
+          light[i] = damp(light[i], wantLight[i], DYE, dt);
+          dark[i] = damp(dark[i], wantDark[i], DYE, dt);
+        }
       }
     };
 
@@ -255,7 +286,15 @@ export default defineToy({
     const instance: ToyInstance = {
       update,
       render,
-      resize: layout,
+      resize(): void {
+        layout();
+        const now = place();
+        if (now === placed) return;
+        placed = now;
+        // At once, not at the next tick: a frame may be drawn before it.
+        show = 0;
+        rest = REST;
+      },
       dispose(): void {
         shader.dispose();
       },

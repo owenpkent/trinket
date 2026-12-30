@@ -16,8 +16,9 @@ All notable changes to this project are documented here. The format follows
   people are sensitive to, so the toy is built inside limits taken from the
   seizure guidelines: two close colours that differ in hue far more than in
   brightness, no more than 2.5 bands a second past any place, a disc of at most
-  a fifth of the window, and no flashing at all. `tests/swirl.test.ts` measures
-  each of them from what the toy draws. docs/VISUAL_HYPNOSIS.md is the research
+  a fifth of the window, and no flashing at all. While a resize is moving it the
+  bands are put away, and they fade back once it is still. `tests/swirl.test.ts`
+  measures each of them from what the toy draws. docs/VISUAL_HYPNOSIS.md is the research
   behind it, including why it claims to do nothing.
 - **Spinner**: the first toy built around a click and a throw instead of a
   simulation to stir. Click it and it spins, faster with every click. Flick it

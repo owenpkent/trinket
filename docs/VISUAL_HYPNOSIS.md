@@ -285,6 +285,12 @@ band = sin(arms * (a - turn) + winding * ln(r / R))
 - The fastest place is the inner edge. It changes by
   `(arms * turn speed + winding speed * ln(1 / 0.08)) / 2 pi` pairs a second, and the cap of
   2.5 is on that whole sum. Whatever the winding is using comes off what turning may have.
+- A resize moves the disc, which sweeps the bands past a pixel however slowly the spiral
+  turns. So the bands are put away at once when the disc moves, and fade back in after it
+  has been still for a quarter of a second.
+- A stop holds everything still, including a winding or a change of colour that had not yet
+  arrived. It goes on when started again. A wheel notch or a new setting while stopped is
+  still answered, and a notch goes from the winding on the screen.
 - The two colours are mixed in linear light and nothing brightens the result. A fixed
   grain hides banding. It never changes, since grain that flickered would be a flicker.
 
@@ -321,12 +327,18 @@ with and works out the rate from one frame to the next, while a hand goes round 
 middle at over a radian a tick, the wheel is rolled back and forth, and the arms and
 colours change. The window test covers five shapes, down to a docked strip 140 high.
 
+The resize test reads single pixels, with the disc's place and size among what each frame
+was drawn with, while the window is changed by 10, 15 and 20 pixels at a time and at
+intervals from one tick to 45.
+
 ### What building taught
 
 - **Drawing ahead broke the limit.** The usual way to smooth the frames between ticks is to
   guess forward from the current speed. When the spiral stops or turns back, that guess
   overshoots, by up to three times the allowed step for one frame. The worst-case test
   caught it. Swirl now draws between the last two ticks, so nothing drawn can outrun them.
+- **Turn and winding are not the whole picture.** A review found that widening the window
+  took one pixel to 4 pairs a second, because the test took the disc to stay where it was.
 - **Safe contrast is soft.** At these limits the picture is gentle: two close colours and no
   hard edge. It reads clearly as a spiral, but it is quiet.
 - **A small window means a small disc.** A fifth of a docked window, under the top bar, is

@@ -46,24 +46,25 @@ interface Frame {
   dark: number[];
 }
 
-const frame = (run: ToyRun): Frame => {
-  const drawn = run.drawing();
-  const read = (name: string): number[] => {
+const frame = (run: ToyRun): Frame => read(run.drawing());
+
+const read = (drawn: string): Frame => {
+  const uniform = (name: string): number[] => {
     const found = new RegExp(`uniform\\d[fi]\\(${name},([^)]*)\\)`).exec(drawn);
     if (!found) throw new Error(`Nothing was drawn with ${name}.`);
     return found[1].split(',').map(Number);
   };
-  const [x, y] = read('uCentre');
+  const [x, y] = uniform('uCentre');
   return {
-    turn: read('uTurn')[0],
-    winding: read('uWinding')[0],
-    arms: read('uArms')[0],
-    show: read('uShow')[0],
-    radius: read('uRadius')[0],
+    turn: uniform('uTurn')[0],
+    winding: uniform('uWinding')[0],
+    arms: uniform('uArms')[0],
+    show: uniform('uShow')[0],
+    radius: uniform('uRadius')[0],
     x,
     y,
-    light: read('uLight'),
-    dark: read('uDark'),
+    light: uniform('uLight'),
+    dark: uniform('uDark'),
   };
 };
 
@@ -96,6 +97,80 @@ const click = (run: ToyRun, x: number, y: number, button = LEFT): void => {
   run.tick(3);
   run.event('up', x, y, 0);
   run.tick(2);
+};
+
+/** What one fixed pixel of the screen is shown: the shader's own sum, from what it was handed. */
+const seen = (one: Frame, px: number, py: number): { phase: number; level: number } => {
+  const dx = (px - one.x) / one.radius;
+  const dy = (py - one.y) / one.radius;
+  const r = Math.hypot(dx, dy);
+  const angle = Math.atan2(dy, dx);
+  const show = r <= 1 ? one.show * strength(r) : 0;
+  return {
+    phase: one.arms * (angle - one.turn) + one.winding * Math.log(Math.max(r, 1e-4)),
+    level: show * band(angle, r, one.arms, one.winding, one.turn),
+  };
+};
+
+/**
+ * The most light-dark pairs one pixel sees in any second, counted two ways. By
+ * how far the bands travel past it while they show, and by how often it really
+ * goes from light to dark and back, which also catches a pattern that is hidden
+ * and comes back somewhere else.
+ */
+const atPixel = (frames: Frame[], px: number, py: number): number => {
+  const travelled: number[] = [0];
+  const flipped: number[] = [0];
+  let last = seen(frames[0], px, py);
+  let side = Math.sign(last.level);
+  for (let i = 1; i < frames.length; i++) {
+    const next = seen(frames[i], px, py);
+    const by = next.phase - last.phase;
+    travelled[i] =
+      last.level !== 0 && next.level !== 0
+        ? Math.abs(Math.atan2(Math.sin(by), Math.cos(by))) / TAU
+        : 0;
+    const now = Math.abs(next.level) > 0.2 ? Math.sign(next.level) : side;
+    flipped[i] = side !== 0 && now !== side ? 0.5 : 0;
+    side = now;
+    last = next;
+  }
+  let most = 0;
+  for (const passed of [travelled, flipped]) {
+    let sum = 0;
+    for (let i = 0; i < passed.length; i++) {
+      sum += passed[i] - (passed[i - FRAMES] ?? 0);
+      most = Math.max(most, sum);
+    }
+  }
+  return most;
+};
+
+/** The pixel that sees the most, out of a grid over the whole window. */
+const worstPixel = (frames: Frame[], width: number, height: number): number => {
+  let most = 0;
+  for (let py = 0.5; py < height; py += 16) {
+    for (let px = 0.5; px < width; px += 16) most = Math.max(most, atPixel(frames, px, py));
+  }
+  return most;
+};
+
+/** Every tick of a run in which the window is this wide after each `every` ticks. */
+const resizing = (
+  run: ToyRun,
+  widths: number[],
+  height: number,
+  every: number,
+  after = 90,
+): Frame[] => {
+  const frames = [frame(run)];
+  for (const width of widths) {
+    run.resize(width, height);
+    frames.push(read(run.saved()));
+    for (let i = 1; i < every; i++) frames.push(frame(run));
+  }
+  for (let i = 0; i < after; i++) frames.push(frame(run));
+  return frames;
 };
 
 describe('the limits Swirl keeps to', () => {
@@ -263,6 +338,52 @@ describe('the limits Swirl keeps to', () => {
     }
   });
 
+  it('passes no more bands a second past any pixel while the window is resized', () => {
+    for (const step of [0, 10, 15, 20]) {
+      const run = runToy(swirl, { arms: 4, pace: 2, winding: 0 }, { width: 800, height: 720 });
+      run.tick(480);
+      const widths = Array.from({ length: 30 }, (_, i) => 800 + (i + 1) * step);
+      const frames = resizing(run, widths, 720, 2);
+      // The pixel the fault was found at, and then all the others.
+      expect(atPixel(frames, 550.5, 462.5), `${step} px`).toBeLessThanOrEqual(PAIRS_LIMIT);
+      expect(worstPixel(frames, 1400, 720), `${step} px`).toBeLessThanOrEqual(PAIRS_LIMIT);
+    }
+  });
+
+  it('keeps to the limit however often the window changes', () => {
+    // Far apart enough for the pattern to come back in between, and not.
+    for (const every of [1, 8, 16, 20, 24, 30, 45]) {
+      const run = runToy(swirl, { arms: 4, pace: 2, winding: 3 }, { width: 800, height: 720 });
+      run.tick(480);
+      const widths = Array.from({ length: 12 }, (_, i) => (i % 2 ? 800 : 930 + 7 * i));
+      const frames = resizing(run, widths, 720, every);
+      expect(worstPixel(frames, 1100, 720), `every ${every}`).toBeLessThanOrEqual(PAIRS_LIMIT);
+    }
+  });
+
+  it('hides the bands while its place is moving, and brings them back', () => {
+    for (const size of [
+      { width: 420, height: 140 },
+      { width: 2400, height: 400 },
+      { width: 300, height: 900 },
+    ]) {
+      const run = runToy(swirl);
+      run.resize(size.width, size.height);
+      expect(read(run.saved()).show).toBe(0);
+      // Several changes before the next tick are one change.
+      run.resize(size.width + 50, size.height);
+      run.resize(size.width, size.height);
+      expect(read(run.saved()).show).toBe(0);
+      run.tick(90);
+      expect(frame(run).show).toBe(1);
+      // A change that leaves it where it was is nothing to hide from.
+      run.resize(size.width, size.height);
+      expect(frame(run).show).toBe(1);
+      run.resize(size.width + 2, size.height);
+      run.host.dispose();
+    }
+  });
+
   it('keeps to the limit at every setting when left alone', () => {
     for (let arms = 1; arms <= MAX_ARMS; arms++) {
       for (const pace of [0.3, 1, 2]) {
@@ -308,6 +429,79 @@ describe('Swirl in the hand', () => {
     expect(travel(run, 60)).toBe(0);
     click(run, 700, 300, RIGHT);
     expect(travel(run, 60)).toBe(0);
+  });
+
+  /** Press, and require that nothing at all is drawn differently over the next while. */
+  const stopsDead = (run: ToyRun): void => {
+    run.event('move', 700, 300, 0);
+    run.event('down', 700, 300, LEFT);
+    const stopped = frame(run);
+    run.tick(2);
+    run.event('up', 700, 300, 0);
+    for (let i = 0; i < 300; i++) expect(frame(run)).toEqual(stopped);
+  };
+
+  it('stops all of it on a click, with the wheel still being answered', () => {
+    const run = runToy(swirl);
+    run.tick(40);
+    run.wheel(10);
+    run.tick(5);
+    stopsDead(run);
+    // What the wheel asked for is not forgotten, only not yet drawn.
+    expect(run.host.params.view.num('winding')).toBe(0);
+    expect(frame(run).winding).toBeGreaterThan(2);
+    click(run, 700, 300);
+    run.tick(600);
+    expect(frame(run).winding).toBeCloseTo(0, 2);
+  });
+
+  it('stops colours that are still changing', () => {
+    const run = runToy(swirl, { colours: 'brass' });
+    run.tick(10);
+    stopsDead(run);
+  });
+
+  it('still answers the wheel and the panel while stopped, from where it is', () => {
+    const run = runToy(swirl);
+    run.tick(40);
+    run.wheel(10);
+    run.tick(5);
+    stopsDead(run);
+    const from = frame(run).winding;
+    // One notch tighter from what is on the screen, not from what was asked before.
+    run.wheel(-1);
+    run.tick(600);
+    expect(frame(run).winding).toBeCloseTo(from + 0.3, 1);
+    run.host.params.view.set('winding', 1);
+    run.host.params.view.set('colours', 'dusk');
+    run.tick(600);
+    expect(frame(run).winding).toBeCloseTo(1, 2);
+    toLinear(PALETTES.dusk.light).forEach((part, i) =>
+      expect(frame(run).light[i]).toBeCloseTo(part, 3),
+    );
+  });
+
+  it('is still again after a second click and after a resize', () => {
+    const run = runToy(swirl);
+    run.tick(40);
+    run.wheel(10);
+    run.tick(5);
+    click(run, 700, 300);
+    click(run, 700, 300);
+    run.tick(10);
+    stopsDead(run);
+    const before = frame(run);
+    run.resize(700, 500);
+    run.tick(90);
+    const after = frame(run);
+    expect([after.turn, after.winding, after.show]).toEqual([before.turn, before.winding, 1]);
+    for (let i = 0; i < 120; i++) expect(frame(run)).toEqual(after);
+    // And a resize just as it sets off again does no harm.
+    click(run, 300, 300);
+    run.resize(1100, 720);
+    run.tick(90);
+    expect(frame(run).show).toBe(1);
+    expect(travel(run, 20)).toBeLessThan(-0.3);
   });
 
   it('follows a hand that turns it, and stays where it is put', () => {

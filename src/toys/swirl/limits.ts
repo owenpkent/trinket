@@ -47,6 +47,14 @@ export const MAX_WINDING = Math.floor(((RADIAL_PAIRS * TAU) / REACH) * 10) / 10;
 export const WIND_RATE = 0.8;
 
 /**
+ * Seconds the disc must stay where it is, after a resize has moved it, before the
+ * bands come back. Moving it sweeps them past a pixel at no speed we can cap, so
+ * they are not shown while it moves. The wait is what stops a window that keeps
+ * changing from blinking them: it must be over 1 / (2 * PAIRS_LIMIT), 0.2.
+ */
+export const REST = 0.25;
+
+/**
  * Light-dark pairs a second at the pixel that sees the most of them. Turning
  * moves every pixel alike. Winding moves the middle most, and the two can add.
  */
