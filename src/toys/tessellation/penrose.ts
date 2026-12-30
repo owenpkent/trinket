@@ -207,6 +207,8 @@ export function createPenrose(rng: Rng, kind: PenroseKind): Sheet {
   let builtHeight = 0;
   let builtUnit = 0;
   let builtLevel = 0;
+  // The most cuts that have fitted the list, for this level and this canvas.
+  let fits = Infinity;
 
   let fading = 0;
   // After a jump the old picture stays where it was, or it would be out of sight.
@@ -239,7 +241,17 @@ export function createPenrose(rng: Rng, kind: PenroseKind): Sheet {
     box[2] = panX + halfX;
     box[3] = panY + halfY;
 
-    const depth = DEPTH0 + level;
+    // A limit holds while the plane slides, or tiles would split and join again
+    // as their number went over and under it. Another canvas starts afresh.
+    if (
+      level !== builtLevel ||
+      view.width !== builtWidth ||
+      view.height !== builtHeight ||
+      view.unit !== builtUnit
+    ) {
+      fits = Infinity;
+    }
+    const depth = Math.min(DEPTH0 + level, fits);
     wheel(kind, radius, shown);
     let made = 0;
     while (made < depth && cut(kind, shown, spare, box)) {
@@ -248,8 +260,9 @@ export function createPenrose(rng: Rng, kind: PenroseKind): Sheet {
       spare = swap;
       made++;
     }
-    // A canvas with too many tiles for the list gets bigger tiles instead.
-    if (made < depth) level = Math.max(LEVEL_MIN, made - DEPTH0);
+    // A canvas with too many tiles for the list gets bigger tiles instead. The
+    // level asked for is left alone, for a canvas that has room for it.
+    if (made < depth) fits = made;
 
     const at = shown.at;
     for (let i = 0; i < shown.count; i++) {
@@ -384,7 +397,10 @@ export function createPenrose(rng: Rng, kind: PenroseKind): Sheet {
 
     if (pointer.notches !== 0) {
       drifting = false;
-      const next = Math.min(LEVEL_MAX, Math.max(LEVEL_MIN, level - pointer.notches));
+      // Joining goes from the tiles on show, so that no notch is spent on splits
+      // there was no room for.
+      const from = pointer.notches > 0 ? Math.min(level, fits - DEPTH0) : level;
+      const next = Math.min(LEVEL_MAX, Math.max(LEVEL_MIN, from - pointer.notches));
       if (next !== level) {
         keep(false);
         level = next;
@@ -439,6 +455,7 @@ export function createPenrose(rng: Rng, kind: PenroseKind): Sheet {
     panX = Math.cos(angle) * far;
     panY = Math.sin(angle) * far;
     level = 0;
+    fits = Infinity;
     vx = 0;
     vy = 0;
     dragging = false;

@@ -174,9 +174,10 @@ All notable changes to this project are documented here. The format follows
   pinwheels where the pointer warms them, further with the button held, and set
   again behind it. Penrose: kites and darts or rhombs, on a plane that slides
   and glides with a drag, where each notch of the wheel splits every tile into
-  smaller ones or joins them back. Every tiling moves by itself until it is
-  touched, and is kept as it was left while another is looked at. Six sets of
-  colours, and New pattern for another start.
+  smaller ones or joins them back. A window with too many tiles to draw shows
+  bigger ones, and a split that did not fit appears in a smaller window. Every
+  tiling moves by itself until it is touched, and is kept as it was left while
+  another is looked at. Six sets of colours, and New pattern for another start.
 - **Mazes** in the SDK: square, hexagonal and round grids, a carver that can work
   one wall at a time, and the way from any cell to any other. `fitCanvas()` puts
   something of any shape in the middle of the canvas, clear of the bar and the Save

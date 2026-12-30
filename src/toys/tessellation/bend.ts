@@ -324,7 +324,9 @@ export function createBend(rng: Rng, kind: BendShape): BendSheet {
 
   /** The node the hand is nearest to, and the one it has hold of. */
   const near = { any: false, wire: 0, node: 0, runX: 0, runY: 0, x: 0, y: 0 };
-  const held = { on: false, wire: 0, node: 0, runX: 0, runY: 0 };
+  // Where the node and the hand were when it took hold, in the wire's frame and
+  // in sheet units.
+  const held = { on: false, wire: 0, node: 0, runX: 0, runY: 0, u: 0, v: 0, x: 0, y: 0 };
   let handX = 0;
   let handY = 0;
   let handShown = false;
@@ -426,11 +428,11 @@ export function createBend(rng: Rng, kind: BendShape): BendSheet {
     }
   };
 
-  /** Move one node, and the node that a half turn makes of it. */
-  const pull = (wire: number, node: number, du: number, dv: number): void => {
+  /** Put one node, as near as it can go, and the node that a half turn makes of it. */
+  const pull = (wire: number, node: number, u: number, v: number): void => {
     const at = (wire * NODES + node) * 2;
-    wires[at] = aim[at] = clamp(wires[at] + du, -ALONG, ALONG);
-    wires[at + 1] = aim[at + 1] = clamp(wires[at + 1] + dv, -AWAY, AWAY);
+    wires[at] = aim[at] = clamp(u, -ALONG, ALONG);
+    wires[at + 1] = aim[at + 1] = clamp(v, -AWAY, AWAY);
     if (!shape.halfTurn) return;
     const twin = (wire * NODES + (NODES - 1 - node)) * 2;
     wires[twin] = aim[twin] = -wires[at];
@@ -459,17 +461,25 @@ export function createBend(rng: Rng, kind: BendShape): BendSheet {
         held.node = near.node;
         held.runX = near.runX;
         held.runY = near.runY;
+        const at = (near.wire * NODES + near.node) * 2;
+        held.u = wires[at];
+        held.v = wires[at + 1];
+        held.x = sheetX(view, pointer.pressX);
+        held.y = sheetY(view, pointer.pressY);
       }
       // The last of a pull comes on the tick the button is found to be up.
       if (held.on && stroke.active && stroke.primary) {
-        const dx = (stroke.toX - stroke.fromX) / view.unit;
-        const dy = (stroke.toY - stroke.fromY) / view.unit;
+        // Measured from where it was taken hold of, never added up tick by tick:
+        // what a limit cuts off a sum is lost, and the node would not come back
+        // with the hand.
+        const dx = sheetX(view, stroke.toX) - held.x;
+        const dy = sheetY(view, stroke.toY) - held.y;
         const length = held.runX * held.runX + held.runY * held.runY;
         pull(
           held.wire,
           held.node,
-          (dx * held.runX + dy * held.runY) / length,
-          (dy * held.runX - dx * held.runY) / length,
+          held.u + (dx * held.runX + dy * held.runY) / length,
+          held.v + (dy * held.runX - dx * held.runY) / length,
         );
         stale = true;
       }
@@ -591,6 +601,8 @@ export function createBend(rng: Rng, kind: BendShape): BendSheet {
     },
 
     fresh() {
+      // What was held belongs to the old pattern.
+      held.on = false;
       alone = true;
       clock = 0;
       rate = QUICK;

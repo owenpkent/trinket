@@ -111,6 +111,7 @@ export function createMelt(rng: Rng): MeltSheet {
   let family = 0;
   let clock = 0;
   let opened = false;
+  let wasInside = false;
   let seen: Look | null = null;
   let shades: string[][] = [];
 
@@ -182,6 +183,11 @@ export function createMelt(rng: Rng): MeltSheet {
   /** Whether there was a hand to follow this tick. */
   function hand(dt: number, pointer: Pointer, view: View): boolean {
     const { stroke } = pointer;
+    // On the way back in, the pointer's last place is where it left, and no hand
+    // went from there to here.
+    const fromX = wasInside ? pointer.px : pointer.x;
+    const fromY = wasInside ? pointer.py : pointer.y;
+    wasInside = pointer.inside;
     // What a held button did is in the stroke, and only there: the cursor may
     // have gone on somewhere else since, with nothing held.
     if (stroke.active) {
@@ -191,7 +197,7 @@ export function createMelt(rng: Rng): MeltSheet {
       return true;
     }
     if (!pointer.inside) return false;
-    trail(dt, view, pointer.px, pointer.py, pointer.x, pointer.y, HOVER_PEAK, false);
+    trail(dt, view, fromX, fromY, pointer.x, pointer.y, HOVER_PEAK, false);
     return true;
   }
 

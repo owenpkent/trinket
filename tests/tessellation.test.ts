@@ -234,6 +234,56 @@ describe('bending a tile', () => {
     expect(nowY - y).toBeCloseTo(4, 2);
   });
 
+  it('keeps the node with the hand off the canvas, past its limits and through a resize', () => {
+    const sheet = createBend(createRng(3), 'squares');
+    const view: View = { ...VIEW };
+    const hand = handOn(sheet, view);
+    hand.tick();
+    const local = new Float64Array(outlinePoints(SHAPES.squares) * 2);
+    /** The third node of the top of the middle tile, on the canvas. */
+    const node = (): [number, number] => {
+      outline(SHAPES.squares, sheet.wires, local);
+      return [view.width / 2 + local[3 * 2] * 90, view.height / 2 + local[3 * 2 + 1] * 90];
+    };
+    const [x, y] = node();
+    for (let pull = 0; pull < 2; pull++) {
+      hand.press(x, y);
+      hand.tick();
+      // Off the canvas, which is far past what the wire allows, and back.
+      hand.drag(-300, 900);
+      hand.pointer.inside = false;
+      hand.tick();
+      hand.drag(x + 9, y + 6);
+      hand.pointer.inside = true;
+      hand.tick();
+      expect(node()[0]).toBeCloseTo(x + 9, 2);
+      expect(node()[1]).toBeCloseTo(y + 6, 2);
+      hand.drag(x, y);
+      hand.release();
+      hand.tick(2);
+      expect(node()[0]).toBeCloseTo(x, 2);
+      expect(node()[1]).toBeCloseTo(y, 2);
+    }
+
+    hand.press(x, y);
+    hand.tick();
+    // The middle of the canvas moves, and the tile with it, while the hand stays.
+    view.width = 1000;
+    view.height = 700;
+    hand.drag(x + 60, y + 40);
+    hand.tick();
+    expect(node()[0]).toBeCloseTo(x + 60, 2);
+    expect(node()[1]).toBeCloseTo(y + 40, 2);
+    // Let go off the canvas, it stays at the limit it was taken to.
+    hand.drag(x, -500);
+    hand.pointer.inside = false;
+    hand.release();
+    hand.tick();
+    const left = sheet.wires.slice();
+    hand.tick(30);
+    expect(sheet.wires).toEqual(left);
+  });
+
   it('moves a triangle wire at both ends at once, since a half turn makes one of the other', () => {
     const sheet = createBend(createRng(3), 'triangles');
     const hand = handOn(sheet);
@@ -429,6 +479,21 @@ describe('melting tiles', () => {
     hand.tick(2);
     hand.tick(900);
     expect(sheet.heat(2, 1)).toBeLessThan(0.01);
+  });
+
+  it('takes a hand that let go outside as new when it comes back', () => {
+    const sheet = createMelt(createRng(9));
+    const hand = handOn(sheet);
+    // Corner 0, 0 is the middle of the canvas.
+    hand.press(2, 300);
+    hand.tick();
+    hand.pointer.inside = false;
+    hand.release();
+    hand.tick(1800);
+    const cold = sheet.heat(0, 0);
+    hand.hover(898, 300);
+    hand.tick();
+    expect(sheet.heat(0, 0)).toBeLessThanOrEqual(cold + 0.01);
   });
 
   it('cools under the right button', () => {
@@ -737,5 +802,157 @@ describe('the Tessellation toy', () => {
     expect(run.drawing() === thrown).toBe(false);
     const stopped = settled(run);
     expect(run.drawing() === stopped).toBe(true);
+  });
+
+  /** Where the big handle is drawn: the node the hand is nearest to. */
+  const handle = (run: ReturnType<typeof runToy>): [number, number] => {
+    const found = [...run.drawing().matchAll(/^arc\((-?[\d.]+),(-?[\d.]+),6\.5000,/gm)];
+    expect(found).toHaveLength(1);
+    return [Number(found[0][1]), Number(found[0][2])];
+  };
+
+  it('brings a pulled node back with the hand, even from past its limit', () => {
+    for (const size of [40, 90]) {
+      const run = runToy(
+        tessellation,
+        { tiling: 'bend-squares', size },
+        { width: 900, height: 600 },
+      );
+      // A click, so that the wires stop wandering.
+      run.event('move', 470, 303, 0);
+      run.event('down', 470, 303, 1);
+      run.tick();
+      run.event('up', 470, 303, 0);
+      run.tick(2);
+      const [x, y] = handle(run);
+      run.event('move', x, y, 0);
+      run.event('down', x, y, 1);
+      run.tick();
+      run.event('move', x, y + 50, 1);
+      run.tick();
+      run.event('move', x, y, 1);
+      run.tick();
+      run.event('up', x, y, 0);
+      run.tick(2);
+      const [backX, backY] = handle(run);
+      expect(backX, String(size)).toBeCloseTo(x, 1);
+      expect(backY, String(size)).toBeCloseTo(y, 1);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  const triangles = (run: ReturnType<typeof runToy>): number =>
+    settled(run).split('closePath()').length - 1;
+
+  it('gets its fine Penrose tiles back after a larger window', () => {
+    for (const tiling of ['penrose-kites', 'penrose-rhombs']) {
+      const small = { width: 500, height: 400 };
+      const run = runToy(tessellation, { tiling, size: 40 }, small);
+      run.event('move', 250, 200, 0);
+      run.tick(2);
+      run.wheel(-3);
+      const fine = triangles(run);
+      run.resize(1920, 1080);
+      const large = triangles(run);
+      expect(large, tiling).toBeLessThanOrEqual(30000);
+      run.resize(small.width, small.height);
+      expect(triangles(run), tiling).toBe(fine);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps the split asked for through any run of windows, at either end of Tile size', () => {
+    for (const size of [40, 160]) {
+      const run = runToy(
+        tessellation,
+        { tiling: 'penrose-kites', size },
+        { width: 500, height: 400 },
+      );
+      run.event('move', 250, 200, 0);
+      run.tick(2);
+      run.wheel(-3);
+      const fine = triangles(run);
+      for (const [width, height] of [
+        [1920, 1080],
+        [800, 600],
+        [3840, 2160],
+        [420, 140],
+        [1920, 1080],
+        [500, 400],
+      ]) {
+        run.resize(width, height);
+        run.tick();
+      }
+      expect(triangles(run), String(size)).toBe(fine);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('remembers a split there was no room for, and joins from what is on show', () => {
+    const open = () => {
+      const run = runToy(
+        tessellation,
+        { tiling: 'penrose-kites', size: 40 },
+        { width: 1920, height: 1080 },
+      );
+      run.event('move', 250, 200, 0);
+      run.tick(2);
+      return run;
+    };
+    let run = open();
+    const before = triangles(run);
+    run.wheel(-3);
+    const capped = triangles(run);
+    expect(capped).toBeLessThanOrEqual(30000);
+    run.resize(500, 400);
+    const small = triangles(run);
+    run.wheel(3);
+    // Three notches were asked for and all three are there to take back.
+    expect(small / triangles(run)).toBeGreaterThan(12);
+    vi.unstubAllGlobals();
+
+    run = open();
+    run.wheel(-3);
+    // Near enough: it drifted a different while before the first touch.
+    expect(triangles(run) / capped).toBeCloseTo(1, 1);
+    run.wheel(1);
+    const joined = triangles(run);
+    // The first notch back joins tiles, where it could have only undone a wish.
+    expect(joined).toBeLessThan(capped * 0.6);
+    expect(joined).toBeGreaterThanOrEqual(before * 0.3);
+  });
+
+  /**
+   * Points of melted outlines near the middle of the canvas that are off the grid
+   * of squares, which only a warm tile has.
+   */
+  const kinks = (run: ReturnType<typeof runToy>, cell: number): number => {
+    const off = (value: number): number => Math.abs(value - Math.round(value / cell) * cell);
+    let count = 0;
+    for (const found of run.drawing().matchAll(/^lineTo\((-?[\d.]+),(-?[\d.]+)\)$/gm)) {
+      const dx = Number(found[1]) - run.width / 2;
+      const dy = Number(found[2]) - run.height / 2;
+      if (Math.hypot(dx, dy) > cell * 1.5) continue;
+      if (Math.min(off(dx), off(dy)) > 0.1) count++;
+    }
+    return count;
+  };
+
+  it('warms only where a hand comes back in, not the way from where it left', () => {
+    for (const size of [40, 90]) {
+      const run = runToy(tessellation, { tiling: 'melt', size }, { width: 900, height: 600 });
+      run.event('move', 2, 300, 0);
+      // Long enough for whatever opened warm to set.
+      run.tick(2100);
+      expect(kinks(run, 0.7 * size), String(size)).toBe(0);
+      run.event('leave', 2, 300, 0);
+      run.tick();
+      // The wandering spot, which takes over meanwhile, is elsewhere just now.
+      expect(kinks(run, 0.7 * size), String(size)).toBe(0);
+      run.event('move', 898, 300, 0);
+      run.tick();
+      expect(kinks(run, 0.7 * size), String(size)).toBe(0);
+      vi.unstubAllGlobals();
+    }
   });
 });
