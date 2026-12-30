@@ -295,7 +295,9 @@ const checks = {
   // opens until Play, so a finger can read about a toy as well as a cursor
   // can. Both a toy that is shown as a disc and one that is not.
   async 'a toy on the shelf is picked, read about, and then played'() {
-    for (const [width, height] of [UPRIGHT, [320, 640], SIDEWAYS]) {
+    // The last is a small phone on its side with its browser's bars showing,
+    // which leaves the shelf the least height it is ever given.
+    for (const [width, height] of [UPRIGHT, [320, 640], SIDEWAYS, [568, 270]]) {
       for (const toy of ['aquarium', 'drawing-gears']) {
         const phone = await openPhone('', [width, height]);
         const pick = `.pick[data-toy="${toy}"]`;
@@ -311,15 +313,17 @@ const checks = {
           `${name}: and its name, what it does and Play are all on the screen`,
           await phone.evaluate(`(() => {
             const card = document.querySelector('.case-card.is-held');
+            const header = document.querySelector('.shelf-header').getBoundingClientRect();
             const onScreen = (part) => {
-              const box = card.querySelector(part).getBoundingClientRect();
-              return box.height > 0 && box.top >= 0 && box.bottom <= innerHeight;
+              const box = part.getBoundingClientRect();
+              return box.height > 0 && box.top >= header.bottom && box.bottom <= innerHeight;
             };
-            return [card.dataset.toy, ...['.case-name', '.case-blurb', '.case-play'].map(onScreen)];
+            return [card.dataset.toy, onScreen(card.querySelector('.case-name')),
+              onScreen(card.querySelector('.case-blurb')), onScreen(document.querySelector('.case-play'))];
           })()`),
           [toy, true, true, true],
         );
-        await phone.tapOn('.case-card.is-held .case-play');
+        await phone.tapOn('.case-play');
         expect(`${name}: Play opens it`, await phone.route(), `#/${toy}`);
         await phone.tapOn('.chrome-back');
         expect(
@@ -362,15 +366,11 @@ const checks = {
       expect(
         `${width} wide: Play is in the same place for every toy`,
         await phone.evaluate(`(() => {
-          // Where it comes to rest, not where it is on the way there.
-          const still = document.createElement('style');
-          still.textContent = '.case-card { transform: none !important; transition: none !important; }';
-          document.head.append(still);
+          // Measured the moment each is picked, with the words still fading.
           const tops = [...document.querySelectorAll('.pick')].map((pick) => {
             pick.click();
-            return Math.round(document.querySelector('.case-card.is-held .case-play').getBoundingClientRect().top);
+            return Math.round(document.querySelector('.case-play').getBoundingClientRect().top);
           });
-          still.remove();
           return new Set(tops).size;
         })()`),
         1,
@@ -396,27 +396,37 @@ const checks = {
         await phone.evaluate(clear),
         [last, true, true],
       );
-      await phone.tapOn('.case-card.is-held .case-play');
+      await phone.tapOn('.case-play');
       await phone.tapOn('.chrome-back');
       expect(`${width} wide: and still is on coming back from it`, await phone.evaluate(clear), [
         last,
         true,
         true,
       ]);
-      // A press that follows a pick at once goes to the toy just picked, and
-      // not to the one that is still fading out over it.
+      // A press that follows a pick at once goes to the toy just picked,
+      // anywhere on Play: the words fading in over it rise from over its top
+      // edge, and the pictures fading out each open a toy of their own.
       expect(
-        `${width} wide: Play is the held toy's the moment it is picked`,
+        `${width} wide: all of Play is the held toy's the moment it is picked`,
         await phone.evaluate(`(() => {
           const picks = [...document.querySelectorAll('.pick')];
+          const play = document.querySelector('.case-play');
+          const box = play.getBoundingClientRect();
+          const middle = box.left + box.width / 2;
+          const places = [box.top + 2, box.top + box.height / 2, box.bottom - 2];
           picks[0].click();
           picks[1].click();
-          const play = document.querySelector('.case-card.is-held .case-play');
-          const box = play.getBoundingClientRect();
-          const under = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-          return under === play && play.getAttribute('href') === '#/' + picks[1].dataset.toy;
+          const picture = document.querySelector('.case-picture.is-held');
+          const frame = picture.getBoundingClientRect();
+          return [
+            ...places.map((y) => document.elementFromPoint(middle, y) === play),
+            play.getAttribute('href') === '#/' + picks[1].dataset.toy,
+            document.elementFromPoint(frame.left + frame.width / 2, frame.top + frame.height / 2)
+              ?.closest('.case-picture') === picture,
+            picture.getAttribute('href') === '#/' + picks[1].dataset.toy,
+          ];
         })()`),
-        true,
+        [true, true, true, true, true, true],
       );
       await phone.close();
     }

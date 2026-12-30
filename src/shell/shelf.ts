@@ -41,8 +41,59 @@ export function isPointing(looks: number, chosen: boolean): boolean {
   return looks >= (chosen ? SURE : PAUSE);
 }
 
-/** How far back along its path a cursor's heading is taken from, at the least. */
+/** How far back along the way it came a cursor's heading is taken from. */
 const STEP = 12;
+
+/** A place on the screen. */
+interface Point {
+  x: number;
+  y: number;
+}
+
+/**
+ * Add where the cursor is now to the way it has come, oldest first. Kept short:
+ * only as much of it as a heading is ever taken from.
+ */
+export function follow(way: Point[], x: number, y: number): void {
+  const last = way.at(-1);
+  // A tremor of less than a pixel is not somewhere new.
+  if (last && Math.hypot(x - last.x, y - last.y) < 1) return;
+  way.push({ x, y });
+  if (way.length > 64) way.shift();
+}
+
+/**
+ * Where a cursor now at `x, y` is coming from: of the places it has been over
+ * its last STEP of travel, the one farthest from where it is now. Its heading
+ * is from there, and not from its last move, which for a slow hand is a pixel
+ * one way or the other.
+ *
+ * Travel, and not distance, because of a cursor that turns round. One that goes
+ * down onto a toy and straight back up is, a few pixels after the turn, still
+ * below where it was a moment before it, and by distance alone would be taken
+ * to be going down. The farthest, so that the turn itself is what it is coming
+ * from, and not somewhere on the way into it.
+ */
+export function cameFrom(way: readonly Point[], x: number, y: number): Point {
+  let from = { x, y };
+  let far = 0;
+  let travelled = 0;
+  let lastX = x;
+  let lastY = y;
+  for (let at = way.length - 1; at >= 0 && travelled < STEP; at--) {
+    const been = way[at];
+    if (!been) break;
+    travelled += Math.hypot(been.x - lastX, been.y - lastY);
+    lastX = been.x;
+    lastY = been.y;
+    const away = Math.hypot(been.x - x, been.y - y);
+    if (away > far) {
+      far = away;
+      from = been;
+    }
+  }
+  return from;
+}
 
 /** A box on the screen, as `getBoundingClientRect` gives one. */
 interface Box {
@@ -58,7 +109,7 @@ interface Box {
  * tells a cursor going up to Play from one looking along the row, and it goes
  * by where Play is and not by how steep the way is, since from the end of a
  * wide row the way to Play is nearly level. A move too short to have a
- * heading is heading nowhere.
+ * heading is heading nowhere. `x, y` is where it is coming from: see `cameFrom`.
  */
 export function headsFor(x: number, y: number, dx: number, dy: number, box: Box): boolean {
   if (Math.hypot(dx, dy) < STEP / 2) return false;
@@ -113,6 +164,8 @@ interface Place {
   card: HTMLElement;
 }
 
+const route = (toy: ToyDefinition): string => `#/${toy.id}`;
+
 /** `putBack` is the id of the toy that was open a moment ago, if one was. */
 export function renderShelf(putBack = ''): HTMLElement {
   const wrap = document.createElement('div');
@@ -143,6 +196,16 @@ export function renderShelf(putBack = ''): HTMLElement {
   pictures.className = 'case-pictures';
   const words = document.createElement('div');
   words.className = 'case-words';
+  const cards = document.createElement('div');
+  cards.className = 'case-cards';
+  // The one way in, for whichever toy is held. One of them, under the words
+  // and not among them, so that it is where it is whatever is fading above
+  // it, and a press on it a moment after a toy is picked cannot miss.
+  const play = document.createElement('a');
+  play.className = 'case-play';
+  play.draggable = false;
+  play.textContent = 'Play';
+  words.append(cards, play);
   showcase.append(pictures, words);
 
   const strip = document.createElement('div');
@@ -174,6 +237,8 @@ export function renderShelf(putBack = ''): HTMLElement {
     next.pick.setAttribute('aria-pressed', 'true');
     next.picture.classList.add('is-held');
     next.card.classList.add('is-held');
+    play.href = route(next.toy);
+    play.setAttribute('aria-label', `Play ${next.toy.name}`);
     wrap.style.setProperty('--accent', next.toy.accent);
 
     const url = PICTURES.get(next.toy.id);
@@ -196,38 +261,19 @@ export function renderShelf(putBack = ''): HTMLElement {
   let chosen = false;
   let cursorX = 0;
   let cursorY = 0;
-  // Two places the cursor has been, the older a step or two back along its
-  // path. Its heading is from there, and not from its last move, which for a
-  // slow hand is a pixel one way or the other.
-  let backX = 0;
-  let backY = 0;
-  let midX = 0;
-  let midY = 0;
-  let tracking = false;
-  // Before the toys' own listeners hear of a move, so they have the heading.
-  wrap.addEventListener(
-    'pointermove',
-    (event) => {
-      cursorX = event.clientX;
-      cursorY = event.clientY;
-      if (!tracking) {
-        tracking = true;
-        backX = midX = cursorX;
-        backY = midY = cursorY;
-      }
-      if (Math.hypot(cursorX - midX, cursorY - midY) > STEP) {
-        backX = midX;
-        backY = midY;
-        midX = cursorX;
-        midY = cursorY;
-      }
-    },
-    { capture: true },
-  );
-  const headingForCase = (x: number, y: number): boolean => {
+  /** The way the cursor has come. */
+  const way: Point[] = [];
+  const moveTo = (event: PointerEvent): void => {
+    cursorX = event.clientX;
+    cursorY = event.clientY;
+    follow(way, cursorX, cursorY);
+  };
+  wrap.addEventListener('pointermove', moveTo, { capture: true });
+  const headingForCase = (): boolean => {
     const picture = pictures.getBoundingClientRect();
     const said = words.getBoundingClientRect();
-    return headsFor(backX, backY, x - backX, y - backY, {
+    const from = cameFrom(way, cursorX, cursorY);
+    return headsFor(from.x, from.y, cursorX - from.x, cursorY - from.y, {
       left: Math.min(picture.left, said.left),
       top: Math.min(picture.top, said.top),
       right: Math.max(picture.right, said.right),
@@ -276,10 +322,10 @@ export function renderShelf(putBack = ''): HTMLElement {
       if (event.pointerType === 'touch') return;
       stopWatching();
       if (place === held) return;
-      // This comes before the move that brought the cursor here is heard of.
-      cursorX = event.clientX;
-      cursorY = event.clientY;
-      if (chosen || (tracking && headingForCase(cursorX, cursorY))) watch(place);
+      // This comes before the move that brought the cursor here is heard of,
+      // and that move is the newest part of the way it came.
+      moveTo(event);
+      if (chosen || headingForCase()) watch(place);
       else hold(place);
     });
     place.pick.addEventListener('pointerleave', stopWatching);
@@ -296,7 +342,7 @@ export function renderShelf(putBack = ''): HTMLElement {
     });
     strip.appendChild(place.pick);
     pictures.appendChild(place.picture);
-    words.appendChild(place.card);
+    cards.appendChild(place.card);
     return place;
   });
   const first = heldAtFirst(allToys(), putBack);
@@ -357,7 +403,7 @@ function renderPicture(toy: ToyDefinition): HTMLElement {
   const picture = document.createElement('a');
   picture.className = 'case-picture';
   picture.classList.toggle('case-round', toy.shelfShape === 'round');
-  picture.href = `#/${toy.id}`;
+  picture.href = route(toy);
   picture.style.setProperty('--accent', toy.accent);
   // A press that slides is still a press, not the start of dragging a link.
   picture.draggable = false;
@@ -372,7 +418,7 @@ function renderPicture(toy: ToyDefinition): HTMLElement {
   return picture;
 }
 
-/** The toy's name, what it does, who made it, and the way in. */
+/** The toy's name, what it does and who made it. */
 function renderCard(toy: ToyDefinition): HTMLElement {
   const card = document.createElement('div');
   card.className = 'case-card';
@@ -390,13 +436,6 @@ function renderCard(toy: ToyDefinition): HTMLElement {
   by.className = 'case-by';
   by.textContent = `by ${toy.author}`;
 
-  const play = document.createElement('a');
-  play.className = 'case-play';
-  play.href = `#/${toy.id}`;
-  play.draggable = false;
-  play.textContent = 'Play';
-  play.setAttribute('aria-label', `Play ${toy.name}`);
-
-  card.append(name, blurb, by, play);
+  card.append(name, blurb, by);
   return card;
 }

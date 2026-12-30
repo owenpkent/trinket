@@ -172,22 +172,32 @@ a {
   aspect-ratio: 5 / 3;
 }
 
-/* Every toy's words are in the one cell, so it is as tall as the longest, and
-   each fills it: the name at the top and Play at the bottom. So Play is in
-   the same place for every toy, and does not move as they are looked through. */
+/* What the held toy is, and under that the one Play. */
 .case-words {
-  display: grid;
+  display: flex;
   min-width: 0;
   flex: 0 1 430px;
+  flex-direction: column;
+  align-items: flex-start;
 }
 
-.case-words > * {
+/* Every toy's words are in the one cell, so it is as tall as the longest of
+   them. So Play, under it, is in the same place whichever toy is held, and
+   does not move as they are looked through. */
+.case-cards {
+  display: grid;
+  width: 100%;
+}
+
+.case-cards > * {
   grid-area: 1 / 1;
 }
 
-/* One toy gives way to the next slowly enough to be watched. The one that is
-   fading out is drawn over the one that is held, so it must not take a press
-   meant for the Play that has just appeared under it. */
+/* One toy gives way to the next slowly enough to be watched. The picture that
+   is fading out is drawn over the one that is held, and each of them opens its
+   own toy, so it must not take a press meant for the one under it. The words
+   take no press at all: they rise into place from over the top of Play, and
+   a press there is meant for Play. */
 .case-picture,
 .case-card {
   visibility: hidden;
@@ -199,8 +209,11 @@ a {
 .case-card.is-held {
   visibility: visible;
   opacity: 1;
-  pointer-events: auto;
   transform: none;
+}
+
+.case-picture.is-held {
+  pointer-events: auto;
 }
 
 /* The pictures dissolve one into the other, the new one coming forward. */
@@ -354,8 +367,8 @@ a {
   height: 56px;
   align-items: center;
   justify-content: center;
+  flex: none;
   gap: 12px;
-  margin-top: auto;
   padding: 0 34px 0 28px;
   border-radius: 28px;
   background: color-mix(in srgb, var(--accent) 72%, white);
@@ -367,9 +380,12 @@ a {
   font-weight: 700;
   cursor: pointer;
   outline: none;
+  /* It stays where it is as toys are looked through, and only takes the
+     colour of the one that is held. */
   transition:
     transform 160ms cubic-bezier(0.2, 0.8, 0.3, 1.3),
-    box-shadow 160ms ease;
+    box-shadow 160ms ease,
+    background-color 480ms ease;
 }
 
 .case-play::before {
@@ -644,7 +660,7 @@ a {
 
     display: grid;
     /* Not taller than the screen, or the row would have nothing to scroll in. */
-    height: max(100%, 300px);
+    height: max(100%, 240px);
     min-height: 0;
     grid-template:
       'header strip' auto
@@ -710,6 +726,54 @@ a {
 @media (max-height: 520px) and (min-width: 560px) and (max-width: 799px) {
   .shelf {
     --row-width: 182px;
+  }
+}
+
+/*
+ * And with the browser's own bars on the screen, which on a phone on its side
+ * take a fifth of the little height there is. Everything gives some of its
+ * room up, the picture most, so that the words and Play still fit beside it.
+ */
+@media (max-height: 340px) and (min-width: 560px) and (max-width: 960px) {
+  .shelf-header {
+    height: 36px;
+  }
+
+  .shelf-mark {
+    width: 24px;
+    height: 24px;
+  }
+
+  .shelf-title {
+    font-size: 18px;
+  }
+
+  .shelf-case {
+    gap: 16px;
+    padding-bottom: 8px;
+  }
+
+  .case-pictures {
+    width: min(40cqw, (100cqh - 8px) * 5 / 3);
+  }
+
+  .case-name {
+    font-size: 22px;
+  }
+
+  .case-blurb {
+    margin-top: 4px;
+    font-size: 13px;
+    line-height: 1.35;
+  }
+
+  .case-by {
+    margin: 2px 0 8px;
+    font-size: 12px;
+  }
+
+  .case-play {
+    height: 44px;
   }
 }
 

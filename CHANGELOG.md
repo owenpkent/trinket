@@ -249,7 +249,8 @@ All notable changes to this project are documented here. The format follows
   and nothing sits under a notch or a home bar. On a phone the shelf puts a
   toy's words under its picture and keeps it, and Play, where they are while
   the row of toys scrolls beneath them, and with the phone on its side the row
-  goes down the right. With a mouse, a window wider than 640 pixels and
+  goes down the right, where it all still fits with the browser's own bars
+  on the screen. With a mouse, a window wider than 640 pixels and
   taller than 440 looks as it did. The toys are still made for a mouse:
   right-drag, the wheel and hovering have no finger equivalent yet.
 
