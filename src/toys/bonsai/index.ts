@@ -33,7 +33,7 @@ const SEEDLING = 3;
 /** How near the shears have to be to the wood to cut it, in CSS pixels. */
 const NEAR = 12;
 /** A hand, or the wire, takes hold from further off, and of thick wood before thin. */
-const GRASP = 16;
+const GRASP = 22;
 const THICK_FIRST = 0.2;
 /** A press that moves less than this, in CSS pixels, is a click and not a drag. */
 const STILL = 8;
@@ -83,8 +83,7 @@ const BACK: readonly (readonly string[])[] = FRONT.map((tones) =>
 export default defineToy({
   id: 'bonsai',
   name: 'Bonsai',
-  blurb:
-    'A little tree to keep as the years go by. Turn the wheel to wind time on and watch it grow. Drag a branch to bend it. Shears, wire and a watering can are on the table: click one to pick it up, click the tree to use it, click the table to put it down.',
+  blurb: 'A little tree to keep as the years go by.',
   author: 'OK Studio',
   tags: ['2d', 'simulation', 'calm'],
   accent: '#9cc77f',
@@ -349,22 +348,19 @@ export default defineToy({
       if (stroke.active && stroke.primary && grip !== NOTHING) {
         const moved = Math.hypot(stroke.toX - pointer.pressX, stroke.toY - pointer.pressY);
         if (grip === WOOD && !dragged && moved > STILL * ctx.dpr) {
-          // A bend stays, for a while or for good, and so it can be taken back.
+          // Wood is bound as it is bent, so that it stays where it is put. The wire
+          // comes off by itself once the tree has grown into its new shape.
           tree.keep();
+          if (!tree.wired[held]) tree.wire(held);
           dragged = true;
         }
-        if (grip === WOOD && dragged) {
-          // Wood bent with the wire in the hand is bound as it goes, and so it stays.
-          if (tool === COIL && !tree.wired[held]) tree.wire(held);
-          tree.pull(held, heldAt, handX, handY, dt);
-        }
+        if (grip === WOOD && dragged) tree.pull(held, heldAt, handX, handY, dt);
         if (grip === TRIM) foliage.pluck(toX(stroke.fromX), toY(stroke.fromY), handX, handY, SWEEP);
       }
       // A stroke is read first: its last piece comes with the button already up.
       if (grip !== NOTHING && !pointer.primary) {
-        if (grip === WOOD && dragged) tree.release();
         // A click with the wire winds it along that limb, or takes it off.
-        else if (grip === WOOD && tool === COIL) {
+        if (grip === WOOD && !dragged && tool === COIL) {
           tree.keep();
           tree.wire(held);
         }

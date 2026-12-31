@@ -170,30 +170,21 @@ describe('the tree', () => {
       tree.step(DT, 0, 0, FLOOR);
     }
     expect(tree.y[bough]).toBeGreaterThan(y + 0.2);
-    tree.release();
     return [x, y];
   };
 
-  it('keeps a bend when it is let go, and loses it slowly with no wire to hold it', () => {
+  it('bends only the limb that is held, and leaves it where it was put', () => {
     const { tree } = grown(7, 300);
     const bough = furthest(tree);
-    const [x, y] = bendUp(tree, bough);
-    // Let go, it gives back a little at once and stays near where the hand had it.
-    live(tree, 2, 0);
-    expect(tree.y[bough]).toBeGreaterThan(y + 0.12);
-    const after2 = tree.y[bough];
-    live(tree, 20, 0);
-    expect(tree.y[bough]).toBeLessThan(after2 - 0.03);
-    expect(tree.y[bough]).toBeGreaterThan(y + 0.01);
-    // In a few minutes it is as it grew, and in less when time is hurried on.
-    live(tree, 300, 0);
-    expect(tree.x[bough]).toBeCloseTo(x, 3);
-    expect(tree.y[bough]).toBeCloseTo(y, 3);
-
-    const hurried = grown(7, 300).tree;
-    bendUp(hurried, bough);
-    live(hurried, 10, 12);
-    expect(Math.abs(hurried.y[bough] - y)).toBeLessThan(0.05);
+    const others = segments(tree, false).filter((i) => tree.order[i] === 0);
+    const before = others.map((i) => tree.angle[i]);
+    bendUp(tree, bough);
+    const [bentX, bentY] = [tree.x[bough], tree.y[bough]];
+    // The trunk it grows from has not been turned by it.
+    others.forEach((i, n) => expect(tree.angle[i]).toBeCloseTo(before[n], 5));
+    live(tree, 5, 0);
+    expect(tree.x[bough]).toBeCloseTo(bentX, 4);
+    expect(tree.y[bough]).toBeCloseTo(bentY, 4);
   });
 
   it('winds wire along one whole limb, and takes it off again', () => {
@@ -212,16 +203,13 @@ describe('the tree', () => {
     expect(limb()).toEqual([]);
   });
 
-  it('holds a bend under wire, and keeps it once the wood has set', () => {
+  it('goes back when its wire is taken off too soon, and keeps its shape once the wood has set', () => {
     const early = grown(7, 300).tree;
     const bough = furthest(early);
     early.wire(bough);
     const [x, y] = bendUp(early, bough);
     const [bentX, bentY] = [early.x[bough], early.y[bough]];
-    live(early, 5, 0);
-    expect(early.x[bough]).toBeCloseTo(bentX, 5);
-    expect(early.y[bough]).toBeCloseTo(bentY, 5);
-    // Unwired at once, before the wood has grown into its new shape, it goes back.
+    // Unwired at once, before the wood has grown into its new shape, it springs back.
     early.wire(bough);
     live(early, 10, 0);
     expect(early.x[bough]).toBeCloseTo(x, 3);
@@ -230,10 +218,16 @@ describe('the tree', () => {
     const late = grown(7, 300).tree;
     late.wire(bough);
     bendUp(late, bough);
-    live(late, 240);
-    late.wire(bough);
+    const wound = (): number => segments(late, false).filter((i) => late.wired[i] === 1).length;
+    expect(wound()).toBeGreaterThan(4);
+    // With no time passing the wire stays on for good.
+    live(late, 30, 0);
+    expect(wound()).toBeGreaterThan(4);
+    // A year or so of growth, and it comes off by itself with the shape kept.
+    live(late, 60);
+    expect(wound()).toBe(0);
     live(late, 10, 0);
-    expect(Math.hypot(late.x[bough] - bentX, late.y[bough] - bentY)).toBeLessThan(0.01);
+    expect(Math.hypot(late.x[bough] - bentX, late.y[bough] - bentY)).toBeLessThan(0.02);
   });
 
   it('takes its wire with it when it is cut', () => {
@@ -248,23 +242,28 @@ describe('the tree', () => {
   });
 
   it('gives slowly in the trunk and quickly in a twig', () => {
-    const moved = (pick: (tree: Tree) => number): number => {
+    /** How much of the way it will go in the end it has gone in a tenth of a second. */
+    const quick = (pick: (tree: Tree) => number): number => {
       const { tree } = grown(7, 300);
       const i = pick(tree);
       const [x, y] = [tree.x[i], tree.y[i]];
-      for (let n = 0; n < 6; n++) {
+      let soon = 0;
+      for (let n = 0; n < 180; n++) {
         tree.pull(i, 1, x + 0.2, y, DT);
         tree.step(DT, 0, 0, FLOOR);
+        if (n === 5) soon = Math.hypot(tree.x[i] - x, tree.y[i] - y);
       }
-      return Math.hypot(tree.x[i] - x, tree.y[i] - y);
+      const last = Math.hypot(tree.x[i] - x, tree.y[i] - y);
+      expect(last).toBeGreaterThan(0.01);
+      return soon / last;
     };
-    const twig = moved(
+    const twig = quick(
       (tree) =>
         segments(tree, false).find((i) => tree.order[i] === 3 && tree.length[i] > 0.03) ?? -1,
     );
-    const trunk = moved((tree) => tree.list[3]);
+    const trunk = quick((tree) => tree.list[3]);
     expect(trunk).toBeGreaterThan(0);
-    expect(twig).toBeGreaterThan(trunk * 2);
+    expect(twig).toBeGreaterThan(trunk * 1.4);
   });
 
   it('keeps its trunk out of the soil, and its numbers whole, however it is pulled', () => {
@@ -910,7 +909,9 @@ describe('the bonsai under a hand', () => {
       else click(toy, TRUNK);
       const after = later(toy);
       expect(wood(after)).toBeGreaterThanOrEqual(standing);
-      expect(wire(after)).toBe(0);
+      // A drag binds what it bends, so that it stays. A click does nothing.
+      if (dragged) expect(wire(after)).toBeGreaterThan(10);
+      else expect(wire(after)).toBe(0);
       vi.unstubAllGlobals();
     }
   });
@@ -1012,18 +1013,21 @@ describe('the bonsai under a hand', () => {
     expect(wire(later(toy, 2))).toBe(0);
   });
 
-  it('binds a bough as it bends it, with the coil in the hand, and binds none without', () => {
-    const after = (coil: boolean): number => {
-      const toy = open();
+  it('binds a bough as it bends it, and the wire comes off by itself in a year or two', () => {
+    for (const coil of [false, true]) {
+      const toy = open({ time: 0 });
       toy.tick(10);
       if (coil) click(toy, COIL);
       drag(toy, BOUGH, [BOUGH[0], BOUGH[1] - 80]);
-      const wound = wire(later(toy));
+      if (coil) click(toy, TABLE);
+      expect(wire(later(toy))).toBeGreaterThan(3);
+      toy.event('move', 550, 330, 0);
+      toy.wheel(8);
+      toy.tick(900);
+      expect(wire(toy.drawing())).toBe(0);
+      expect(toy.drawing()).not.toContain('NaN');
       vi.unstubAllGlobals();
-      return wound;
-    };
-    expect(after(true)).toBeGreaterThan(3);
-    expect(after(false)).toBe(0);
+    }
   });
 
   it('carries the can upright, pours while the button is held, and the soil dries again', () => {

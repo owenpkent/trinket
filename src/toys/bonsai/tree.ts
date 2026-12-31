@@ -51,9 +51,7 @@ const CONTINUED = 1;
 const BRANCHED = 2;
 
 /** Seconds of growing in which wired wood takes the shape it is held in. */
-const SETTING = 30;
-/** Seconds for wood with no wire on it to lose most of a bend it was given. */
-const FORGETTING = 22;
+const SETTING = 14;
 /** How far a joint can be sprung from its rest, in radians. */
 const LIMBER = 2.6;
 
@@ -140,8 +138,6 @@ export interface Tree {
   /** Mark the limb a segment is part of, and nothing else. -1 marks nothing. */
   mark(node: number): void;
   readonly marked: Uint8Array;
-  /** The hand has let go. Wood that no wire holds keeps its bend, and loses it slowly. */
-  release(): void;
 }
 
 /** How one kind of tree grows. */
@@ -207,6 +203,8 @@ export function createTree(rng: Rng): Tree {
   /** The turn the wood itself has: what it springs back to when nothing holds it. */
   const grain = new Float32Array(MAX_NODES);
   const wired = new Uint8Array(MAX_NODES);
+  /** How long it has grown under its wire. */
+  const worn = new Float32Array(MAX_NODES);
   const marked = new Uint8Array(MAX_NODES);
   /** Whether it is to put out a shoot, and how many segments back the last one was. */
   const fertile = new Uint8Array(MAX_NODES);
@@ -281,6 +279,7 @@ export function createTree(rng: Rng): Tree {
     pause,
     grain,
     wired,
+    worn,
     fertile,
     gap,
     vigour,
@@ -783,34 +782,21 @@ export function createTree(rng: Rng): Tree {
     turn[i] = grain[i];
   };
 
-  /** Under wire the grain follows the bend, a little with every season of growth. */
+  /**
+   * Under wire the grain follows the bend, a little with every season of growth.
+   * Once the wood has learned its shape the wire has done its work, and comes off.
+   */
   const set = (dt: number): void => {
     const share = 1 - Math.exp(-dt / SETTING);
     for (let q = 0; q < live; q++) {
       const i = list[q];
-      if (wired[i] && !loose[i]) grain[i] += (turn[i] - grain[i]) * share;
-    }
-  };
-
-  /** With no wire on it, wood stays as it was bent for a while, and slowly forgets. */
-  const forget = (dt: number): void => {
-    const share = 1 - Math.exp(-dt / FORGETTING);
-    for (let q = 0; q < live; q++) {
-      const i = list[q];
-      if (wired[i] || loose[i] || turn[i] === grain[i]) continue;
-      turn[i] += (grain[i] - turn[i]) * share;
-      if (Math.abs(turn[i] - grain[i]) < 1e-4) turn[i] = grain[i];
-    }
-  };
-
-  /** Let go, a limb gives back a little of its bend at once, with a swing. */
-  const release = (): void => {
-    for (let q = 0; q < live; q++) {
-      const i = list[q];
-      if (wired[i] || loose[i]) continue;
-      const back = (turn[i] - grain[i]) * 0.1;
-      bend[i] = clamp(bend[i] + back, -LIMBER, LIMBER);
-      turn[i] -= back;
+      if (!wired[i] || loose[i]) continue;
+      grain[i] += (turn[i] - grain[i]) * share;
+      worn[i] += dt;
+      if (worn[i] > SETTING * 3) {
+        grain[i] = turn[i];
+        wired[i] = 0;
+      }
     }
   };
 
@@ -822,6 +808,7 @@ export function createTree(rng: Rng): Tree {
     const on = wired[node] ? 0 : 1;
     for (let i = first; i >= 0;) {
       wired[i] = on;
+      worn[i] = 0;
       if (!on) spring(i);
       let next = -1;
       for (let k = kidStart[i]; k < kidStart[i] + kids[i]; k++)
@@ -832,16 +819,16 @@ export function createTree(rng: Rng): Tree {
   };
 
   /**
-   * The joints a pull on a segment is shared among: back from it to where its bough
-   * leaves the trunk, or down the trunk to the foot. Says how many, nearest first.
+   * The joints a pull on a segment is shared among: back along its own limb to
+   * where that leaves the one it grew from. What is held is what bends, and the
+   * rest of the tree stays as it is. Says how many, nearest first.
    */
   const reach = (node: number): number => {
     let n = 0;
     for (let j = node; j >= 0 && n < CHAIN; j = parent[j]) {
       chain[n++] = j;
       const p = parent[j];
-      // The trunk does not give to a pull on a bough: only to one on itself.
-      if (p >= 0 && order[p] === 0 && order[j] !== 0) break;
+      if (p >= 0 && order[p] !== order[j]) break;
     }
     return n;
   };
@@ -889,7 +876,8 @@ export function createTree(rng: Rng): Tree {
         const next = chainTurn[k] + off * soft;
         // No joint is bent further than wood bends, and the trunk stays out of the soil.
         // Thick wood less than thin: a trunk comes round in a long curve, and not at its foot.
-        const most = SUPPLE * clamp(TWIG / (radius[j] + 1e-4), 0.05, 1) * (parent[j] < 0 ? 0.5 : 1);
+        const most =
+          SUPPLE * clamp((TWIG * 2) / (radius[j] + 1e-4), 0.18, 1) * (parent[j] < 0 ? 0.5 : 1);
         const turned = clamp(next, grain[j] - most, grain[j] + most);
         chainTurn[k] = parent[j] < 0 ? clamp(turned, UP - 1.15, UP + 1.15) : turned;
       }
@@ -1059,8 +1047,6 @@ export function createTree(rng: Rng): Tree {
         set(dt * pace);
       }
       thicken(dt * Math.max(pace, 0.2));
-      // Time that is hurried on is hurried for this too.
-      forget(dt * Math.max(1, pace));
       blow(dt, breeze);
       fall(dt, floor);
       pose();
@@ -1095,6 +1081,5 @@ export function createTree(rng: Rng): Tree {
     get undos() {
       return keeps;
     },
-    release,
   };
 }
