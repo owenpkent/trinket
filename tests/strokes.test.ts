@@ -102,9 +102,11 @@ const cases: Case[] = [
   // Poured in the open air, where there is room for it.
   { name: 'Ant Farm', toy: antFarm, at: [500, 130], way: [60, 0], buttons: [RIGHT] },
   { name: 'Aquarium', toy: aquarium, at: [500, 300], way: [60, 0], buttons: [LEFT, RIGHT] },
+  // A click picks the can up for good, and a drag brings it back when it ends.
+  { name: 'Bonsai, the can', toy: bonsai, at: [849, 631], way: [-250, -330], buttons: [LEFT] },
   // On the trunk: a click there fells the tree, and a drag bends it.
   { name: 'Bonsai, the trunk', toy: bonsai, at: [566, 495], way: [60, 0], buttons: [LEFT] },
-  // Among the leaves, which the right button sweeps off.
+  // Among the leaves, which the right button sweeps off. A click of it takes none.
   { name: 'Bonsai, the leaves', toy: bonsai, at: [700, 400], way: [60, 0], buttons: [RIGHT] },
   { name: 'Ripple Pool', toy: ripplePool, at: [500, 300], way: [60, 0], buttons: [LEFT, RIGHT] },
   { name: 'Clouds', toy: clouds, at: [500, 300], way: [60, 0], buttons: [LEFT, RIGHT] },

@@ -20,7 +20,7 @@ export const TALL = 2.3;
 export const FOOT = 0.52;
 
 /** How far the pot stands to one side of the trunk. */
-const POT_ASIDE = 0.05;
+export const POT_ASIDE = 0.05;
 
 interface Look {
   wall: [top: string, bottom: string];
@@ -166,4 +166,70 @@ export function paintScene(
     c.fillStyle = '#eef3f7';
     c.fillRect(potX - 0.56 * unit, rimTop - 0.008 * unit, 1.12 * unit, 0.016 * unit);
   }
+}
+
+/**
+ * The watering can, with its spout to the left: its middle at x, y, `size` pixels
+ * to its own unit, tipped over by `tilt` so that the spout goes down.
+ */
+export function paintCan(
+  c: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  tilt: number,
+): void {
+  const s = size;
+  c.save();
+  c.translate(x, y);
+  c.rotate(-tilt);
+  // The handle is behind the body, and so is the spout where they meet.
+  c.strokeStyle = '#7a4420';
+  c.lineWidth = 0.14 * s;
+  c.lineCap = 'round';
+  c.beginPath();
+  c.moveTo(0.55 * s, -0.4 * s);
+  c.bezierCurveTo(1.4 * s, -0.62 * s, 1.4 * s, 0.34 * s, 0.62 * s, 0.36 * s);
+  c.stroke();
+  c.fillStyle = '#a9642f';
+  c.beginPath();
+  c.moveTo(-0.5 * s, 0.02 * s);
+  c.lineTo(-1.72 * s, -0.86 * s);
+  c.lineTo(-1.86 * s, -0.7 * s);
+  c.lineTo(-0.56 * s, 0.44 * s);
+  c.closePath();
+  c.fill();
+  // The rose: the flat head the water comes out of.
+  c.fillStyle = '#7a4420';
+  c.beginPath();
+  c.ellipse(-1.8 * s, -0.79 * s, 0.2 * s, 0.075 * s, 0.86, 0, Math.PI * 2);
+  c.fill();
+  c.fillStyle = '#bd7436';
+  c.beginPath();
+  c.moveTo(-0.6 * s, -0.55 * s);
+  c.lineTo(0.6 * s, -0.55 * s);
+  c.lineTo(0.7 * s, 0.6 * s);
+  c.lineTo(-0.7 * s, 0.6 * s);
+  c.closePath();
+  c.fill();
+  // Lit from the left, like the pot.
+  c.fillStyle = '#e3a563';
+  c.beginPath();
+  c.moveTo(-0.4 * s, -0.55 * s);
+  c.lineTo(-0.2 * s, -0.55 * s);
+  c.lineTo(-0.23 * s, 0.6 * s);
+  c.lineTo(-0.47 * s, 0.6 * s);
+  c.closePath();
+  c.fill();
+  c.fillStyle = 'rgba(0, 0, 0, 0.26)';
+  c.beginPath();
+  c.moveTo(0.28 * s, -0.55 * s);
+  c.lineTo(0.6 * s, -0.55 * s);
+  c.lineTo(0.7 * s, 0.6 * s);
+  c.lineTo(0.33 * s, 0.6 * s);
+  c.closePath();
+  c.fill();
+  c.fillStyle = '#7a4420';
+  c.fillRect(-0.66 * s, -0.63 * s, 1.32 * s, 0.11 * s);
+  c.restore();
 }

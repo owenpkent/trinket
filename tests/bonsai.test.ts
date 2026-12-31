@@ -3,6 +3,7 @@ import { createRng } from '../src/sdk/rng';
 import bonsai from '../src/toys/bonsai';
 import { SNOW, createFoliage, type View } from '../src/toys/bonsai/foliage';
 import { MAX_NODES, SLOTS, TWIG, createTree, type Tree } from '../src/toys/bonsai/tree';
+import { MAX_DROPS, createWater } from '../src/toys/bonsai/water';
 import { runToy } from './toy-harness';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -151,19 +152,85 @@ describe('the tree', () => {
     sound(tree);
   });
 
-  it('bends where it is pulled, and stays bent', () => {
-    const { tree } = grown(7, 300);
-    const bough = furthest(tree);
+  /** Pull the end of a bough up for two seconds, and let go. Says where it started. */
+  const bendUp = (tree: Tree, bough: number): [number, number] => {
     const [x, y] = [tree.x[bough], tree.y[bough]];
     for (let n = 0; n < 120; n++) {
       tree.pull(bough, 1, x, y + 0.4, DT);
       tree.step(DT, 0, 0, FLOOR);
     }
     expect(tree.y[bough]).toBeGreaterThan(y + 0.2);
-    const [bentX, bentY] = [tree.x[bough], tree.y[bough]];
-    live(tree, 5, 0);
-    expect(tree.x[bough]).toBeCloseTo(bentX, 5);
-    expect(tree.y[bough]).toBeCloseTo(bentY, 5);
+    tree.release();
+    return [x, y];
+  };
+
+  it('springs back from a bend when it is let go, with a swing to it', () => {
+    const { tree } = grown(7, 300);
+    const bough = furthest(tree);
+    const [x, y] = bendUp(tree, bough);
+    // Letting go does not move it: it starts back from where the hand had it.
+    tree.step(DT, 0, 0, FLOOR);
+    expect(tree.y[bough]).toBeGreaterThan(y + 0.15);
+    let lowest = Infinity;
+    for (let n = 0; n < 600; n++) {
+      tree.step(DT, 0, 0, FLOOR);
+      lowest = Math.min(lowest, tree.y[bough]);
+    }
+    // Past where it grew and back again, and then it is as it was.
+    expect(lowest).toBeLessThan(y - 0.01);
+    expect(tree.x[bough]).toBeCloseTo(x, 3);
+    expect(tree.y[bough]).toBeCloseTo(y, 3);
+  });
+
+  it('winds wire along one whole limb, and takes it off again', () => {
+    const { tree } = grown(7, 300);
+    const bough = furthest(tree);
+    const limb = (): number[] => segments(tree, false).filter((i) => tree.wired[i] === 1);
+    expect(limb()).toEqual([]);
+    expect(tree.wire(bough)).toBe(true);
+    const wound = limb();
+    expect(wound.length).toBeGreaterThan(4);
+    expect(wound).toContain(bough);
+    // That limb and no other: every segment is a bough, one grown from the last.
+    for (const i of wound) expect(tree.order[i]).toBe(1);
+    expect(wound.filter((i) => !wound.includes(tree.parent[i])).length).toBe(1);
+    expect(tree.wire(wound[0])).toBe(false);
+    expect(limb()).toEqual([]);
+  });
+
+  it('holds a bend under wire, and keeps it once the wood has set', () => {
+    const early = grown(7, 300).tree;
+    const bough = furthest(early);
+    early.wire(bough);
+    const [x, y] = bendUp(early, bough);
+    const [bentX, bentY] = [early.x[bough], early.y[bough]];
+    live(early, 5, 0);
+    expect(early.x[bough]).toBeCloseTo(bentX, 5);
+    expect(early.y[bough]).toBeCloseTo(bentY, 5);
+    // Unwired at once, before the wood has grown into its new shape, it goes back.
+    early.wire(bough);
+    live(early, 10, 0);
+    expect(early.x[bough]).toBeCloseTo(x, 3);
+    expect(early.y[bough]).toBeCloseTo(y, 3);
+
+    const late = grown(7, 300).tree;
+    late.wire(bough);
+    bendUp(late, bough);
+    live(late, 240);
+    late.wire(bough);
+    live(late, 10, 0);
+    expect(Math.hypot(late.x[bough] - bentX, late.y[bough] - bentY)).toBeLessThan(0.01);
+  });
+
+  it('takes its wire with it when it is cut', () => {
+    const { tree } = grown(7, 300);
+    const bough = segments(tree, false).find((i) => tree.order[i] === 1) ?? -1;
+    tree.wire(bough);
+    tree.cut(bough, 0.5);
+    expect(segments(tree, true).filter((i) => tree.wired[i] === 1).length).toBeGreaterThan(2);
+    expect(tree.wired[bough]).toBe(1);
+    // What has been cut off is nobody's to wire.
+    expect(tree.wire(segments(tree, true)[0])).toBe(false);
   });
 
   it('gives slowly in the trunk and quickly in a twig', () => {
@@ -366,6 +433,96 @@ describe('the leaves', () => {
   });
 });
 
+describe('the water', () => {
+  /** The pot is in the middle, and the soil reaches half a unit to each side of it. */
+  const can = (moist = 0) => {
+    const water = createWater(createRng(5), 0);
+    water.reset(moist);
+    const pass = (seconds: number, x = 0, y = 0): number => {
+      let most = 0;
+      for (let n = 0; n < seconds * 60; n++) {
+        water.step(DT, x, y);
+        most = Math.max(most, water.count);
+      }
+      return most;
+    };
+    return { water, pass };
+  };
+
+  it('stands where it was left, and pours nothing until it is picked up', () => {
+    const { water, pass } = can(0.4);
+    const [x, y] = [water.x, water.y];
+    expect(pass(5, 0.2, 0.8)).toBe(0);
+    expect([water.x, water.y, water.tilt]).toEqual([x, y, 0]);
+    expect(water.over(x, y)).toBe(true);
+    expect(water.over(0, 0.8)).toBe(false);
+  });
+
+  it('pours from where the hand is, onto the soil, and wets it', () => {
+    const { water, pass } = can(0);
+    water.lift();
+    const most = pass(4, 0.2, 0.8);
+    expect(most).toBeGreaterThan(50);
+    expect(most).toBeLessThanOrEqual(MAX_DROPS);
+    expect(water.moist).toBeGreaterThan(0.6);
+    // The water leaves the spout at the hand, and falls from there.
+    for (let n = 0; n < water.count; n++) {
+      expect(Math.abs(water.dropX[n] - 0.2)).toBeLessThan(0.35);
+      expect(water.dropY[n]).toBeLessThan(0.85);
+    }
+    pass(4, 0.2, 0.8);
+    expect(water.moist).toBeLessThanOrEqual(1);
+    expect(water.moist).toBeGreaterThan(0.95);
+  });
+
+  it('goes home when it is put down, and the last of the water lands', () => {
+    const { water, pass } = can(0);
+    const [x, y] = [water.x, water.y];
+    water.lift();
+    pass(2, 0.2, 0.8);
+    expect(water.over(x, y)).toBe(false);
+    water.put();
+    pass(4, 0.2, 0.8);
+    expect(water.count).toBe(0);
+    expect(water.x).toBeCloseTo(x, 4);
+    expect(water.y).toBeCloseTo(y, 4);
+    expect(water.tilt).toBeCloseTo(0, 4);
+    expect(water.over(x, y)).toBe(true);
+  });
+
+  it('wets nothing when it is poured on the table', () => {
+    const { water, pass } = can(0);
+    water.lift();
+    expect(pass(4, -1.2, 0.5)).toBeGreaterThan(50);
+    expect(water.moist).toBe(0);
+    // Nor from below the soil, where a drop cannot come down onto it.
+    pass(4, 0.2, -0.2);
+    expect(water.moist).toBe(0);
+  });
+
+  it('does not pour on its way to the hand, however far that is', () => {
+    const { water } = can(0);
+    water.lift();
+    for (let n = 0; n < 240; n++) {
+      water.step(DT, -1.2, 1.5);
+      for (let d = 0; d < water.count; d++) {
+        expect(Math.abs(water.dropX[d] + 1.2)).toBeLessThan(0.5);
+        expect(Number.isFinite(water.dropX[d] + water.dropY[d])).toBe(true);
+      }
+    }
+    expect(water.count).toBeGreaterThan(20);
+  });
+
+  it('dries out in a few minutes, and no further', () => {
+    const { water, pass } = can(1);
+    pass(60);
+    expect(water.moist).toBeLessThan(0.8);
+    expect(water.moist).toBeGreaterThan(0.6);
+    pass(240);
+    expect(water.moist).toBe(0);
+  });
+});
+
 describe('the bonsai under a hand', () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -378,6 +535,22 @@ describe('the bonsai under a hand', () => {
         .match(/closePath/g) ?? []
     ).length;
   const leaves = (frame: string): number => frame.match(/quadraticCurveTo/g)?.length ?? 0;
+  /** What is drawn in one stroke of a colour: turns of wire, or drops of water. */
+  const strokes = (frame: string, colour: string): number =>
+    (
+      frame
+        .split(`strokeStyle=${colour}`)[1]
+        ?.split('stroke()')[0]
+        .match(/moveTo/g) ?? []
+    ).length;
+  const wire = (frame: string): number => strokes(frame, '#d48c45');
+  const drops = (frame: string): number => strokes(frame, 'rgba(196, 228, 255, 0.85)');
+  /** How dark the soil is drawn, which is how wet it is. */
+  const wet = (frame: string): number =>
+    Number(/globalAlpha=([\d.]+)\nfillStyle=#0b0705/.exec(frame)?.[1] ?? 0);
+  /** Where the can stands, and a place over the pot, in a window of 1100 by 720. */
+  const CAN: [number, number] = [849, 631];
+  const OVER_POT: [number, number] = [600, 250];
 
   it('is a tree in leaf the frame it opens, and already moving', () => {
     const toy = runToy(bonsai);
@@ -481,6 +654,69 @@ describe('the bonsai under a hand', () => {
     }
     // Back at the size it began with, it is exactly where it would have been.
     expect(toy.drawing() === whole).toBe(true);
+  });
+
+  it('winds wire on for a right click on the wood, and off for the next', () => {
+    const toy = runToy(bonsai);
+    const click = (): number => {
+      toy.event('move', 566, 495, 0);
+      toy.event('down', 566, 495, 2);
+      toy.tick();
+      toy.event('up', 566, 495, 0);
+      toy.event('leave', 0, 0, 0);
+      toy.tick(2);
+      return wire(toy.drawing());
+    };
+    expect(wire(toy.drawing())).toBe(0);
+    const leafy = leaves(toy.drawing());
+    expect(click()).toBeGreaterThan(10);
+    // A click of the right button takes no leaves: only a sweep does.
+    expect(leaves(toy.drawing())).toBeGreaterThanOrEqual(leafy);
+    expect(click()).toBe(0);
+  });
+
+  it('waters the soil from the can, dragged over the pot, and the soil dries again', () => {
+    const toy = runToy(bonsai);
+    const before = wet(toy.drawing());
+    expect(before).toBeGreaterThan(0.2);
+    toy.event('move', ...CAN, 0);
+    toy.tick(2);
+    toy.event('down', ...CAN, 1);
+    toy.tick(2);
+    toy.event('move', ...OVER_POT, 1);
+    toy.tick(40);
+    expect(drops(toy.drawing())).toBeGreaterThan(20);
+    toy.tick(200);
+    toy.event('up', ...OVER_POT, 0);
+    toy.event('leave', 0, 0, 0);
+    toy.tick(120);
+    const watered = toy.drawing();
+    expect(drops(watered)).toBe(0);
+    expect(wet(watered)).toBeGreaterThan(before + 0.08);
+    toy.tick(1200);
+    expect(wet(toy.drawing())).toBeLessThan(wet(watered) - 0.02);
+  });
+
+  it('carries the can for a click, with no button held, and sets it down for the next', () => {
+    const toy = runToy(bonsai);
+    toy.event('move', ...CAN, 0);
+    toy.event('down', ...CAN, 1);
+    toy.tick();
+    toy.event('up', ...CAN, 0);
+    toy.tick(2);
+    toy.event('move', ...OVER_POT, 0);
+    toy.tick(60);
+    expect(drops(toy.drawing())).toBeGreaterThan(20);
+    // The next click is for the can, wherever it lands: it cuts nothing.
+    toy.event('move', 566, 495, 0);
+    toy.tick(2);
+    toy.event('down', 566, 495, 1);
+    toy.tick();
+    toy.event('up', 566, 495, 0);
+    toy.tick(240);
+    const after = toy.drawing();
+    expect(drops(after)).toBe(0);
+    expect(wood(after)).toBeGreaterThan(200);
   });
 
   it('plants another tree when it is asked to', () => {

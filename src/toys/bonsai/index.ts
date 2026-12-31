@@ -1,14 +1,21 @@
-import { TAU, clamp, defineToy, fitCanvas, hexToRgb, mixRgb, rgbToHex } from '@sdk';
+import { TAU, clamp, defineToy, fitCanvas, hexToRgb, mixRgb, rgbToHex, smoothstep } from '@sdk';
 import { LEAF, MAX_DRIFT, SEASONS, SNOW, createFoliage, seasonIndex, type View } from './foliage';
-import { FOOT, TALL, WIDE, paintScene, type Place } from './scene';
+import { FOOT, POT_ASIDE, TALL, WIDE, paintCan, paintScene, type Place } from './scene';
 import { MAX_NODES, SLOTS, createTree } from './tree';
+import { CAN, createWater } from './water';
 
 /** How long the tree has been growing when it is first seen, in seconds. */
 const START = 84;
 /** How near a click has to be to the wood, in CSS pixels. */
 const NEAR = 9;
-/** A press that moves less than this, in CSS pixels, is a cut and not a bend. */
+/** A press that moves less than this, in CSS pixels, is a click and not a drag. */
 const STILL = 8;
+/** How wet the soil is when the tree is first seen: enough for a few minutes. */
+const WATERED = 0.65;
+/** What a press has taken hold of. */
+const NOTHING = 0;
+const WOOD = 1;
+const THE_CAN = 2;
 /** How wide a sweep of the right button takes leaves, in the tree's units. */
 const SWEEP = 0.075;
 /** Seconds for the wall and the window to change with the season. */
@@ -17,6 +24,8 @@ const DAWN = 2.5;
 const BARK = '#35261d';
 const BARK_LIT = '#5f4633';
 const SNOW_WHITE = '#eef3f7';
+const COPPER = '#d48c45';
+const WATER = 'rgba(196, 228, 255, 0.85)';
 
 /** Four tones for each season. In spring the first three are blossom. */
 const LEAVES = [
@@ -37,7 +46,7 @@ export default defineToy({
   id: 'bonsai',
   name: 'Bonsai',
   blurb:
-    'A little tree that never stops growing. Click a branch to snip it, drag to bend it, right-drag to pluck leaves, wheel for the seasons.',
+    'A little tree to keep. Click a branch to snip it, right-click to wire it, drag to bend it, right-drag to pluck leaves. Pour from the can to water it, and turn the wheel for the seasons.',
   author: 'OK Studio',
   tags: ['2d', 'simulation', 'calm'],
   accent: '#9cc77f',
@@ -66,7 +75,7 @@ export default defineToy({
       step: 0.5,
       default: 1,
       unit: 'x',
-      help: 'At nothing the tree stays as you left it.',
+      help: 'A watered tree grows faster than this, and a dry one slower. At nothing it stays as you left it.',
     },
     {
       id: 'breeze',
@@ -103,9 +112,11 @@ export default defineToy({
     const tree = createTree(rng);
     const foliage = createFoliage(tree, rng);
     const season = (): number => seasonIndex(params.str('season'));
+    const water = createWater(rng, POT_ASIDE);
     const plant = (): void => {
       tree.plant(START);
       foliage.settle(season());
+      water.reset(WATERED);
     };
     plant();
 
@@ -127,9 +138,18 @@ export default defineToy({
     };
     paint();
 
+    let grip = NOTHING;
     let held = -1;
     let heldAt = 0;
-    let bent = false;
+    let dragged = false;
+    /** The right button: whether it is down, where it went down, and whether it has moved on. */
+    let rightDown = false;
+    let rightX = 0;
+    let rightY = 0;
+    let swept = false;
+    /** Where the hand that has the can is. */
+    let canX = 0;
+    let canY = 0;
     /** Where a hand with no button down was a tick ago, to tell how fast it passes. */
     let freeX = NaN;
     let freeY = NaN;
@@ -139,6 +159,7 @@ export default defineToy({
 
     params.onAction('plant', () => {
       // Nothing is held or pointed at in a tree that is no longer there.
+      grip = NOTHING;
       held = -1;
       pointed = -1;
       plant();
@@ -150,35 +171,74 @@ export default defineToy({
       if (pointer.pressed) {
         const x = toX(pointer.pressX);
         const y = toY(pointer.pressY);
-        held = tree.hit(x, y, reach);
-        heldAt = tree.where;
-        bent = false;
-        // A click on nothing is a breath across the leaves.
-        if (held < 0) tree.puff(x, y);
+        dragged = false;
+        held = -1;
+        if (water.carried) {
+          // The can was picked up with a click, and the next click sets it down.
+          water.put();
+          grip = NOTHING;
+        } else if (water.over(x, y)) {
+          water.lift();
+          grip = THE_CAN;
+          canX = x;
+          canY = y;
+        } else {
+          held = tree.hit(x, y, reach);
+          heldAt = tree.where;
+          grip = held >= 0 ? WOOD : NOTHING;
+          // A click on nothing is a breath across the leaves.
+          if (held < 0) tree.puff(x, y);
+        }
       }
-      if (stroke.active && stroke.primary && held >= 0) {
+      if (stroke.active && stroke.primary && grip !== NOTHING) {
         const moved = Math.hypot(stroke.toX - pointer.pressX, stroke.toY - pointer.pressY);
-        if (moved > STILL * ctx.dpr) bent = true;
-        if (bent) tree.pull(held, heldAt, toX(stroke.toX), toY(stroke.toY), dt);
+        if (moved > STILL * ctx.dpr) dragged = true;
+        if (grip === WOOD && dragged) tree.pull(held, heldAt, toX(stroke.toX), toY(stroke.toY), dt);
+        if (grip === THE_CAN) {
+          canX = toX(stroke.toX);
+          canY = toY(stroke.toY);
+        }
       }
-      if (stroke.active && stroke.secondary)
-        foliage.pluck(
-          toX(stroke.fromX),
-          toY(stroke.fromY),
-          toX(stroke.toX),
-          toY(stroke.toY),
-          SWEEP,
-        );
-      // The stroke is read first: its last piece comes with the button already up.
-      if (held >= 0 && !pointer.primary) {
-        if (!bent) tree.cut(held, heldAt);
+      // The right button sweeps leaves off once it moves. Until then it may be a click.
+      if (stroke.active && stroke.secondary) {
+        if (!rightDown) {
+          rightDown = true;
+          swept = false;
+          rightX = stroke.fromX;
+          rightY = stroke.fromY;
+        }
+        const from = swept ? stroke.fromX : rightX;
+        const fromY = swept ? stroke.fromY : rightY;
+        if (Math.hypot(stroke.toX - rightX, stroke.toY - rightY) > STILL * ctx.dpr) swept = true;
+        if (swept) foliage.pluck(toX(from), toY(fromY), toX(stroke.toX), toY(stroke.toY), SWEEP);
+      }
+      // A stroke is read first: its last piece comes with the button already up.
+      if (rightDown && !pointer.secondary) {
+        rightDown = false;
+        // A right click on the wood winds wire along that limb, or takes it off.
+        if (!swept) {
+          const on = tree.hit(toX(rightX), toY(rightY), reach);
+          if (on >= 0) tree.wire(on);
+        }
+      }
+      if (grip !== NOTHING && !pointer.primary) {
+        if (grip === WOOD && dragged) tree.release();
+        else if (grip === WOOD) tree.cut(held, heldAt);
+        // A can that was dragged goes home. One that was clicked stays in the hand.
+        else if (dragged) water.put();
+        grip = NOTHING;
         held = -1;
       }
 
-      // Only a hand with nothing held brushes the leaves, and shows where it would cut.
+      // Only a hand with nothing in it brushes the leaves, and shows where it would cut.
       const free = pointer.inside && !pointer.down && !stroke.active;
       pointed = -1;
-      if (free) {
+      if (free && water.carried) {
+        canX = toX(pointer.x);
+        canY = toY(pointer.y);
+        freeX = NaN;
+        freeY = NaN;
+      } else if (free) {
         const x = toX(pointer.x);
         const y = toY(pointer.y);
         if (!Number.isNaN(freeX)) {
@@ -203,8 +263,21 @@ export default defineToy({
         params.set('season', SEASONS[turned]);
       }
       hands(dt);
+      water.step(dt, canX, canY);
+      // Water coming down through the tree shakes what it falls past.
+      if (water.count > 0) {
+        const drop = water.count >> 1;
+        tree.brush(
+          water.dropX[drop],
+          water.dropY[drop],
+          water.dropVx[drop] * 0.6,
+          water.dropVy[drop] * 0.6,
+        );
+      }
       const breeze = params.num('breeze');
-      tree.step(dt, params.num('growth'), breeze, view.floor - 1.9);
+      // A tree in wet soil grows well, and one in dry soil only just.
+      const pace = params.num('growth') * (0.3 + 1.3 * water.moist);
+      tree.step(dt, pace, breeze, view.floor - 1.9);
       foliage.step(dt, season(), breeze, view);
       dawn = Math.min(1, dawn + dt / DAWN);
     };
@@ -239,6 +312,8 @@ export default defineToy({
       const { bx, by, x, y, angle, bend, leafAt, leafTurn, leafSize, leafOut } = tree;
       const colours = layer === 1 ? FRONT : BACK;
       const breeze = params.num('breeze');
+      // In dry soil the leaves hang, the more the drier it is.
+      const limp = smoothstep(0.32, 0.04, water.moist) * 0.6;
       for (let colour = 0; colour < COLOURS; colour++) {
         let k = first[layer * COLOURS + colour];
         if (k < 0) continue;
@@ -249,8 +324,9 @@ export default defineToy({
           const i = (k / SLOTS) | 0;
           const long = LEAF * leafSize[k] * leafOut[k] * place.unit;
           // A leaf shivers more than the twig it is on.
-          const turn =
+          let turn =
             angle[i] + leafTurn[k] + bend[i] * 2 + Math.sin(clock * 2.3 + k * 1.7) * 0.07 * breeze;
+          if (limp > 0) turn -= Math.atan2(Math.cos(turn), -Math.sin(turn)) * limp;
           shape(
             place.x + (bx[i] + (x[i] - bx[i]) * leafAt[k]) * place.unit,
             place.y - (by[i] + (y[i] - by[i]) * leafAt[k]) * place.unit,
@@ -367,6 +443,64 @@ export default defineToy({
       }
     };
 
+    /** The wire, as the turns of it that show on this side of the wood. */
+    const wires = (): void => {
+      const { list, bx, by, angle, radius, foot, length, wired } = tree;
+      const gap = Math.max(3.4 * ctx.dpr, 0.016 * place.unit);
+      c2d.strokeStyle = COPPER;
+      c2d.lineWidth = Math.max(1.1 * ctx.dpr, 0.0045 * place.unit);
+      c2d.lineCap = 'round';
+      c2d.beginPath();
+      for (let q = 0; q < tree.live; q++) {
+        const i = list[q];
+        if (!wired[i]) continue;
+        const long = length[i] * place.unit;
+        const turns = Math.max(1, Math.round(long / gap));
+        const dx = Math.cos(angle[i]);
+        const dy = -Math.sin(angle[i]);
+        const ax = place.x + bx[i] * place.unit;
+        const ay = place.y - by[i] * place.unit;
+        for (let n = 0; n < turns; n++) {
+          const at = (n + 0.5) / turns;
+          const wide = (foot[i] + (radius[i] - foot[i]) * at) * place.unit + 0.7 * ctx.dpr;
+          const cx = ax + dx * long * at;
+          const cy = ay + dy * long * at;
+          // Each turn slants across the limb, as wire wound along it does.
+          const lean = Math.min(gap * 0.3, wide);
+          c2d.moveTo(cx + dy * wide - dx * lean, cy - dx * wide - dy * lean);
+          c2d.lineTo(cx - dy * wide + dx * lean, cy + dx * wide + dy * lean);
+        }
+      }
+      c2d.stroke();
+    };
+
+    const can = (): void => {
+      if (water.count > 0) {
+        c2d.strokeStyle = WATER;
+        c2d.lineWidth = Math.max(1.2 * ctx.dpr, 0.005 * place.unit);
+        c2d.lineCap = 'round';
+        c2d.beginPath();
+        for (let n = 0; n < water.count; n++) {
+          const x = place.x + water.dropX[n] * place.unit;
+          const y = place.y - water.dropY[n] * place.unit;
+          // Each drop is a short streak the way it is going.
+          c2d.moveTo(x, y);
+          c2d.lineTo(
+            x - water.dropVx[n] * 0.03 * place.unit,
+            y + water.dropVy[n] * 0.03 * place.unit,
+          );
+        }
+        c2d.stroke();
+      }
+      paintCan(
+        c2d,
+        place.x + water.x * place.unit,
+        place.y - water.y * place.unit,
+        CAN * place.unit,
+        water.tilt,
+      );
+    };
+
     const footing = (): void => {
       // The rim of the pot again, over what of the foot is below the soil, and moss
       // over where the two meet.
@@ -412,6 +546,23 @@ export default defineToy({
         c2d.globalAlpha = dawn;
       }
       c2d.drawImage(scene, 0, 0);
+      // Wet soil is dark soil. Under snow there is nothing to see of it.
+      const wet = 0.42 * water.moist * (1 - foliage.snow);
+      if (wet > 0.01) {
+        c2d.globalAlpha = wet;
+        c2d.fillStyle = '#0b0705';
+        c2d.beginPath();
+        c2d.ellipse(
+          place.x + POT_ASIDE * place.unit,
+          place.y + 0.025 * place.unit,
+          0.52 * place.unit,
+          0.045 * place.unit,
+          0,
+          Math.PI,
+          TAU,
+        );
+        c2d.fill();
+      }
       c2d.globalAlpha = 1;
 
       const { list, leafSize, leafOut, leafKind, leafTone, leafFront } = tree;
@@ -428,9 +579,11 @@ export default defineToy({
 
       leaves(0);
       wood();
+      wires();
       footing();
       leaves(1);
       air();
+      can();
 
       // A pale mark across the wood where a click would cut it.
       if (pointed >= 0 && tree.loose[pointed] === 0) {

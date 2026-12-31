@@ -51,6 +51,11 @@ const RESTLESS = 3;
 const CONTINUED = 1;
 const BRANCHED = 2;
 
+/** Seconds of growing in which wired wood takes the shape it is held in. */
+const SETTING = 30;
+/** How far a joint can be sprung from its rest, in radians. */
+const LIMBER = 2.6;
+
 const SPRING = 40;
 const DRAG = 6;
 
@@ -99,6 +104,8 @@ export interface Tree {
   readonly leafTone: Uint8Array;
   readonly leafFront: Uint8Array;
   readonly leafKind: Uint8Array;
+  /** 1 where wire is wound round a segment. */
+  readonly wired: Uint8Array;
 
   /** Start again from a seedling, and grow it for this many seconds at once. */
   plant(seconds: number): void;
@@ -115,6 +122,13 @@ export interface Tree {
   pull(node: number, where: number, x: number, y: number, dt: number): void;
   /** Cut a segment through. What is beyond falls, and the stub buds again. */
   cut(node: number, where: number): void;
+  /**
+   * Wind wire along the whole limb a segment is part of, or take it off again.
+   * Says whether it is wired now.
+   */
+  wire(node: number): boolean;
+  /** The hand has let go: wood that no wire holds goes back to how it grew. */
+  release(): void;
 }
 
 export function createTree(rng: Rng): Tree {
@@ -138,6 +152,9 @@ export function createTree(rng: Rng): Tree {
   const wait = new Float32Array(MAX_NODES);
   /** Until a cut end starts to grow again. */
   const pause = new Float32Array(MAX_NODES);
+  /** The turn the wood itself has: what it springs back to when nothing holds it. */
+  const grain = new Float32Array(MAX_NODES);
+  const wired = new Uint8Array(MAX_NODES);
   const vigour = new Float32Array(MAX_NODES);
   const bend = new Float32Array(MAX_NODES);
   const swing = new Float32Array(MAX_NODES);
@@ -216,6 +233,7 @@ export function createTree(rng: Rng): Tree {
     lift[i] = 0;
     wait[i] = rng.range(0.5, 5);
     pause[i] = 0;
+    wired[i] = 0;
     vigour[i] = 1;
     bend[i] = 0;
     swing[i] = 0;
@@ -333,6 +351,7 @@ export function createTree(rng: Rng): Tree {
       stray = rank === 2 ? 0.25 : 0.3;
     }
     turn[j] = around(wish - angle[i]) * hold + rng.range(-stray, stray);
+    grain[j] = turn[j];
     const tip = more[j] === 0;
     leaf(j, rank === 3 ? 6 : rank === 2 || tip ? 4 : rank === 1 && index[j] > 3 ? 1 : 0);
   };
@@ -355,6 +374,7 @@ export function createTree(rng: Rng): Tree {
       lift[j] = lift[i];
       turn[j] = toward * rng.range(0.55, 1);
     }
+    grain[j] = turn[j];
     leaf(j, rank === 3 ? 6 : rank === 2 ? 4 : 0);
   };
 
@@ -474,7 +494,7 @@ export function createTree(rng: Rng): Tree {
           push += soft * near * 16 * (Math.cos(angle[i]) * handVy - Math.sin(angle[i]) * handVx);
       }
       swing[i] += (push - SPRING * bend[i] - DRAG * swing[i]) * dt;
-      bend[i] = clamp(bend[i] + swing[i] * dt, -0.9, 0.9);
+      bend[i] = clamp(bend[i] + swing[i] * dt, -LIMBER, LIMBER);
     }
     handVx = 0;
     handVy = 0;
@@ -524,6 +544,7 @@ export function createTree(rng: Rng): Tree {
     const seed = make(ROOT, 0);
     more[seed] = TRUNK;
     turn[seed] = UP + lean + Math.sin(wind) * 0.5 * sway;
+    grain[seed] = turn[seed];
     full[seed] = LENGTH[0] * rng.range(0.95, 1.1);
     sort();
     pose();
@@ -553,6 +574,50 @@ export function createTree(rng: Rng): Tree {
       }
     }
     return best;
+  };
+
+  /**
+   * Wood held by nothing goes back to its grain. It does not jump there: what it
+   * was bent by becomes a swing, and the spring in the joint takes it home.
+   */
+  const spring = (i: number): void => {
+    const off = turn[i] - grain[i];
+    if (off === 0) return;
+    bend[i] = clamp(bend[i] + off, -LIMBER, LIMBER);
+    turn[i] = grain[i];
+  };
+
+  /** Under wire the grain follows the bend, a little with every season of growth. */
+  const set = (dt: number): void => {
+    const share = 1 - Math.exp(-dt / SETTING);
+    for (let q = 0; q < live; q++) {
+      const i = list[q];
+      if (wired[i] && !loose[i]) grain[i] += (turn[i] - grain[i]) * share;
+    }
+  };
+
+  const release = (): void => {
+    for (let q = 0; q < live; q++) {
+      const i = list[q];
+      if (!wired[i] && !loose[i]) spring(i);
+    }
+  };
+
+  const wire = (node: number): boolean => {
+    if (parent[node] === FREE || loose[node]) return false;
+    // A limb is every segment of one kind in a row: back to where it began, on to its tip.
+    let first = node;
+    while (parent[first] >= 0 && order[parent[first]] === order[first]) first = parent[first];
+    const on = wired[node] ? 0 : 1;
+    for (let i = first; i >= 0;) {
+      wired[i] = on;
+      if (!on) spring(i);
+      let next = -1;
+      for (let k = kidStart[i]; k < kidStart[i] + kids[i]; k++)
+        if (order[kidList[k]] === order[i]) next = kidList[k];
+      i = next;
+    }
+    return on === 1;
   };
 
   const pull = (node: number, at: number, hx: number, hy: number, dt: number): void => {
@@ -598,6 +663,7 @@ export function createTree(rng: Rng): Tree {
     length[off] = length[node] * (1 - share);
     full[off] = length[off];
     radius[off] = radius[node];
+    wired[off] = wired[node];
     bend[off] = 0;
     for (let s = 0; s < SLOTS; s++) {
       const k = node * SLOTS + s;
@@ -675,9 +741,13 @@ export function createTree(rng: Rng): Tree {
     leafTone,
     leafFront,
     leafKind,
+    wired,
     plant,
     step(dt, pace, breeze, floor) {
-      if (pace > 0) grow(dt * pace);
+      if (pace > 0) {
+        grow(dt * pace);
+        set(dt * pace);
+      }
       thicken(dt * Math.max(pace, 0.2));
       blow(dt, breeze);
       fall(dt, floor);
@@ -706,5 +776,7 @@ export function createTree(rng: Rng): Tree {
     },
     pull,
     cut,
+    wire,
+    release,
   };
 }
