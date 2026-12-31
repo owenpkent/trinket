@@ -129,6 +129,8 @@ export interface Tree {
    * Says whether it is wired now.
    */
   wire(node: number): boolean;
+  /** Let go of the wood: whatever was bent with no wire on it springs back to where it grew. */
+  relax(): void;
   /** Remember the tree as it is now, to go back to. Only the last few are remembered. */
   keep(): void;
   /** Go back to the tree as it was last remembered. False if nothing is. */
@@ -800,6 +802,13 @@ export function createTree(rng: Rng): Tree {
     }
   };
 
+  const relax = (): void => {
+    for (let q = 0; q < live; q++) {
+      const i = list[q];
+      if (!wired[i] && !loose[i]) spring(i);
+    }
+  };
+
   const wire = (node: number): boolean => {
     if (parent[node] === FREE || loose[node]) return false;
     // A limb is every segment of one kind in a row: back to where it began, on to its tip.
@@ -1075,6 +1084,7 @@ export function createTree(rng: Rng): Tree {
     pull,
     cut,
     wire,
+    relax,
     mark,
     keep,
     undo,

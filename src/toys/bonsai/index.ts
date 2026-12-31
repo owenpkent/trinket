@@ -259,6 +259,8 @@ export default defineToy({
     /** How long the can still has to pour, and how far shut the shears have snapped. */
     let splash = 0;
     let snip = 0;
+    /** How brightly the coil on the table glows, after bare wood has sprung back. */
+    let hint = 0;
     let clock = 0;
     /** Where the shears and the wire are, and how far each is off the table, 0 to 1. */
     const toolX = new Float32Array(HOME_X);
@@ -361,10 +363,13 @@ export default defineToy({
       if (stroke.active && stroke.primary && grip !== NOTHING) {
         const moved = Math.hypot(stroke.toX - pointer.pressX, stroke.toY - pointer.pressY);
         if (grip === WOOD && !dragged && moved > STILL * ctx.dpr) {
-          // Wood is bound as it is bent, so that it stays where it is put. The wire
-          // comes off by itself once the tree has grown into its new shape.
-          tree.keep();
-          if (!tree.wired[held]) tree.wire(held);
+          // Only wire keeps a bend. With the coil in the hand the wood is bound as it
+          // is bent, and wood that is bound already stays where any hand puts it.
+          // Bare wood gives under the hand and springs back when it is let go.
+          if (tool === COIL || tree.wired[held]) {
+            tree.keep();
+            if (!tree.wired[held]) tree.wire(held);
+          }
           dragged = true;
         }
         if (grip === WOOD && dragged) tree.pull(held, heldAt, handX, handY, dt);
@@ -376,6 +381,11 @@ export default defineToy({
         if (grip === WOOD && !dragged && tool === COIL) {
           tree.keep();
           tree.wire(held);
+        }
+        if (grip === WOOD && dragged && !tree.wired[held]) {
+          // It did not stay: the coil on the table glows, to say what would keep it.
+          tree.relax();
+          hint = 1;
         }
         grip = NOTHING;
         held = -1;
@@ -430,6 +440,7 @@ export default defineToy({
         toolUp[n] += ((mine ? 1 : 0) - toolUp[n]) * quick;
       }
       snip = Math.max(0, snip - dt * 4.5);
+      hint = tool === COIL ? 0 : Math.max(0, hint - dt * 0.45);
 
       if (grip === WOOD) point('grabbing');
       else if (tool === SHEARS || tool === COIL)
@@ -883,6 +894,22 @@ export default defineToy({
             c2d.fill();
           }
         }
+      }
+      if (hint > 0) {
+        c2d.globalAlpha = Math.min(1, hint * 2) * (0.65 + 0.35 * Math.sin(hint * 14));
+        c2d.fillStyle = 'rgba(240, 168, 92, 0.5)';
+        c2d.beginPath();
+        c2d.ellipse(
+          px(HOME_X[1]),
+          py(TABLE + 0.05),
+          0.13 * place.unit,
+          0.11 * place.unit,
+          0,
+          0,
+          TAU,
+        );
+        c2d.fill();
+        c2d.globalAlpha = 1;
       }
       const up = toolUp[0];
       paintShears(

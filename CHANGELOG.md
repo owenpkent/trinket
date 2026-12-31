@@ -26,11 +26,13 @@ All notable changes to this project are documented here. The format follows
   of copper wire and a watering can. Click one to pick it up, click the tree
   to use it, and click the table to put it down (another tool, or the other
   button, does as well). An empty hand cuts nothing: a drag bends the limb it
-  holds, a twig at once and a trunk in a long curve, and binds it with wire
-  as it goes, so that it stays where it is put. Once the tree has grown into
+  holds, a twig at once and a trunk in a long curve, and bare wood springs
+  back when it is let go. It takes wire to shape a tree: a click with the
+  coil winds wire along a limb, a drag with it binds the limb as it bends,
+  and bound wood stays where any hand puts it. Once the tree has grown into
   its new shape, in a year or so, the wire comes off by itself. Taken off
-  sooner, with a click of the coil, the wood springs back. The shears cut
-  where they click: what is beyond falls in one piece, and the stub buds
+  sooner, with another click of the coil, the wood springs back. The shears
+  cut where they click: what is beyond falls in one piece, and the stub buds
   again in a hurry. Swept through the leaves, they trim those. The can is
   carried upright and pours while the button is held. A watered tree grows
   several times as fast as one in dry soil, whose leaves hang, and nothing

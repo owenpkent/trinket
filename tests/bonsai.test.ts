@@ -203,6 +203,25 @@ describe('the tree', () => {
     expect(limb()).toEqual([]);
   });
 
+  it('springs back when bare wood is let go: only wire keeps a bend', () => {
+    const { tree } = grown(7, 300);
+    const bough = furthest(tree);
+    const [x, y] = bendUp(tree, bough);
+    tree.relax();
+    live(tree, 10, 0);
+    expect(tree.x[bough]).toBeCloseTo(x, 3);
+    expect(tree.y[bough]).toBeCloseTo(y, 3);
+
+    // Under wire the same bend stays when the hand lets go.
+    tree.wire(bough);
+    bendUp(tree, bough);
+    const [bentX, bentY] = [tree.x[bough], tree.y[bough]];
+    tree.relax();
+    live(tree, 10, 0);
+    expect(tree.x[bough]).toBeCloseTo(bentX, 3);
+    expect(tree.y[bough]).toBeCloseTo(bentY, 3);
+  });
+
   it('goes back when its wire is taken off too soon, and keeps its shape once the wood has set', () => {
     const early = grown(7, 300).tree;
     const bough = furthest(early);
@@ -909,9 +928,8 @@ describe('the bonsai under a hand', () => {
       else click(toy, TRUNK);
       const after = later(toy);
       expect(wood(after)).toBeGreaterThanOrEqual(standing);
-      // A drag binds what it bends, so that it stays. A click does nothing.
-      if (dragged) expect(wire(after)).toBeGreaterThan(10);
-      else expect(wire(after)).toBe(0);
+      // And binds nothing: it takes the coil to wind wire on.
+      expect(wire(after)).toBe(0);
       vi.unstubAllGlobals();
     }
   });
@@ -1013,21 +1031,29 @@ describe('the bonsai under a hand', () => {
     expect(wire(later(toy, 2))).toBe(0);
   });
 
-  it('binds a bough as it bends it, and the wire comes off by itself in a year or two', () => {
-    for (const coil of [false, true]) {
-      const toy = open({ time: 0 });
-      toy.tick(10);
-      if (coil) click(toy, COIL);
-      drag(toy, BOUGH, [BOUGH[0], BOUGH[1] - 80]);
-      if (coil) click(toy, TABLE);
-      expect(wire(later(toy))).toBeGreaterThan(3);
-      toy.event('move', 550, 330, 0);
-      toy.wheel(8);
-      toy.tick(900);
-      expect(wire(toy.drawing())).toBe(0);
-      expect(toy.drawing()).not.toContain('NaN');
-      vi.unstubAllGlobals();
-    }
+  it('needs the coil to bind a bough as it bends it, and the wire comes off by itself in a year or two', () => {
+    const GLOW = 'fillStyle=rgba(240, 168, 92, 0.5)';
+    const toy = open({ time: 0 });
+    toy.tick(10);
+    // An empty hand bends it and binds nothing, and the coil glows to say what would.
+    drag(toy, BOUGH, [BOUGH[0], BOUGH[1] - 80]);
+    toy.tick(5);
+    expect(toy.drawing()).toContain(GLOW);
+    expect(wire(later(toy))).toBe(0);
+    expect(toy.drawing()).not.toContain(GLOW);
+
+    click(toy, COIL);
+    drag(toy, BOUGH, [BOUGH[0], BOUGH[1] - 80]);
+    click(toy, TABLE);
+    expect(wire(later(toy))).toBeGreaterThan(3);
+    // Wood that is bound already can be bent on by an empty hand, and keeps its wire.
+    drag(toy, [BOUGH[0], BOUGH[1] - 80], [BOUGH[0], BOUGH[1] - 110]);
+    expect(wire(later(toy))).toBeGreaterThan(3);
+    toy.event('move', 550, 330, 0);
+    toy.wheel(8);
+    toy.tick(900);
+    expect(wire(toy.drawing())).toBe(0);
+    expect(toy.drawing()).not.toContain('NaN');
   });
 
   it('carries the can upright, pours while the button is held, and the soil dries again', () => {
