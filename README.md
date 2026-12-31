@@ -80,7 +80,11 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
   </tr>
   <tr>
     <td width="50%"><img src="docs/media/tessellation-penrose.png" alt="Tessellation, as Penrose rhombs" /></td>
-    <td width="50%"></td>
+    <td width="50%"><img src="docs/media/jellyfish.png" alt="Jellyfish, just after a touch" /></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/jellyfish-abyss.png" alt="Jellyfish, in the abyss" /></td>
+    <td width="50%"><img src="docs/media/jellyfish-lagoon.png" alt="Jellyfish, in a lagoon" /></td>
   </tr>
 </table>
 
@@ -105,6 +109,7 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
 | **Liquid Light**    | Dyed oil and water over a lamp, as at a 1960s concert. Stir it, pour from a bottle, press the glass.     |
 | **Ant Farm**        | A colony digs sand between two panes. Draw a tunnel and they dig it, click to feed, right-drag to pour.  |
 | **Aquarium**        | A planted tank of tropical fish. Click to feed them, right-click to tap the glass, wheel for the lamp.   |
+| **Jellyfish**       | A bloom of jellyfish in dark water. Stir a current, click to light them, or let them hear the music.     |
 | **Clouds**          | A sky to sculpt: wisps high up, heaps lower, mist on the hills. Hold to puff, hold on for rain.          |
 | **Murmuration**     | Thousands of starlings that fold and turn as one. They follow the cursor; click or hold to be the hawk.  |
 | **Growing Maze**    | A maze that carves itself. Drag to carve, click to pour water through it, right-drag to wall it up.      |

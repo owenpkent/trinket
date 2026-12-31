@@ -9,6 +9,7 @@ import fallingSand from '../src/toys/falling-sand';
 import ferrofluid from '../src/toys/ferrofluid';
 import growingMaze from '../src/toys/growing-maze';
 import hourglasses from '../src/toys/hourglasses';
+import jellyfish from '../src/toys/jellyfish';
 import kaleidoscope from '../src/toys/kaleidoscope';
 import lavaLamp from '../src/toys/lava-lamp';
 import liquidLight from '../src/toys/liquid-light';
@@ -101,6 +102,7 @@ const cases: Case[] = [
   // Poured in the open air, where there is room for it.
   { name: 'Ant Farm', toy: antFarm, at: [500, 130], way: [60, 0], buttons: [RIGHT] },
   { name: 'Aquarium', toy: aquarium, at: [500, 300], way: [60, 0], buttons: [LEFT, RIGHT] },
+  { name: 'Jellyfish', toy: jellyfish, at: [500, 300], way: [60, 0], buttons: [LEFT, RIGHT] },
   { name: 'Ripple Pool', toy: ripplePool, at: [500, 300], way: [60, 0], buttons: [LEFT, RIGHT] },
   { name: 'Clouds', toy: clouds, at: [500, 300], way: [60, 0], buttons: [LEFT, RIGHT] },
   {

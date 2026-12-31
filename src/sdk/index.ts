@@ -50,6 +50,8 @@ export type { FullscreenShader, RenderPair, RenderTarget, TargetFormat, TargetOp
 export { buildRampLut, hexToRgb, mixRgb, packRgba, rgbToHex } from './color';
 export { TAU, clamp, damp, lerp, remap, smoothstep, wrap } from './math';
 export { audio, setSound, setVolume } from './sound';
+export { bandPower, createHearing, listen } from './listen';
+export type { Ear, EarState, Hearing } from './listen';
 export {
   alongPassage,
   beyond,
