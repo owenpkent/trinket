@@ -18,6 +18,7 @@ import murmuration from '../src/toys/murmuration';
 import newtonsCradle from '../src/toys/newtons-cradle';
 import ripplePool from '../src/toys/ripple-pool';
 import sandTable from '../src/toys/sand-table';
+import spinArt from '../src/toys/spin-art';
 import spinner from '../src/toys/spinner';
 import swirl from '../src/toys/swirl';
 import tessellation from '../src/toys/tessellation';
@@ -86,6 +87,7 @@ const cases: Case[] = [
     buttons: [LEFT],
   },
   { name: 'Spiro Gears', toy: drawingGears, at: [700, 250], way: [40, 60], buttons: [LEFT] },
+  { name: 'Spin Art', toy: spinArt, at: [650, 390], way: [60, 30], buttons: [LEFT, RIGHT] },
   { name: 'Bubble Wrap', toy: bubbleWrap, at: [500, 300], way: [200, 0], buttons: [LEFT] },
   {
     name: 'Kaleidoscope',
