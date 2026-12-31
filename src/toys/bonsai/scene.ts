@@ -19,6 +19,9 @@ export const TALL = 2.3;
 /** How far the tree's foot is above the bottom of that space. */
 export const FOOT = 0.52;
 
+/** The top of the table, below the tree's foot. */
+export const TABLE = -0.4;
+
 /** How far the pot stands to one side of the trunk. */
 export const POT_ASIDE = 0.05;
 
@@ -49,7 +52,7 @@ export function paintScene(
 ): void {
   const { x, y, unit } = place;
   const look = LOOKS[season] ?? LOOKS[1];
-  const table = y + 0.4 * unit;
+  const table = y - TABLE * unit;
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.globalAlpha = 1;
   c.globalCompositeOperation = 'source-over';
@@ -231,5 +234,105 @@ export function paintCan(
   c.fill();
   c.fillStyle = '#7a4420';
   c.fillRect(-0.66 * s, -0.63 * s, 1.32 * s, 0.11 * s);
+  c.restore();
+}
+
+/** The two halves of the shears, and the turns of wire in the coil. */
+const HALVES = [1, -1];
+const RINGS = [1, 0.82, 0.64];
+
+/**
+ * The shears, with the ends of their blades at x, y and the rest of them going
+ * off the way of `turn`. `open` is how far apart the blades are, 0 to 1, and
+ * `lying` how nearly they are flat on the table, where they are seen edge on.
+ */
+export function paintShears(
+  c: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  turn: number,
+  open: number,
+  lying: number,
+): void {
+  const s = size;
+  c.save();
+  c.translate(x, y);
+  c.scale(1, 1 - 0.45 * lying);
+  c.rotate(turn);
+  c.lineCap = 'round';
+  for (const half of HALVES) {
+    c.save();
+    // Each half turns about the rivet, and its blade is across from its handle.
+    c.translate(0.95 * s, 0);
+    c.rotate(half * open * 0.2);
+    // Red handles: black ones would be lost on a dark table.
+    c.strokeStyle = half < 0 ? '#d0583f' : '#9a3b2b';
+    c.lineWidth = 0.14 * s;
+    c.beginPath();
+    c.moveTo(0, 0);
+    c.lineTo(0.38 * s, half * 0.1 * s);
+    c.stroke();
+    c.beginPath();
+    c.ellipse(0.95 * s, half * 0.36 * s, 0.6 * s, 0.27 * s, half * 0.12, 0, Math.PI * 2);
+    c.stroke();
+    c.fillStyle = half < 0 ? '#d9dee3' : '#9199a1';
+    c.beginPath();
+    c.moveTo(0.12 * s, -half * 0.15 * s);
+    c.lineTo(-0.95 * s, 0);
+    c.lineTo(0.12 * s, half * 0.04 * s);
+    c.closePath();
+    c.fill();
+    c.restore();
+  }
+  c.fillStyle = '#6d737c';
+  c.beginPath();
+  c.arc(0.95 * s, 0, 0.075 * s, 0, Math.PI * 2);
+  c.fill();
+  c.restore();
+}
+
+/**
+ * The coil of wire, with its middle at x, y. `lying` is how nearly it is flat on
+ * the table, and its loose end reaches `out` of the way to a hand up and to the left.
+ */
+export function paintCoil(
+  c: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  lying: number,
+  out: number,
+): void {
+  const s = size;
+  c.save();
+  c.translate(x, y);
+  c.scale(1, 1 - 0.5 * lying);
+  c.lineCap = 'round';
+  c.lineWidth = 0.13 * s;
+  c.strokeStyle = '#8a4f22';
+  c.beginPath();
+  for (const ring of RINGS) {
+    c.moveTo(ring * s, 0);
+    c.arc(0, 0, ring * s, 0, Math.PI * 2);
+  }
+  c.stroke();
+  // Lit from the left, like everything else on the table.
+  c.strokeStyle = '#e8ad6c';
+  c.lineWidth = 0.07 * s;
+  c.beginPath();
+  for (const ring of RINGS) {
+    c.moveTo(-ring * s * 0.98, -ring * s * 0.2);
+    c.arc(0, 0, ring * s, Math.PI * 1.06, Math.PI * 1.55);
+  }
+  c.stroke();
+  // The loose end, which is what goes round the wood.
+  const far = (0.95 + 0.82 * out) * s;
+  c.strokeStyle = '#d9914a';
+  c.lineWidth = 0.1 * s;
+  c.beginPath();
+  c.moveTo(-0.7 * s, -0.7 * s);
+  c.quadraticCurveTo(-0.75 * far, -1.05 * far, -far, -far);
+  c.stroke();
   c.restore();
 }

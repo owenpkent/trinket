@@ -33,20 +33,25 @@ const LENGTH = [0.1, 0.075, 0.08, 0.058];
 /** Each segment after it is this much of the one before. */
 const SHORTER = [0.95, 0.96, 0.9, 0.9];
 /**
- * Segments in a trunk, after the first. They are short, and so are a branch's, so
- * that a bend is a curve and not a row of corners.
+ * Segments in a trunk, after the first: no two trees have the same number. They are
+ * short, and so are a branch's, so that a bend is a curve and not a row of corners.
  */
-const TRUNK = 18;
-/** The joints a pull on one segment is shared among, from there toward the foot. */
-const CHAIN = 10;
+const TRUNK_LEAST = 14;
+const TRUNK_MOST = 21;
+/** The most joints one pull is shared among. */
+const CHAIN = 48;
+/** How far a joint can be bent from its grain, in radians. */
+const SUPPLE = 1;
 /** Growth stops at these edges, so that the tree stays in its picture. */
 const REACH = 1.32;
 const CEILING = 1.7;
 
 /** Segments kept back from growth. */
 const ROOM = 48;
-/** Seconds between one twig and the next taking it into its head to grow on. */
-const RESTLESS = 3;
+/** Seconds between one part of a grown tree and the next taking it into its head to grow. */
+const RESTLESS = 2.5;
+/** A grown tree stops budding from old wood at this many segments, and only its twigs grow on. */
+const BUSHY = 1000;
 
 const CONTINUED = 1;
 const BRANCHED = 2;
@@ -115,8 +120,11 @@ export interface Tree {
   brush(x: number, y: number, vx: number, vy: number): void;
   /** A breath of air from a place. */
   puff(x: number, y: number): void;
-  /** The segment at a place, or -1. `where` is then how far along it, 0 to 1. */
-  hit(x: number, y: number, reach: number): number;
+  /**
+   * The segment at a place, or -1. `where` is then how far along it, 0 to 1. With
+   * `prefer`, thicker kinds of limb win over thinner ones that are this much nearer.
+   */
+  hit(x: number, y: number, reach: number, prefer?: number): number;
   readonly where: number;
   /** Bend the wood so that this place on a segment goes toward the hand. */
   pull(node: number, where: number, x: number, y: number, dt: number): void;
@@ -127,9 +135,26 @@ export interface Tree {
    * Says whether it is wired now.
    */
   wire(node: number): boolean;
+  /** Whether a pull on a segment would bend any wood that wire holds, and so would last. */
+  holds(node: number): boolean;
+  /** Remember the tree as it is now, to go back to. Only the last few are remembered. */
+  keep(): void;
+  /** Go back to the tree as it was last remembered. False if nothing is. */
+  undo(): boolean;
+  /** How many times `undo` would still do something. */
+  readonly undos: number;
+  /** Mark the limb a segment is part of, and nothing else. -1 marks nothing. */
+  mark(node: number): void;
+  readonly marked: Uint8Array;
   /** The hand has let go: wood that no wire holds goes back to how it grew. */
   release(): void;
 }
+
+/** How many things done to the tree can be taken back, one after another. */
+export const UNDOS = 8;
+/** The numbers kept with each, besides the lists. */
+const KEPT = 13;
+type Numbers = Float32Array | Int32Array | Uint16Array | Uint8Array | Int8Array;
 
 export function createTree(rng: Rng): Tree {
   const parent = new Int32Array(MAX_NODES).fill(FREE);
@@ -155,6 +180,15 @@ export function createTree(rng: Rng): Tree {
   /** The turn the wood itself has: what it springs back to when nothing holds it. */
   const grain = new Float32Array(MAX_NODES);
   const wired = new Uint8Array(MAX_NODES);
+  const marked = new Uint8Array(MAX_NODES);
+  /** Whether it is to put out a shoot, and how many segments back the last one was. */
+  const fertile = new Uint8Array(MAX_NODES);
+  const gap = new Uint8Array(MAX_NODES);
+  /** A pull, worked out along its chain of joints before any of them is moved. */
+  const chain = new Int32Array(CHAIN);
+  const chainTurn = new Float32Array(CHAIN);
+  const chainX = new Float32Array(CHAIN);
+  const chainY = new Float32Array(CHAIN);
   const vigour = new Float32Array(MAX_NODES);
   const bend = new Float32Array(MAX_NODES);
   const swing = new Float32Array(MAX_NODES);
@@ -201,13 +235,81 @@ export function createTree(rng: Rng): Tree {
   const pieceSpin = new Float32Array(MAX_PIECES);
   const pieceAge = new Float32Array(MAX_PIECES);
 
-  /** This tree's own way of winding, and of leaning. */
+  /** Everything that makes the tree what it is, and room to keep all of it as it was. */
+  const state: Numbers[] = [
+    parent,
+    order,
+    index,
+    more,
+    done,
+    side,
+    hand,
+    turn,
+    length,
+    full,
+    radius,
+    foot,
+    lift,
+    wait,
+    pause,
+    grain,
+    wired,
+    fertile,
+    gap,
+    vigour,
+    bend,
+    swing,
+    phase,
+    loose,
+    piece,
+    leafAt,
+    leafTurn,
+    leafSize,
+    leafOut,
+    leafWait,
+    leafWhen,
+    leafLuck,
+    leafTone,
+    leafFront,
+    leafKind,
+    list,
+    kids,
+    kidStart,
+    kidNext,
+    kidList,
+    spare,
+    going,
+    pieceNode,
+    pieceX,
+    pieceY,
+    pieceVx,
+    pieceVy,
+    pieceAngle,
+    pieceSpin,
+    pieceAge,
+  ];
+  const kept = state.map(
+    (now) => new (now.constructor as new (size: number) => Numbers)(now.length * UNDOS),
+  );
+  const keptNumbers = new Float64Array(UNDOS * KEPT);
+  let keeps = 0;
+  let keepAt = 0;
+
+  /** This tree's own way of winding and of leaning, how tall it means to be, and how far it has wandered. */
   let wind = 0;
   let sway = 1;
   let lean = 0;
+  let curl = 0.5;
+  let wave = 0.6;
+  let tall = TRUNK_MOST;
+  let wander = 0;
+  /** Boughs to the right, less boughs to the left. */
+  let lopsided = 0;
   let clock = 0;
   let urge = 0;
   let where = 0;
+  let heldX = 0;
+  let heldY = 0;
   let handX = 0;
   let handY = 0;
   let handVx = 0;
@@ -231,7 +333,10 @@ export function createTree(rng: Rng): Tree {
     radius[i] = 0;
     foot[i] = 0;
     lift[i] = 0;
-    wait[i] = rng.range(0.5, 5);
+    // Some shoots come at once and some are a long time coming.
+    wait[i] = rng.range(0.4, 3) * (rng.next() < 0.3 ? 3.5 : 1);
+    fertile[i] = 0;
+    gap[i] = 0;
     pause[i] = 0;
     wired[i] = 0;
     vigour[i] = 1;
@@ -325,33 +430,40 @@ export function createTree(rng: Rng): Tree {
     if (j < 0) return;
     index[j] = index[i] + 1;
     more[j] = more[i] - 1;
-    // Shoots come from alternate sides. The trunk and the branches put one out at every
-    // other segment, so theirs changes sides half as often.
-    side[j] = rank < 2 && index[j] % 2 === 1 ? side[i] : -side[i];
+    // Shoots mostly come from alternate sides, and now and then twice from the same.
+    side[j] = rng.next() < 0.22 ? side[i] : -side[i];
     hand[j] = hand[i];
     lift[j] = lift[i];
     vigour[j] = Math.max(1, vigour[i] * 0.97);
-    full[j] = LENGTH[rank] * SHORTER[rank] ** index[j] * rng.range(0.85, 1.15);
+    full[j] = LENGTH[rank] * SHORTER[rank] ** index[j] * rng.range(0.7, 1.3);
     // New wood goes where this kind of limb wants to go, whichever way the old was bent.
     let wish: number;
     let hold: number;
     let stray: number;
     if (rank === 0) {
-      wish = UP + lean + Math.sin(index[j] * 0.6 + wind) * 0.5 * sway;
+      wander = clamp(wander + rng.range(-0.11, 0.11), -0.32, 0.32);
+      wish = UP + lean + wander + Math.sin(index[j] * wave + wind) * curl * sway;
       hold = 1;
-      stray = 0.05;
+      stray = 0.06;
     } else if (rank === 1) {
-      const rise = lift[i] + Math.sin(index[j] * 0.7 + phase[i]) * 0.22;
+      const rise = lift[i] + Math.sin(index[j] * 0.7 + phase[i]) * 0.26;
       wish = hand[i] > 0 ? rise : Math.PI - rise;
       hold = 0.4;
-      stray = 0.08;
+      stray = 0.11;
     } else {
       wish = UP - hand[i] * (rank === 2 ? 0.85 : 0.3);
-      hold = rank === 2 ? 0.35 : 0.4;
-      stray = rank === 2 ? 0.25 : 0.3;
+      hold = rank === 2 ? 0.32 : 0.36;
+      stray = rank === 2 ? 0.3 : 0.36;
     }
-    turn[j] = around(wish - angle[i]) * hold + rng.range(-stray, stray);
+    // Now and then a limb takes a sharp turn for no reason at all, as they do.
+    const kink = rng.next() < 0.06 ? 3 : 1;
+    turn[j] = around(wish - angle[i]) * hold + rng.range(-stray, stray) * kink;
     grain[j] = turn[j];
+    // Whether this one puts out a shoot is chance, but a limb is never bare for long.
+    const from = rank === 0 ? 3 : rank === 1 ? 2 : 0;
+    const chance = rank === 0 ? 0.42 : rank === 1 ? 0.5 : 0.8;
+    fertile[j] = index[j] >= from && (rng.next() < chance || gap[i] >= 2) ? 1 : 0;
+    gap[j] = fertile[j] || index[j] < from ? 0 : gap[i] + 1;
     const tip = more[j] === 0;
     leaf(j, rank === 3 ? 6 : rank === 2 || tip ? 4 : rank === 1 && index[j] > 3 ? 1 : 0);
   };
@@ -364,45 +476,86 @@ export function createTree(rng: Rng): Tree {
     more[j] = segments;
     hand[j] = order[i] === 0 ? toward : hand[i];
     vigour[j] = Math.max(1, vigour[i] * 0.97);
-    full[j] = LENGTH[rank] * rng.range(0.85, 1.15);
+    full[j] = LENGTH[rank] * rng.range(0.7, 1.3);
+    fertile[j] = rank === 2 && rng.next() < 0.8 ? 1 : 0;
     if (rank === 1) {
-      // A branch leaves the trunk level, low down, and reaches up near the top.
-      const high = index[i] / TRUNK;
-      lift[j] = -0.14 + 0.62 * high + rng.range(-0.08, 0.08);
+      // A branch leaves the trunk level, low down, and reaches up near the top. Mostly.
+      const high = index[i] / tall;
+      lift[j] = -0.2 + 0.7 * high + rng.range(-0.2, 0.2);
       turn[j] = around((toward > 0 ? lift[j] : Math.PI - lift[j]) - angle[i]);
+      lopsided += toward;
     } else {
       lift[j] = lift[i];
-      turn[j] = toward * rng.range(0.55, 1);
+      turn[j] = toward * rng.range(0.45, 1.1);
     }
     grain[j] = turn[j];
     leaf(j, rank === 3 ? 6 : rank === 2 ? 4 : 0);
   };
+
+  /** Which side of the trunk the next bough comes from: either, but never three more on one. */
+  const boughSide = (i: number): number =>
+    lopsided >= 2
+      ? -1
+      : lopsided <= -2
+        ? 1
+        : rng.next() < 0.7
+          ? -Math.sign(lopsided) || side[i]
+          : side[i];
 
   /** What a finished segment puts out from its side. */
   const branch = (i: number): void => {
     const rank = order[i];
     const tip = more[i] === 0;
     if (rank === 0) {
-      const high = index[i] / TRUNK;
+      const high = index[i] / tall;
       if (tip) {
         // The crown: no leader, only what a branch would carry.
-        shoot(i, 1, 3);
-        shoot(i, -1, 3);
-      } else if (index[i] >= 4 && index[i] % 2 === 0) {
-        shoot(i, side[i], Math.round(12 - 9 * high) + rng.int(0, 3));
+        shoot(i, 1, rng.int(2, 5));
+        shoot(i, -1, rng.int(2, 5));
+      } else if (fertile[i]) {
+        // Long below and short above, give or take a good deal.
+        const long = (12 - 9 * high) * rng.range(0.55, 1.35);
+        shoot(i, boughSide(i), Math.max(2, Math.round(long)));
       }
       return;
     }
     if (rank === 3) return;
     if (tip) {
-      shoot(i, 1, rank === 1 ? 2 : 1);
-      shoot(i, -1, rank === 1 ? 2 : 1);
+      shoot(i, 1, rank === 1 ? rng.int(1, 4) : rng.int(0, 2));
+      shoot(i, -1, rank === 1 ? rng.int(1, 4) : rng.int(0, 2));
       return;
     }
-    if (rank === 1 && (index[i] < 2 || index[i] % 2 === 1)) return;
+    if (!fertile[i]) return;
     // A pad of leaves is flat below and domed above: what points down stays short.
     const down = Math.sin(angle[i] + side[i] * 0.8) < -0.15;
-    shoot(i, side[i], down ? 0 : rng.int(1, rank === 1 ? 4 : 3));
+    shoot(i, side[i], down ? 0 : rng.int(0, rank === 1 ? 5 : 3));
+  };
+
+  /**
+   * A tree left alone does not stay as it was trained. Now and then something on
+   * it grows that was finished: a twig goes on, straight up, or old wood buds.
+   */
+  const stir = (): void => {
+    const i = list[rng.int(0, live)];
+    const rank = order[i];
+    const chance = rng.next();
+    const toward = rng.next() < 0.5 ? 1 : -1;
+    const long = rng.int(0, 3);
+    const idle = (done[i] & CONTINUED) !== 0 && (done[i] & BRANCHED) !== 0;
+    if (loose[i] || !idle || length[i] < full[i]) return;
+    if (rank === 3) {
+      if (more[i] === 0 && kids[i] === 0) {
+        more[i] = 1 + long;
+        done[i] &= ~CONTINUED;
+      }
+      return;
+    }
+    if (live > BUSHY || kids[i] > 2) return;
+    const inside = Math.abs(x[i]) < REACH && y[i] < CEILING && y[i] > 0.04;
+    if (!inside) return;
+    // Old wood buds less readily the older and thicker it is.
+    if (rank === 0 ? index[i] >= 2 && chance < 0.12 : chance < 0.5)
+      shoot(i, rank === 0 ? boughSide(i) : toward, rank === 0 ? 2 + long * 2 : long);
   };
 
   const grow = (dt: number): void => {
@@ -434,17 +587,11 @@ export function createTree(rng: Rng): Tree {
         }
       }
     }
-    // A tree left alone does not stay as it was trained. Now and then a finished twig
-    // grows on, straight up, and goes on until it is cut or runs out of room.
+    if (stale) sort();
     urge += dt;
     while (urge > RESTLESS) {
       urge -= RESTLESS;
-      const i = list[rng.int(0, live)];
-      const idle = (done[i] & CONTINUED) !== 0 && kids[i] === 0 && length[i] >= full[i];
-      if (!loose[i] && order[i] === 3 && more[i] === 0 && idle) {
-        more[i] = rng.int(1, 3);
-        done[i] &= ~CONTINUED;
-      }
+      stir();
     }
     if (stale) sort();
   };
@@ -533,6 +680,7 @@ export function createTree(rng: Rng): Tree {
 
   const plant = (seconds: number): void => {
     parent.fill(FREE);
+    keeps = 0;
     piece.fill(-1);
     pieceNode.fill(-1);
     top = 0;
@@ -540,10 +688,16 @@ export function createTree(rng: Rng): Tree {
     urge = 0;
     wind = rng.range(0, Math.PI * 2);
     sway = rng.next() < 0.5 ? 1 : -1;
-    lean = rng.range(-0.1, 0.1);
+    // Some trunks wind a good deal and some hardly, in long curves or short ones.
+    lean = rng.range(-0.26, 0.26);
+    curl = rng.range(0.22, 0.75);
+    wave = rng.range(0.38, 0.85);
+    tall = rng.int(TRUNK_LEAST, TRUNK_MOST + 1);
+    wander = 0;
+    lopsided = 0;
     const seed = make(ROOT, 0);
-    more[seed] = TRUNK;
-    turn[seed] = UP + lean + Math.sin(wind) * 0.5 * sway;
+    more[seed] = tall;
+    turn[seed] = UP + lean * 0.5 + Math.sin(wind) * curl * 0.6 * sway;
     grain[seed] = turn[seed];
     full[seed] = LENGTH[0] * rng.range(0.95, 1.1);
     sort();
@@ -556,9 +710,9 @@ export function createTree(rng: Rng): Tree {
     }
   };
 
-  const hit = (px: number, py: number, reach: number): number => {
+  const hit = (px: number, py: number, reach: number, prefer = 0): number => {
     let best = -1;
-    let least = reach;
+    let least = Infinity;
     for (let q = 0; q < live; q++) {
       const i = list[q];
       if (loose[i] || length[i] < 0.004) continue;
@@ -567,8 +721,9 @@ export function createTree(rng: Rng): Tree {
       const along = clamp(((px - bx[i]) * ax + (py - by[i]) * ay) / (ax * ax + ay * ay), 0, 1);
       const thick = foot[i] + (radius[i] - foot[i]) * along;
       const far = Math.hypot(px - bx[i] - ax * along, py - by[i] - ay * along) - thick;
-      if (far < least) {
-        least = far;
+      // Within reach at all, and then the nearest, with thick wood given a start.
+      if (far < reach && far + order[i] * prefer < least) {
+        least = far + order[i] * prefer;
         best = i;
         where = along;
       }
@@ -620,26 +775,130 @@ export function createTree(rng: Rng): Tree {
     return on === 1;
   };
 
+  /**
+   * The joints a pull on a segment is shared among: back from it to where its bough
+   * leaves the trunk, or down the trunk to the foot. Says how many, nearest first.
+   */
+  const reach = (node: number): number => {
+    let n = 0;
+    for (let j = node; j >= 0 && n < CHAIN; j = parent[j]) {
+      chain[n++] = j;
+      const p = parent[j];
+      // The trunk does not give to a pull on a bough: only to one on itself.
+      if (p >= 0 && order[p] === 0 && order[j] !== 0) break;
+    }
+    return n;
+  };
+
+  /** Where the joints of the chain are with these turns, and the place that is held. */
+  const lay = (n: number, at: number): void => {
+    const base = chain[n - 1];
+    // What the base grows out of stays where it is, sway and all.
+    let facing = angle[base] - turn[base] - bend[base];
+    let px = bx[base];
+    let py = by[base];
+    for (let k = n - 1; k >= 0; k--) {
+      chainX[k] = px;
+      chainY[k] = py;
+      facing += chainTurn[k];
+      const long = length[chain[k]] * (k === 0 ? at : 1);
+      px += Math.cos(facing) * long;
+      py += Math.sin(facing) * long;
+    }
+    heldX = px;
+    heldY = py;
+  };
+
   const pull = (node: number, at: number, hx: number, hy: number, dt: number): void => {
     if (parent[node] === FREE || loose[node]) return;
-    const gx = bx[node] + (x[node] - bx[node]) * at;
-    const gy = by[node] + (y[node] - by[node]) * at;
-    // Thin wood takes most of a bend, and thick wood gives slowly.
-    let ease = 0;
-    for (let j = node, n = 0; j >= 0 && n < CHAIN; j = parent[j], n++)
-      ease += 1 / (radius[j] * radius[j] + 1e-6);
-    const speed = (1 - Math.exp(-12 * dt)) * clamp(0.012 / (radius[node] + 1e-4), 0.12, 1);
-    for (let j = node, n = 0; j >= 0 && n < CHAIN; j = parent[j], n++) {
-      const px = gx - bx[j];
-      const py = gy - by[j];
-      const qx = hx - bx[j];
-      const qy = hy - by[j];
-      if (px * px + py * py < 1e-6 || qx * qx + qy * qy < 1e-6) continue;
-      const off = Math.atan2(px * qy - py * qx, px * qx + py * qy);
-      const share = 1 / (radius[j] * radius[j] + 1e-6) / ease;
-      const next = turn[j] + off * speed * share;
-      // The trunk stays out of the soil, and no joint folds back on itself.
-      turn[j] = parent[j] < 0 ? clamp(next, UP - 1.15, UP + 1.15) : clamp(next, -2.3, 2.3);
+    const n = reach(node);
+    let thin = Infinity;
+    for (let k = 0; k < n; k++) {
+      chainTurn[k] = turn[chain[k]];
+      thin = Math.min(thin, radius[chain[k]]);
+    }
+    // Each joint in turn swings the held place toward the hand, a few times over, so
+    // that the limb comes round in one curve. The thin end gives a little more.
+    for (let pass = 0; pass < 6; pass++) {
+      for (let k = 0; k < n; k++) {
+        lay(n, at);
+        const px = heldX - chainX[k];
+        const py = heldY - chainY[k];
+        const qx = hx - chainX[k];
+        const qy = hy - chainY[k];
+        if (px * px + py * py < 1e-7 || qx * qx + qy * qy < 1e-7) continue;
+        const j = chain[k];
+        const off = Math.atan2(px * qy - py * qx, px * qx + py * qy);
+        const soft = 0.5 * Math.sqrt((thin + 1e-4) / (radius[j] + 1e-4));
+        const next = chainTurn[k] + off * soft;
+        // No joint is bent further than wood bends, and the trunk stays out of the soil.
+        // Thick wood less than thin: a trunk comes round in a long curve, and not at its foot.
+        const most = SUPPLE * clamp(TWIG / (radius[j] + 1e-4), 0.05, 1) * (parent[j] < 0 ? 0.5 : 1);
+        const turned = clamp(next, grain[j] - most, grain[j] + most);
+        chainTurn[k] = parent[j] < 0 ? clamp(turned, UP - 1.15, UP + 1.15) : turned;
+      }
+    }
+    // The hand has the limb at once if it is a twig, and after a moment if it is a trunk.
+    const quick = clamp(0.25 / (radius[node] + 1e-4), 9, 30);
+    const share = 1 - Math.exp(-quick * dt);
+    for (let k = 0; k < n; k++) turn[chain[k]] += (chainTurn[k] - turn[chain[k]]) * share;
+  };
+
+  const holds = (node: number): boolean => {
+    const n = reach(node);
+    for (let k = 0; k < n; k++) if (wired[chain[k]]) return true;
+    return false;
+  };
+
+  const keep = (): void => {
+    for (let k = 0; k < state.length; k++) kept[k].set(state[k], keepAt * state[k].length);
+    keptNumbers.set(
+      [spares, top, live, wind, sway, lean, curl, wave, tall, wander, lopsided, clock, urge],
+      keepAt * KEPT,
+    );
+    keepAt = (keepAt + 1) % UNDOS;
+    keeps = Math.min(UNDOS, keeps + 1);
+  };
+
+  const undo = (): boolean => {
+    if (keeps === 0) return false;
+    keeps--;
+    keepAt = (keepAt + UNDOS - 1) % UNDOS;
+    for (let k = 0; k < state.length; k++) {
+      const size = state[k].length;
+      state[k].set(kept[k].subarray(keepAt * size, (keepAt + 1) * size));
+    }
+    const n = keepAt * KEPT;
+    spares = keptNumbers[n];
+    top = keptNumbers[n + 1];
+    live = keptNumbers[n + 2];
+    wind = keptNumbers[n + 3];
+    sway = keptNumbers[n + 4];
+    lean = keptNumbers[n + 5];
+    curl = keptNumbers[n + 6];
+    wave = keptNumbers[n + 7];
+    tall = keptNumbers[n + 8];
+    wander = keptNumbers[n + 9];
+    lopsided = keptNumbers[n + 10];
+    clock = keptNumbers[n + 11];
+    urge = keptNumbers[n + 12];
+    stale = false;
+    marked.fill(0);
+    pose();
+    return true;
+  };
+
+  const mark = (node: number): void => {
+    marked.fill(0, 0, top);
+    if (node < 0 || parent[node] === FREE || loose[node]) return;
+    let first = node;
+    while (parent[first] >= 0 && order[parent[first]] === order[first]) first = parent[first];
+    for (let i = first; i >= 0;) {
+      marked[i] = 1;
+      let next = -1;
+      for (let k = kidStart[i]; k < kidStart[i] + kids[i]; k++)
+        if (order[kidList[k]] === order[i]) next = kidList[k];
+      i = next;
     }
   };
 
@@ -742,6 +1001,7 @@ export function createTree(rng: Rng): Tree {
     leafFront,
     leafKind,
     wired,
+    marked,
     plant,
     step(dt, pace, breeze, floor) {
       if (pace > 0) {
@@ -777,6 +1037,13 @@ export function createTree(rng: Rng): Tree {
     pull,
     cut,
     wire,
+    mark,
+    holds,
+    keep,
+    undo,
+    get undos() {
+      return keeps;
+    },
     release,
   };
 }

@@ -1,23 +1,51 @@
 import { TAU, clamp, defineToy, fitCanvas, hexToRgb, mixRgb, rgbToHex, smoothstep } from '@sdk';
 import { LEAF, MAX_DRIFT, SEASONS, SNOW, createFoliage, seasonIndex, type View } from './foliage';
-import { FOOT, POT_ASIDE, TALL, WIDE, paintCan, paintScene, type Place } from './scene';
+import {
+  FOOT,
+  POT_ASIDE,
+  TABLE,
+  TALL,
+  WIDE,
+  paintCan,
+  paintCoil,
+  paintScene,
+  paintShears,
+  type Place,
+} from './scene';
 import { MAX_NODES, SLOTS, createTree } from './tree';
 import { CAN, createWater } from './water';
 
 /** How long the tree has been growing when it is first seen, in seconds. */
 const START = 84;
-/** How near a click has to be to the wood, in CSS pixels. */
+/** How near the shears have to be to the wood to cut it, in CSS pixels. */
 const NEAR = 9;
+/** A hand, or the wire, takes hold from further off, and of thick wood before thin. */
+const GRASP = 16;
+const THICK_FIRST = 0.2;
 /** A press that moves less than this, in CSS pixels, is a click and not a drag. */
 const STILL = 8;
 /** How wet the soil is when the tree is first seen: enough for a few minutes. */
 const WATERED = 0.65;
+/** What is in the hand. The first two lie on the table, and the can stands on it. */
+const EMPTY = 0;
+const SHEARS = 1;
+const COIL = 2;
+const THE_CAN = 3;
 /** What a press has taken hold of. */
 const NOTHING = 0;
 const WOOD = 1;
-const THE_CAN = 2;
-/** How wide a sweep of the right button takes leaves, in the tree's units. */
+const TRIM = 2;
+const POUR = 3;
+/** Where the shears and the wire lie, in the tree's units, and how big they are. */
+const LIE_X = [-1.4, -0.92];
+const LIE_Y = TABLE - 0.07;
+const TOOL = 0.12;
+/** How the shears are held: their blades at the hand and the rest down and to the right. */
+const HELD = 0.7;
+/** How wide a sweep of the shears takes leaves, in the tree's units. */
 const SWEEP = 0.075;
+/** A click with the can pours for this long, in seconds. Holding the button pours on. */
+const SPLASH = 0.8;
 /** Seconds for the wall and the window to change with the season. */
 const DAWN = 2.5;
 
@@ -46,7 +74,7 @@ export default defineToy({
   id: 'bonsai',
   name: 'Bonsai',
   blurb:
-    'A little tree to keep. Click a branch to snip it, right-click to wire it, drag to bend it, right-drag to pluck leaves. Pour from the can to water it, and turn the wheel for the seasons.',
+    'A little tree to keep. Drag a branch to bend it. The shears, the wire and the watering can are on the table: click one to pick it up, click the tree to use it, and click the table to put it down. Turn the wheel for the seasons.',
   author: 'OK Studio',
   tags: ['2d', 'simulation', 'calm'],
   accent: '#9cc77f',
@@ -88,6 +116,7 @@ export default defineToy({
       unit: 'x',
     },
     { id: 'pot', type: 'color', label: 'Pot', default: '#3b6f78' },
+    { id: 'undo', type: 'action', label: 'Undo' },
     { id: 'plant', type: 'action', label: 'New tree' },
   ],
   setup(ctx) {
@@ -108,6 +137,8 @@ export default defineToy({
     measure();
     const toX = (x: number): number => (x - place.x) / place.unit;
     const toY = (y: number): number => (place.y - y) / place.unit;
+    const px = (x: number): number => place.x + x * place.unit;
+    const py = (y: number): number => place.y - y * place.unit;
 
     const tree = createTree(rng);
     const foliage = createFoliage(tree, rng);
@@ -138,109 +169,147 @@ export default defineToy({
     };
     paint();
 
+    let tool = EMPTY;
     let grip = NOTHING;
     let held = -1;
     let heldAt = 0;
     let dragged = false;
-    /** The right button: whether it is down, where it went down, and whether it has moved on. */
     let rightDown = false;
-    let rightX = 0;
-    let rightY = 0;
-    let swept = false;
-    /** Where the hand that has the can is. */
-    let canX = 0;
-    let canY = 0;
+    /** Where the hand was last seen, in the tree's units. */
+    let handX = 0;
+    let handY = 0;
     /** Where a hand with no button down was a tick ago, to tell how fast it passes. */
     let freeX = NaN;
     let freeY = NaN;
+    /** The wood the hand is over, and the tool on the table that it is over. */
     let pointed = -1;
     let pointedAt = 0;
+    let over = EMPTY;
+    let marking = false;
+    /** How long the can still has to pour, and how far shut the shears have snapped. */
+    let splash = 0;
+    let snip = 0;
     let clock = 0;
+    /** Where the shears and the wire are, and how far each is off the table, 0 to 1. */
+    const toolX = new Float32Array(LIE_X);
+    const toolY = new Float32Array([LIE_Y, LIE_Y]);
+    const toolUp = new Float32Array(2);
+
+    /** The tool that lies or stands at a place on the table, in the hand or not. */
+    const toolAt = (x: number, y: number): number => {
+      if (water.over(x, y)) return THE_CAN;
+      if (y > TABLE + 0.05 || y < TABLE - 0.2) return EMPTY;
+      if (x > LIE_X[0] - 0.05 && x < LIE_X[0] + 0.33) return SHEARS;
+      if (Math.abs(x - LIE_X[1]) < 0.15) return COIL;
+      return EMPTY;
+    };
+
+    /** Put down what is in the hand, and take this up. */
+    const take = (which: number): void => {
+      if (tool === THE_CAN) water.put();
+      if (which === THE_CAN) water.lift();
+      tool = which;
+      splash = 0;
+    };
 
     params.onAction('plant', () => {
       // Nothing is held or pointed at in a tree that is no longer there.
       grip = NOTHING;
       held = -1;
       pointed = -1;
+      take(EMPTY);
       plant();
+    });
+
+    params.onAction('undo', () => {
+      // The last cut, wire or bend that stayed, taken back. A hand on the wood lets go.
+      if (!tree.undo()) return;
+      grip = NOTHING;
+      held = -1;
+      pointed = -1;
     });
 
     const hands = (dt: number): void => {
       const { stroke } = pointer;
-      const reach = (NEAR * ctx.dpr) / place.unit;
+      const near = (NEAR * ctx.dpr) / place.unit;
+      const grasp = (GRASP * ctx.dpr) / place.unit;
       if (pointer.pressed) {
         const x = toX(pointer.pressX);
         const y = toY(pointer.pressY);
+        const on = toolAt(x, y);
+        handX = x;
+        handY = y;
         dragged = false;
         held = -1;
-        if (water.carried) {
-          // The can was picked up with a click, and the next click sets it down.
-          water.put();
-          grip = NOTHING;
-        } else if (water.over(x, y)) {
-          water.lift();
-          grip = THE_CAN;
-          canX = x;
-          canY = y;
+        grip = NOTHING;
+        if (on !== EMPTY || (tool !== EMPTY && y < TABLE)) {
+          // A press on a tool takes it up, in place of any other. One on the table,
+          // or on where the tool in the hand came from, puts that down.
+          take(on === tool ? EMPTY : on);
+        } else if (tool === SHEARS) {
+          const at = tree.hit(x, y, near);
+          if (at >= 0 && tree.loose[at] === 0) {
+            const along = tree.where;
+            tree.keep();
+            tree.cut(at, along);
+            snip = 1;
+          } else {
+            // Not on the wood: they go through the leaves, and take those.
+            grip = TRIM;
+          }
+        } else if (tool === THE_CAN) {
+          grip = POUR;
+          splash = SPLASH;
         } else {
-          held = tree.hit(x, y, reach);
+          held = tree.hit(x, y, grasp, grasp * THICK_FIRST);
           heldAt = tree.where;
-          grip = held >= 0 ? WOOD : NOTHING;
+          if (held >= 0 && tree.loose[held] === 0) grip = WOOD;
           // A click on nothing is a breath across the leaves.
-          if (held < 0) tree.puff(x, y);
+          else tree.puff(x, y);
         }
+      }
+      if (stroke.active) {
+        handX = toX(stroke.toX);
+        handY = toY(stroke.toY);
       }
       if (stroke.active && stroke.primary && grip !== NOTHING) {
         const moved = Math.hypot(stroke.toX - pointer.pressX, stroke.toY - pointer.pressY);
-        if (moved > STILL * ctx.dpr) dragged = true;
-        if (grip === WOOD && dragged) tree.pull(held, heldAt, toX(stroke.toX), toY(stroke.toY), dt);
-        if (grip === THE_CAN) {
-          canX = toX(stroke.toX);
-          canY = toY(stroke.toY);
+        if (grip === WOOD && !dragged && moved > STILL * ctx.dpr) {
+          // A bend that will stay is one that can be taken back.
+          if (tool === COIL || tree.holds(held)) tree.keep();
+          dragged = true;
         }
-      }
-      // The right button sweeps leaves off once it moves. Until then it may be a click.
-      if (stroke.active && stroke.secondary) {
-        if (!rightDown) {
-          rightDown = true;
-          swept = false;
-          rightX = stroke.fromX;
-          rightY = stroke.fromY;
+        if (grip === WOOD && dragged) {
+          // Wood bent with the wire in the hand is bound as it goes, and so it stays.
+          if (tool === COIL && !tree.wired[held]) tree.wire(held);
+          tree.pull(held, heldAt, handX, handY, dt);
         }
-        const from = swept ? stroke.fromX : rightX;
-        const fromY = swept ? stroke.fromY : rightY;
-        if (Math.hypot(stroke.toX - rightX, stroke.toY - rightY) > STILL * ctx.dpr) swept = true;
-        if (swept) foliage.pluck(toX(from), toY(fromY), toX(stroke.toX), toY(stroke.toY), SWEEP);
+        if (grip === TRIM) foliage.pluck(toX(stroke.fromX), toY(stroke.fromY), handX, handY, SWEEP);
       }
       // A stroke is read first: its last piece comes with the button already up.
-      if (rightDown && !pointer.secondary) {
-        rightDown = false;
-        // A right click on the wood winds wire along that limb, or takes it off.
-        if (!swept) {
-          const on = tree.hit(toX(rightX), toY(rightY), reach);
-          if (on >= 0) tree.wire(on);
-        }
-      }
       if (grip !== NOTHING && !pointer.primary) {
         if (grip === WOOD && dragged) tree.release();
-        else if (grip === WOOD) tree.cut(held, heldAt);
-        // A can that was dragged goes home. One that was clicked stays in the hand.
-        else if (dragged) water.put();
+        // A click with the wire winds it along that limb, or takes it off.
+        else if (grip === WOOD && tool === COIL) {
+          tree.keep();
+          tree.wire(held);
+        }
         grip = NOTHING;
         held = -1;
       }
+      // The other button puts down whatever is in the hand, from anywhere.
+      const right = pointer.secondary || (stroke.active && stroke.secondary);
+      if (right && !rightDown && grip === NOTHING) take(EMPTY);
+      rightDown = right;
 
-      // Only a hand with nothing in it brushes the leaves, and shows where it would cut.
       const free = pointer.inside && !pointer.down && !stroke.active;
       pointed = -1;
-      if (free && water.carried) {
-        canX = toX(pointer.x);
-        canY = toY(pointer.y);
-        freeX = NaN;
-        freeY = NaN;
-      } else if (free) {
+      over = EMPTY;
+      if (free) {
         const x = toX(pointer.x);
         const y = toY(pointer.y);
+        handX = x;
+        handY = y;
         if (!Number.isNaN(freeX)) {
           const vx = clamp((x - freeX) / dt, -4, 4);
           const vy = clamp((y - freeY) / dt, -4, 4);
@@ -248,12 +317,35 @@ export default defineToy({
         }
         freeX = x;
         freeY = y;
-        pointed = tree.hit(x, y, reach);
-        pointedAt = tree.where;
+        over = toolAt(x, y);
+        // What the next press would be on: where the shears would cut, what a hand would hold.
+        if (over === EMPTY && tool !== THE_CAN) {
+          pointed =
+            tool === SHEARS ? tree.hit(x, y, near) : tree.hit(x, y, grasp, grasp * THICK_FIRST);
+          pointedAt = tree.where;
+        }
       } else {
         freeX = NaN;
         freeY = NaN;
       }
+      // With the wire in the hand, the whole limb it would go along is shown.
+      if (tool === COIL || marking) {
+        marking = tool === COIL && pointed >= 0;
+        tree.mark(marking ? pointed : -1);
+      }
+
+      // The shears and the wire go to the hand that has them, and home when it lets go.
+      const quick = 1 - Math.exp(-18 * dt);
+      for (let n = 0; n < 2; n++) {
+        const mine = tool === n + 1;
+        // One that the hand is over rises a little, to be taken.
+        const rise = !mine && over === n + 1 ? 0.022 : 0;
+        toolX[n] += ((mine ? handX : LIE_X[n]) - toolX[n]) * quick;
+        toolY[n] += ((mine ? handY : LIE_Y + rise) - toolY[n]) * quick;
+        toolUp[n] += ((mine ? 1 : 0) - toolUp[n]) * quick;
+      }
+      snip = Math.max(0, snip - dt * 4.5);
+      splash = Math.max(0, splash - dt);
     };
 
     const update = (dt: number): void => {
@@ -263,7 +355,7 @@ export default defineToy({
         params.set('season', SEASONS[turned]);
       }
       hands(dt);
-      water.step(dt, canX, canY);
+      water.step(dt, handX, handY, tool === THE_CAN && (grip === POUR || splash > 0));
       // Water coming down through the tree shakes what it falls past.
       if (water.count > 0) {
         const drop = water.count >> 1;
@@ -501,6 +593,86 @@ export default defineToy({
       );
     };
 
+    /** The limb the wire would go along, or come off, as a glow along it. */
+    const limb = (): void => {
+      if (!marking) return;
+      const { list, bx, by, x, y, radius, marked, wired } = tree;
+      // Copper for wire that would go on, and pale for wire that would come off.
+      c2d.strokeStyle = wired[pointed] ? 'rgba(255, 248, 235, 0.3)' : 'rgba(240, 168, 92, 0.42)';
+      c2d.lineCap = 'round';
+      for (let q = 0; q < tree.live; q++) {
+        const i = list[q];
+        if (!marked[i]) continue;
+        c2d.lineWidth = radius[i] * 2 * place.unit + 7 * ctx.dpr;
+        c2d.beginPath();
+        c2d.moveTo(place.x + bx[i] * place.unit, place.y - by[i] * place.unit);
+        c2d.lineTo(place.x + x[i] * place.unit, place.y - y[i] * place.unit);
+        c2d.stroke();
+      }
+    };
+
+    /** The shears and the wire, on the table or in the hand, and where a tool was taken from. */
+    const tools = (): void => {
+      const s = TOOL * place.unit;
+      // A soft light under a tool the hand is over, and a ring where one is missing.
+      if (over !== EMPTY || tool !== EMPTY) {
+        c2d.lineWidth = 1.2 * ctx.dpr;
+        for (let n = 1; n <= 3; n++) {
+          if (n !== over && n !== tool) continue;
+          const x = n === THE_CAN ? 1.16 : LIE_X[n - 1] + (n === SHEARS ? 0.15 : 0);
+          c2d.beginPath();
+          c2d.ellipse(
+            px(x),
+            py(n === THE_CAN ? TABLE - 0.012 : LIE_Y),
+            0.15 * place.unit,
+            0.04 * place.unit,
+            0,
+            0,
+            TAU,
+          );
+          if (n === tool) {
+            c2d.strokeStyle = 'rgba(255, 240, 215, 0.3)';
+            c2d.stroke();
+          } else {
+            c2d.fillStyle = 'rgba(255, 236, 200, 0.16)';
+            c2d.fill();
+          }
+        }
+      }
+      const up = toolUp[0];
+      paintShears(c2d, px(toolX[0]), py(toolY[0]), s, HELD * up, up * (1 - snip), 1 - up);
+      const off = 1.25 * s * toolUp[1];
+      paintCoil(c2d, px(toolX[1]) + off, py(toolY[1]) + off, s, 1 - toolUp[1], toolUp[1]);
+    };
+
+    /** What the next press would do to the wood, drawn on the wood. */
+    const mark = (): void => {
+      const i = grip === WOOD ? held : pointed;
+      if (i < 0 || tree.loose[i] !== 0 || tool === COIL) return;
+      const at = grip === WOOD ? heldAt : pointedAt;
+      const thick = (tree.foot[i] + (tree.radius[i] - tree.foot[i]) * at) * place.unit;
+      const x = place.x + (tree.bx[i] + (tree.x[i] - tree.bx[i]) * at) * place.unit;
+      const y = place.y - (tree.by[i] + (tree.y[i] - tree.by[i]) * at) * place.unit;
+      c2d.strokeStyle = 'rgba(255, 248, 235, 0.85)';
+      c2d.lineWidth = 1.5 * ctx.dpr;
+      c2d.lineCap = 'round';
+      c2d.beginPath();
+      if (tool === SHEARS) {
+        // A pale line across the wood where the shears would cut it.
+        const half = thick + 4 * ctx.dpr;
+        const nx = Math.sin(tree.angle[i]);
+        const ny = Math.cos(tree.angle[i]);
+        c2d.moveTo(x - nx * half, y - ny * half);
+        c2d.lineTo(x + nx * half, y + ny * half);
+      } else {
+        // A ring round it where a hand would take hold, and where it has.
+        const r = thick + 4.5 * ctx.dpr;
+        c2d.moveTo(x + r, y);
+        c2d.arc(x, y, r, 0, TAU);
+      }
+      c2d.stroke();
+    };
+
     const footing = (): void => {
       // The rim of the pot again, over what of the foot is below the soil, and moss
       // over where the two meet.
@@ -580,29 +752,13 @@ export default defineToy({
       leaves(0);
       wood();
       wires();
+      limb();
       footing();
       leaves(1);
       air();
       can();
-
-      // A pale mark across the wood where a click would cut it.
-      if (pointed >= 0 && tree.loose[pointed] === 0) {
-        const i = pointed;
-        const at = pointedAt;
-        const thick = (tree.foot[i] + (tree.radius[i] - tree.foot[i]) * at) * place.unit;
-        const half = thick + 4 * ctx.dpr;
-        const x = place.x + (tree.bx[i] + (tree.x[i] - tree.bx[i]) * at) * place.unit;
-        const y = place.y - (tree.by[i] + (tree.y[i] - tree.by[i]) * at) * place.unit;
-        const nx = Math.sin(tree.angle[i]);
-        const ny = Math.cos(tree.angle[i]);
-        c2d.strokeStyle = 'rgba(255, 248, 235, 0.85)';
-        c2d.lineWidth = 1.5 * ctx.dpr;
-        c2d.lineCap = 'round';
-        c2d.beginPath();
-        c2d.moveTo(x - nx * half, y - ny * half);
-        c2d.lineTo(x + nx * half, y + ny * half);
-        c2d.stroke();
-      }
+      tools();
+      mark();
     };
 
     return {

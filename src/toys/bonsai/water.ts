@@ -44,12 +44,15 @@ export interface Water {
   readonly dropY: Float32Array;
   readonly dropVx: Float32Array;
   readonly dropVy: Float32Array;
-  /** Whether a place is on the can. */
+  /** Whether a place is on the can where it stands on the table, or on where it stood. */
   over(x: number, y: number): boolean;
   lift(): void;
   put(): void;
-  /** One tick. While the can is carried, the end of its spout goes to the hand. */
-  step(dt: number, handX: number, handY: number): void;
+  /**
+   * One tick. While the can is carried it stays by the hand, and while it is
+   * told to pour it tips until the end of its spout is where the hand is.
+   */
+  step(dt: number, handX: number, handY: number, pour: boolean): void;
   /** Start again: the can at home, nothing in the air, the soil as wet as this. */
   reset(moist: number): void;
 }
@@ -68,7 +71,7 @@ export function createWater(rng: Rng, potX: number): Water {
   let carried = false;
   let flow = 0;
 
-  const step = (dt: number, handX: number, handY: number): void => {
+  const step = (dt: number, handX: number, handY: number, pour: boolean): void => {
     const wasX = x;
     const wasY = y;
     const near = 1 - Math.exp(-16 * dt);
@@ -78,7 +81,7 @@ export function createWater(rng: Rng, potX: number): Water {
     const arrived = Math.hypot(toX - x, toY - y) < 0.25;
     x += (toX - x) * near;
     y += (toY - y) * near;
-    tilt += ((carried && arrived ? POUR : 0) - tilt) * (1 - Math.exp(-7 * dt));
+    tilt += ((carried && pour && arrived ? POUR : 0) - tilt) * (1 - Math.exp(-7 * dt));
 
     // It pours once it is tipped far enough, and not a drop before.
     if (carried && tilt > POUR * 0.7) flow += dt * FLOW;
@@ -143,8 +146,12 @@ export function createWater(rng: Rng, potX: number): Water {
     dropY,
     dropVx,
     dropVy,
-    // The body and the handle. The spout is too thin to ask anyone to press.
-    over: (px, py) => px > x - 0.8 * CAN && px < x + 1.35 * CAN && Math.abs(py - y) < 0.8 * CAN,
+    // All of it and a little round it: it is there to be picked up.
+    over: (px, py) =>
+      px > HOME_X - 2 * CAN &&
+      px < HOME_X + 1.5 * CAN &&
+      py > HOME_Y - 1.3 * CAN &&
+      py < HOME_Y + CAN,
     lift() {
       carried = true;
     },

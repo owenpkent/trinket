@@ -9,23 +9,29 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - **Bonsai**: a little tree in a glazed pot before a round window, in leaf and
-  still growing when it opens. Click a branch and it is cut where you clicked:
-  what is beyond falls in one piece, and the stub buds again in a hurry. Drag
-  and the wood bends, slowly in the trunk and at once in a twig, and springs
-  back with a swing when it is let go. Right-click a limb to wind copper wire
-  along it, and again to take it off: wired wood holds the bend it is given,
-  and once it has grown a while under the wire it keeps the shape without it.
-  A watering can stands on the table. Drag it over the tree, or click it to
-  carry it with no button held, and it pours from where the cursor is. A
-  watered tree grows several times as fast as one in dry soil, whose leaves
-  hang, and nothing dies of it. Sweep the right button across the leaves and
-  they come off and flutter down, then grow back. The wheel turns the seasons,
+  still growing when it opens. Its tools are on the table: a pair of shears, a
+  coil of copper wire and a watering can. Click one to pick it up, click the
+  tree to use it, and click the table to put it down (another tool, or the
+  other button, does as well). An empty hand cuts nothing: a drag bends the
+  wood, a twig at once and a trunk in a long slow curve, and it springs back
+  with a swing when it is let go. The shears cut where they click: what is
+  beyond falls in one piece, and the stub buds again in a hurry. Swept through
+  the leaves, they trim those. The wire winds along the limb it clicks, and
+  comes off for another click. Wood bent with the wire in the hand is bound as
+  it goes, so it stays, and once it has grown a while under the wire it keeps
+  the shape without it. The can is carried upright and pours while the button
+  is held, or a splash for a click. A watered tree grows several times as fast
+  as one in dry soil, whose leaves hang, and nothing dies of it. A ring, a
+  line or a glow on the wood shows what the next press would take hold of,
+  cut or bind. **Undo** takes back the last cut, wire or bend, eight deep. No
+  two trees are alike: each has its own height, lean and winding, boughs come
+  from either side at uneven heights and lengths, and old wood buds again now
+  and then, so **New tree** is worth pressing. The wheel turns the seasons,
   round and round: blossom, full leaf, autumn colour that lets go a few leaves
-  at a time, and a bare tree with snow lying along its branches. A hand passing
-  with no button down shivers the twigs, and a click on nothing is a breath of
-  air. Left alone it does not stay as it was trained: now and then a finished
-  twig grows on. Cut at the foot, the whole tree comes down and a new one grows
-  on the old stump, which keeps its thickness.
+  at a time, and a bare tree with snow lying along its branches. A hand
+  passing with no button down shivers the twigs, and a click on nothing is a
+  breath of air. Cut at the foot, the whole tree comes down and a new one
+  grows on the old stump, which keeps its thickness.
 - **Swirl**: a slow spiral in a porthole, drawing inward. Look into the middle,
   then click: it stops dead, and the still picture seems to swirl on. Drag
   turns it, a throw coasts back to its own pace, and the wheel winds the arms
