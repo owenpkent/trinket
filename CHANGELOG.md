@@ -8,6 +8,22 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Hyperflake**: a snow crystal that lies in four, six or eight dimensions,
+  and the shadow it casts on the screen. It has six arms in each of two, three
+  or four planes that are all at right angles to one another, and an arm
+  branches within its own plane and out into another. Moving the cursor turns
+  the whole crystal through the dimensions the screen does not have: the
+  middle of the window shows the first plane alone, further out the others
+  come in one after another, and going round the middle swings their branches
+  like vanes. Because every plane is turned together, the shadow is a
+  six-sided flake from every view, which `tests/hyperflake.test.ts` checks.
+  Each plane has a colour of its own, and what lies out of the screen is drawn
+  fainter and softer. A click melts it and grows another, the wheel spins it
+  (never fast enough to flicker), and left alone it drifts. A press that moves
+  is not a click, so on a touch screen it can be steered and kept. It is the
+  first toy to draw geometry of its own on the graphics chip: one strip for
+  each of up to 41,000 segments, placed there for the view of the moment. It
+  makes no sound.
 - **Swirl**: a slow spiral in a porthole, drawing inward. Look into the middle,
   then click: it stops dead, and the still picture seems to swirl on. Drag
   turns it, a throw coasts back to its own pace, and the wheel winds the arms

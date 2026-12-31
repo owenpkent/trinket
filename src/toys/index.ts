@@ -9,6 +9,7 @@ import fallingSand from './falling-sand';
 import ferrofluid from './ferrofluid';
 import growingMaze from './growing-maze';
 import hourglasses from './hourglasses';
+import hyperflake from './hyperflake';
 import kaleidoscope from './kaleidoscope';
 import lavaLamp from './lava-lamp';
 import liquidLight from './liquid-light';
@@ -44,6 +45,7 @@ for (const toy of [
   drawingGears,
   kaleidoscope,
   tessellation,
+  hyperflake,
   liquidLight,
   antFarm,
   aquarium,
