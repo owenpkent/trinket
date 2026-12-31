@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ToyDefinition } from '../src/sdk/types';
 import antFarm from '../src/toys/ant-farm';
 import aquarium from '../src/toys/aquarium';
+import bonsai from '../src/toys/bonsai';
 import bubbleWrap from '../src/toys/bubble-wrap';
 import clouds from '../src/toys/clouds';
 import drawingGears from '../src/toys/drawing-gears';
@@ -101,6 +102,8 @@ const cases: Case[] = [
   // Poured in the open air, where there is room for it.
   { name: 'Ant Farm', toy: antFarm, at: [500, 130], way: [60, 0], buttons: [RIGHT] },
   { name: 'Aquarium', toy: aquarium, at: [500, 300], way: [60, 0], buttons: [LEFT, RIGHT] },
+  // An empty hand: the shears, the wire and the can are picked up with a click, not dragged.
+  { name: 'Bonsai, the trunk', toy: bonsai, at: [551, 514], way: [60, 0], buttons: [LEFT] },
   { name: 'Ripple Pool', toy: ripplePool, at: [500, 300], way: [60, 0], buttons: [LEFT, RIGHT] },
   { name: 'Clouds', toy: clouds, at: [500, 300], way: [60, 0], buttons: [LEFT, RIGHT] },
   {

@@ -8,6 +8,40 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Bonsai**: a little tree to keep as the years go by, in a glazed pot
+  before a round window. Time passes on its own: a year is eighty seconds,
+  the seasons turn, the tree puts on a flush of growth in spring and next to
+  none in winter, and a tag on the wall counts its years. The wheel winds
+  time on, a season to the notch, as a time-lapse, and choosing a season
+  winds on to it. **Time** sets how fast the years go, and at nothing time
+  waits for the wheel. It opens as an old tree, in its thirteenth year, and
+  **New tree** plants a seedling to raise from the soil. A tree looks its
+  age: over ten years the bark furrows, the foot spreads into roots over the
+  soil with moss between them, and a dead snag bleaches on the trunk. There
+  are four kinds: a cherry that blossoms, a low wide maple with leaves like
+  hands and the reddest autumn, a pine with level pads of needles that stays
+  green under the snow, and a willow whose long twigs hang. No two trees are
+  alike, and each stands in a tray, an oval, a bowl or a tall pot, each with
+  a glaze of its own. Its tools stand on the table: a pair of shears, a coil
+  of copper wire and a watering can. Click one to pick it up, click the tree
+  to use it, and click the table to put it down (another tool, or the other
+  button, does as well). An empty hand cuts nothing: a drag bends the limb it
+  holds, a twig at once and a trunk in a long curve, and bare wood springs
+  back when it is let go. It takes wire to shape a tree: a click with the
+  coil winds wire along a limb, a drag with it binds the limb as it bends,
+  and bound wood stays where any hand puts it. Once the tree has grown into
+  its new shape, in a year or so, the wire comes off by itself. Taken off
+  sooner, with another click of the coil, the wood springs back. The shears
+  cut where they click: what is beyond falls in one piece, and the stub buds
+  again in a hurry. Swept through the leaves, they trim those. The can is
+  carried upright and pours while the button is held. A watered tree grows
+  several times as fast as one in dry soil, whose leaves hang, and nothing
+  dies of it. A ring, a line or a glow on the wood shows what the next press
+  would take hold of, cut or bind, and the cursor shows what the hand would
+  do. **Undo** takes back the last cut, wire or bend, eight deep. Left alone
+  a tree does not stay as it was trained: twigs grow on and old wood buds,
+  year after year. Cut at the foot, the whole tree comes down and a new one
+  grows on the old stump.
 - **Swirl**: a slow spiral in a porthole, drawing inward. Look into the middle,
   then click: it stops dead, and the still picture seems to swirl on. Drag
   turns it, a throw coasts back to its own pace, and the wheel winds the arms
