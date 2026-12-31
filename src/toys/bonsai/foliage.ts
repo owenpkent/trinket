@@ -49,6 +49,8 @@ export interface Foliage {
   readonly snow: number;
   step(dt: number, season: number, breeze: number, view: View): void;
   /** The whole tree in this season at once, with nothing in the air. */
+  /** What kind of tree it is now: how much of it is in leaf, and how fast it sheds, by season. */
+  kind(cover: readonly number[], shed: readonly number[]): void;
   settle(season: number): void;
   /** Take off every leaf within reach of a stroke, and send it the stroke's way. */
   pluck(fromX: number, fromY: number, toX: number, toY: number, reach: number): void;
@@ -107,6 +109,9 @@ export function createFoliage(tree: Tree, rng: Rng): Foliage {
     colour[n] = kind * 4 + leafTone[k];
   };
 
+  let cover: readonly number[] = COVER;
+  let shedding: readonly number[] = SHED;
+
   const settle = (season: number): void => {
     now = season;
     turned = 1;
@@ -121,7 +126,7 @@ export function createFoliage(tree: Tree, rng: Rng): Foliage {
         if (leafSize[k] === 0) continue;
         leafKind[k] = season;
         leafWait[k] = 0;
-        leafOut[k] = ready && leafLuck[k] < COVER[season] ? 1 : 0;
+        leafOut[k] = ready && leafLuck[k] < cover[season] ? 1 : 0;
       }
     }
   };
@@ -145,21 +150,21 @@ export function createFoliage(tree: Tree, rng: Rng): Foliage {
         else if (leafKind[k] !== now && leafWhen[k] < turned) {
           // Its turn has come. If the new season has no place for it, it falls: turned
           // already where the tree is turning colour, and as it was where it goes bare.
-          if (leafLuck[k] >= COVER[now] && leafOut[k] > 0.3)
-            drop(k, 0, 0, COVER[now] > 0.5 ? now : leafKind[k]);
+          if (leafLuck[k] >= cover[now] && leafOut[k] > 0.3)
+            drop(k, 0, 0, cover[now] > 0.5 ? now : leafKind[k]);
           leafKind[k] = now;
         }
         if (leafWait[k] > 0) {
           leafWait[k] -= dt;
           continue;
         }
-        const wanted = ready && leafLuck[k] < COVER[leafKind[k]] ? 1 : 0;
+        const wanted = ready && leafLuck[k] < cover[leafKind[k]] ? 1 : 0;
         if (leafOut[k] < wanted) leafOut[k] = Math.min(1, leafOut[k] + dt * 0.8);
         else if (leafOut[k] > wanted) leafOut[k] = Math.max(0, leafOut[k] - dt * 2);
       }
     }
 
-    if (turned >= 1) shed += dt * SHED[now];
+    if (turned >= 1) shed += dt * shedding[now];
     while (shed >= 1) {
       shed -= 1;
       const k = list[rng.int(0, tree.live)] * SLOTS + rng.int(0, SLOTS);
@@ -248,6 +253,10 @@ export function createFoliage(tree: Tree, rng: Rng): Foliage {
       return snow;
     },
     step,
+    kind(leafy, letGo) {
+      cover = leafy;
+      shedding = letGo;
+    },
     settle,
     pluck,
   };

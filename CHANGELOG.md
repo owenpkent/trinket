@@ -9,8 +9,12 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - **Bonsai**: a little tree in a glazed pot before a round window, in leaf and
-  still growing when it opens. Its tools are on the table: a pair of shears, a
-  coil of copper wire and a watering can. Click one to pick it up, click the
+  still growing when it opens. There are four kinds: a cherry that blossoms, a
+  low wide maple with leaves like hands and the reddest autumn, a pine with
+  level pads of needles that stays green under the snow, and a willow whose
+  long twigs hang. Each has its own bark, and stands in a tray, an oval, a
+  bowl or a tall pot, glazed any colour. Its tools are on the table: a pair
+  of shears, a coil of copper wire and a watering can. Click one to pick it up, click the
   tree to use it, and click the table to put it down (another tool, or the
   other button, does as well). An empty hand cuts nothing: a drag bends the
   wood, a twig at once and a trunk in a long slow curve, and it springs back

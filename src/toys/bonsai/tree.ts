@@ -32,12 +32,6 @@ const PACE = 0.022;
 const LENGTH = [0.1, 0.075, 0.08, 0.058];
 /** Each segment after it is this much of the one before. */
 const SHORTER = [0.95, 0.96, 0.9, 0.9];
-/**
- * Segments in a trunk, after the first: no two trees have the same number. They are
- * short, and so are a branch's, so that a bend is a curve and not a row of corners.
- */
-const TRUNK_LEAST = 14;
-const TRUNK_MOST = 21;
 /** The most joints one pull is shared among. */
 const CHAIN = 48;
 /** How far a joint can be bent from its grain, in radians. */
@@ -113,7 +107,7 @@ export interface Tree {
   readonly wired: Uint8Array;
 
   /** Start again from a seedling, and grow it for this many seconds at once. */
-  plant(seconds: number): void;
+  plant(seconds: number, habit?: Habit): void;
   /** One tick. `floor` is how far down a cut piece falls before it is gone. */
   step(dt: number, pace: number, breeze: number, floor: number): void;
   /** A hand passing at this place and speed, for the next step only. */
@@ -149,6 +143,39 @@ export interface Tree {
   /** The hand has let go: wood that no wire holds goes back to how it grew. */
   release(): void;
 }
+
+/** How one kind of tree grows. */
+export interface Habit {
+  /** Segments in a trunk after the first, fewest and most. */
+  tall: readonly [number, number];
+  /** How far a trunk may lean, and how much it winds, least and most. */
+  lean: number;
+  curl: readonly [number, number];
+  /** How high a bough is held at the foot of the trunk, how much higher at the top, and how that varies. */
+  lift: readonly [number, number, number];
+  /** How many segments a bough at the foot has, and how many fewer one at the top. */
+  bough: readonly [number, number];
+  /** How far a spray leans out from straight up, in radians. */
+  pad: number;
+  /** Whether sprays and twigs hang down, and how many more segments each then has. */
+  weep: boolean;
+  trail: number;
+  /** How long the segments of each kind of limb are, against the usual. */
+  long: readonly [number, number, number, number];
+}
+
+/** The tree every other is a change from. */
+export const HABIT: Habit = {
+  tall: [14, 21],
+  lean: 0.26,
+  curl: [0.22, 0.75],
+  lift: [-0.2, 0.7, 0.2],
+  bough: [12, 9],
+  pad: 0.85,
+  weep: false,
+  trail: 0,
+  long: [1, 1, 1, 1],
+};
 
 /** How many things done to the tree can be taken back, one after another. */
 export const UNDOS = 8;
@@ -301,7 +328,8 @@ export function createTree(rng: Rng): Tree {
   let lean = 0;
   let curl = 0.5;
   let wave = 0.6;
-  let tall = TRUNK_MOST;
+  let tall = HABIT.tall[1];
+  let habit = HABIT;
   let wander = 0;
   /** Boughs to the right, less boughs to the left. */
   let lopsided = 0;
@@ -435,7 +463,7 @@ export function createTree(rng: Rng): Tree {
     hand[j] = hand[i];
     lift[j] = lift[i];
     vigour[j] = Math.max(1, vigour[i] * 0.97);
-    full[j] = LENGTH[rank] * SHORTER[rank] ** index[j] * rng.range(0.7, 1.3);
+    full[j] = LENGTH[rank] * habit.long[rank] * SHORTER[rank] ** index[j] * rng.range(0.7, 1.3);
     // New wood goes where this kind of limb wants to go, whichever way the old was bent.
     let wish: number;
     let hold: number;
@@ -450,8 +478,13 @@ export function createTree(rng: Rng): Tree {
       wish = hand[i] > 0 ? rise : Math.PI - rise;
       hold = 0.4;
       stray = 0.11;
+    } else if (habit.weep) {
+      // Down, in a long strand, and a little out from the trunk as it goes.
+      wish = -UP + hand[i] * 0.1;
+      hold = 0.5;
+      stray = 0.14;
     } else {
-      wish = UP - hand[i] * (rank === 2 ? 0.85 : 0.3);
+      wish = UP - hand[i] * (rank === 2 ? habit.pad : 0.3);
       hold = rank === 2 ? 0.32 : 0.36;
       stray = rank === 2 ? 0.3 : 0.36;
     }
@@ -476,12 +509,12 @@ export function createTree(rng: Rng): Tree {
     more[j] = segments;
     hand[j] = order[i] === 0 ? toward : hand[i];
     vigour[j] = Math.max(1, vigour[i] * 0.97);
-    full[j] = LENGTH[rank] * rng.range(0.7, 1.3);
+    full[j] = LENGTH[rank] * habit.long[rank] * rng.range(0.7, 1.3);
     fertile[j] = rank === 2 && rng.next() < 0.8 ? 1 : 0;
     if (rank === 1) {
       // A branch leaves the trunk level, low down, and reaches up near the top. Mostly.
       const high = index[i] / tall;
-      lift[j] = -0.2 + 0.7 * high + rng.range(-0.2, 0.2);
+      lift[j] = habit.lift[0] + habit.lift[1] * high + rng.range(-habit.lift[2], habit.lift[2]);
       turn[j] = around((toward > 0 ? lift[j] : Math.PI - lift[j]) - angle[i]);
       lopsided += toward;
     } else {
@@ -514,7 +547,7 @@ export function createTree(rng: Rng): Tree {
         shoot(i, -1, rng.int(2, 5));
       } else if (fertile[i]) {
         // Long below and short above, give or take a good deal.
-        const long = (12 - 9 * high) * rng.range(0.55, 1.35);
+        const long = (habit.bough[0] - habit.bough[1] * high) * rng.range(0.55, 1.35);
         shoot(i, boughSide(i), Math.max(2, Math.round(long)));
       }
       return;
@@ -527,8 +560,10 @@ export function createTree(rng: Rng): Tree {
     }
     if (!fertile[i]) return;
     // A pad of leaves is flat below and domed above: what points down stays short.
-    const down = Math.sin(angle[i] + side[i] * 0.8) < -0.15;
-    shoot(i, side[i], down ? 0 : rng.int(0, rank === 1 ? 5 : 3));
+    // A tree that hangs is the other way about: its strands are what it is for.
+    const down = !habit.weep && Math.sin(angle[i] + side[i] * 0.8) < -0.15;
+    const trail = habit.weep ? (rank === 1 ? habit.trail : habit.trail >> 1) : 0;
+    shoot(i, side[i], down ? 0 : rng.int(0, rank === 1 ? 5 : 3) + trail);
   };
 
   /**
@@ -678,7 +713,8 @@ export function createTree(rng: Rng): Tree {
     if (stale) sort();
   };
 
-  const plant = (seconds: number): void => {
+  const plant = (seconds: number, kind: Habit = HABIT): void => {
+    habit = kind;
     parent.fill(FREE);
     keeps = 0;
     piece.fill(-1);
@@ -689,10 +725,10 @@ export function createTree(rng: Rng): Tree {
     wind = rng.range(0, Math.PI * 2);
     sway = rng.next() < 0.5 ? 1 : -1;
     // Some trunks wind a good deal and some hardly, in long curves or short ones.
-    lean = rng.range(-0.26, 0.26);
-    curl = rng.range(0.22, 0.75);
+    lean = rng.range(-habit.lean, habit.lean);
+    curl = rng.range(habit.curl[0], habit.curl[1]);
     wave = rng.range(0.38, 0.85);
-    tall = rng.int(TRUNK_LEAST, TRUNK_MOST + 1);
+    tall = rng.int(habit.tall[0], habit.tall[1] + 1);
     wander = 0;
     lopsided = 0;
     const seed = make(ROOT, 0);

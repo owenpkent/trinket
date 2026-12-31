@@ -10,8 +10,11 @@ import {
   paintCoil,
   paintScene,
   paintShears,
+  potOf,
+  POTS,
   type Place,
 } from './scene';
+import { SPECIES, speciesOf } from './species';
 import { MAX_NODES, SLOTS, createTree } from './tree';
 import { CAN, createWater } from './water';
 
@@ -49,38 +52,47 @@ const SPLASH = 0.8;
 /** Seconds for the wall and the window to change with the season. */
 const DAWN = 2.5;
 
-const BARK = '#35261d';
-const BARK_LIT = '#5f4633';
 const SNOW_WHITE = '#eef3f7';
 const COPPER = '#d48c45';
 const WATER = 'rgba(196, 228, 255, 0.85)';
 
-/** Four tones for each season. In spring the first three are blossom. */
-const LEAVES = [
-  ['#f6c3cf', '#ee9fb4', '#fde6ea', '#a9cb6c'],
-  ['#5d9038', '#7aa947', '#4a7a33', '#96bb5b'],
-  ['#c9432a', '#e27b2e', '#a52f1f', '#e8ac3b'],
-  ['#8a6947', '#76573a', '#97764f', '#6a4f36'],
-] as const;
-const COLOURS = LEAVES.length * 4;
-/** Leaves behind the wood are in its shade. */
-const FRONT: readonly string[] = LEAVES.flat();
-const BACK: readonly string[] = FRONT.map((hex) =>
-  rgbToHex(...mixRgb(hexToRgb(hex), [0.03, 0.06, 0.05], 0.42)),
+/** Four tones for each of four seasons. */
+const COLOURS = 16;
+/** Every kind's leaves as they are in the light, and as they are behind the wood, in its shade. */
+const FRONT: readonly (readonly string[])[] = SPECIES.map((kind) => kind.leaves.flat());
+const BACK: readonly (readonly string[])[] = FRONT.map((tones) =>
+  tones.map((hex) => rgbToHex(...mixRgb(hexToRgb(hex), [0.03, 0.06, 0.05], 0.42))),
 );
-const isBlossom = (colour: number): boolean => colour < 3;
 
 export default defineToy({
   id: 'bonsai',
   name: 'Bonsai',
   blurb:
-    'A little tree to keep. Drag a branch to bend it. The shears, the wire and the watering can are on the table: click one to pick it up, click the tree to use it, and click the table to put it down. Turn the wheel for the seasons.',
+    'A little tree to keep. Drag a branch to bend it. Shears, wire and a watering can are on the table: click one to pick it up, click the tree to use it, click the table to put it down. The wheel turns the seasons.',
   author: 'OK Studio',
   tags: ['2d', 'simulation', 'calm'],
   accent: '#9cc77f',
   surface: '2d',
   tickRate: 60,
   controls: [
+    // First, where they are always in reach: the two that are pressed most.
+    { id: 'undo', type: 'action', label: 'Undo' },
+    { id: 'plant', type: 'action', label: 'New tree' },
+    {
+      id: 'kind',
+      type: 'select',
+      label: 'Tree',
+      default: SPECIES[0].id,
+      options: SPECIES.map((kind) => ({ value: kind.id, label: kind.label })),
+      help: 'Choosing one plants it.',
+    },
+    {
+      id: 'shape',
+      type: 'select',
+      label: 'Pot',
+      default: POTS[0].id,
+      options: POTS.map((pot) => ({ value: pot.id, label: pot.label })),
+    },
     {
       id: 'season',
       type: 'select',
@@ -115,9 +127,7 @@ export default defineToy({
       default: 1,
       unit: 'x',
     },
-    { id: 'pot', type: 'color', label: 'Pot', default: '#3b6f78' },
-    { id: 'undo', type: 'action', label: 'Undo' },
-    { id: 'plant', type: 'action', label: 'New tree' },
+    { id: 'pot', type: 'color', label: 'Glaze', default: '#3b6f78' },
   ],
   setup(ctx) {
     const { c2d, params, pointer, rng } = ctx;
@@ -144,8 +154,21 @@ export default defineToy({
     const foliage = createFoliage(tree, rng);
     const season = (): number => seasonIndex(params.str('season'));
     const water = createWater(rng, POT_ASIDE);
+    /** The kind of tree that is planted, which pot it is in, and its colours. */
+    let kind = SPECIES[0];
+    let front = FRONT[0];
+    let back = BACK[0];
+    let pot = POTS[0];
+    /** What the controls said when the tree was planted and the pot painted. */
+    let planted = '';
+    let shaped = '';
     const plant = (): void => {
-      tree.plant(START);
+      planted = params.str('kind');
+      kind = speciesOf(planted);
+      front = FRONT[SPECIES.indexOf(kind)];
+      back = BACK[SPECIES.indexOf(kind)];
+      tree.plant(START, kind.habit);
+      foliage.kind(kind.cover, kind.shed);
       foliage.settle(season());
       water.reset(WATERED);
     };
@@ -163,9 +186,12 @@ export default defineToy({
     const paint = (): void => {
       painted = season();
       glazed = params.str('pot');
+      shaped = params.str('shape');
+      pot = potOf(shaped);
+      water.pot(pot.rim);
       scene.width = ctx.width;
       scene.height = ctx.height;
-      paintScene(sceneCtx, ctx.width, ctx.height, place, painted, glazed);
+      paintScene(sceneCtx, ctx.width, ctx.height, place, painted, glazed, pot);
     };
     paint();
 
@@ -212,14 +238,15 @@ export default defineToy({
       splash = 0;
     };
 
-    params.onAction('plant', () => {
+    const replant = (): void => {
       // Nothing is held or pointed at in a tree that is no longer there.
       grip = NOTHING;
       held = -1;
       pointed = -1;
       take(EMPTY);
       plant();
-    });
+    };
+    params.onAction('plant', replant);
 
     params.onAction('undo', () => {
       // The last cut, wire or bend that stayed, taken back. A hand on the wood lets go.
@@ -354,6 +381,8 @@ export default defineToy({
         const turned = (((season() + pointer.notches) % 4) + 4) % 4;
         params.set('season', SEASONS[turned]);
       }
+      // Another kind of tree is another tree.
+      if (params.str('kind') !== planted) replant();
       hands(dt);
       water.step(dt, handX, handY, tool === THE_CAN && (grip === POUR || splash > 0));
       // Water coming down through the tree shakes what it falls past.
@@ -382,39 +411,45 @@ export default defineToy({
 
     /** One leaf or one blossom, from where it is joined on, into the path. */
     const shape = (x: number, y: number, turn: number, long: number, blossom: boolean): void => {
-      const dx = Math.cos(turn);
-      const dy = -Math.sin(turn);
       if (blossom) {
         const r = long * 0.31;
-        const cx = x + dx * long * 0.45;
-        const cy = y + dy * long * 0.45;
+        const cx = x + Math.cos(turn) * long * 0.45;
+        const cy = y - Math.sin(turn) * long * 0.45;
         c2d.moveTo(cx + r, cy);
         c2d.arc(cx, cy, r, 0, TAU);
         return;
       }
-      const midX = x + dx * long * 0.5;
-      const midY = y + dy * long * 0.5;
-      const wide = long * 0.5;
-      c2d.moveTo(x, y);
-      c2d.quadraticCurveTo(midX - dy * wide, midY + dx * wide, x + dx * long, y + dy * long);
-      c2d.quadraticCurveTo(midX + dy * wide, midY - dx * wide, x, y);
+      // A leaf with several points, or a tuft of needles, is as many leaves from one place.
+      const middle = (kind.lobes - 1) / 2;
+      for (let n = 0; n < kind.lobes; n++) {
+        const way = turn + (n - middle) * kind.spread;
+        const far = n === middle ? long : long * 0.8;
+        const dx = Math.cos(way);
+        const dy = -Math.sin(way);
+        const midX = x + dx * far * 0.5;
+        const midY = y + dy * far * 0.5;
+        const wide = far * kind.wide;
+        c2d.moveTo(x, y);
+        c2d.quadraticCurveTo(midX - dy * wide, midY + dx * wide, x + dx * far, y + dy * far);
+        c2d.quadraticCurveTo(midX + dy * wide, midY - dx * wide, x, y);
+      }
     };
 
     const leaves = (layer: number): void => {
       const { bx, by, x, y, angle, bend, leafAt, leafTurn, leafSize, leafOut } = tree;
-      const colours = layer === 1 ? FRONT : BACK;
+      const colours = layer === 1 ? front : back;
       const breeze = params.num('breeze');
-      // In dry soil the leaves hang, the more the drier it is.
-      const limp = smoothstep(0.32, 0.04, water.moist) * 0.6;
+      // In dry soil the leaves hang, the more the drier it is. Some kinds' always do.
+      const limp = Math.max(kind.hang, smoothstep(0.32, 0.04, water.moist) * 0.6);
       for (let colour = 0; colour < COLOURS; colour++) {
         let k = first[layer * COLOURS + colour];
         if (k < 0) continue;
         c2d.fillStyle = colours[colour];
         c2d.beginPath();
-        const blossom = isBlossom(colour);
+        const blossom = kind.blossom && colour < 3;
         for (; k >= 0; k = after[k]) {
           const i = (k / SLOTS) | 0;
-          const long = LEAF * leafSize[k] * leafOut[k] * place.unit;
+          const long = LEAF * kind.long * leafSize[k] * leafOut[k] * place.unit;
           // A leaf shivers more than the twig it is on.
           let turn =
             angle[i] + leafTurn[k] + bend[i] * 2 + Math.sin(clock * 2.3 + k * 1.7) * 0.07 * breeze;
@@ -492,9 +527,9 @@ export default defineToy({
         c2d.globalAlpha = 1;
       }
       // The light comes from the upper left, so the wood itself sits a little down and right.
-      c2d.fillStyle = BARK_LIT;
+      c2d.fillStyle = kind.bark[1];
       limbs(0, 0, 1, 0, 0, 1.4 * ctx.dpr);
-      c2d.fillStyle = BARK;
+      c2d.fillStyle = kind.bark[0];
       limbs(0.14, 0.19, 0.8, Infinity, 0, 0);
     };
 
@@ -508,9 +543,9 @@ export default defineToy({
         let n = firstAir[colour];
         if (n < 0) continue;
         const flake = colour === SNOW;
-        c2d.fillStyle = flake ? SNOW_WHITE : FRONT[colour];
+        c2d.fillStyle = flake ? SNOW_WHITE : front[colour];
         c2d.beginPath();
-        const blossom = isBlossom(colour);
+        const blossom = kind.blossom && colour < 3;
         for (; n >= 0; n = afterAir[n]) {
           const x = place.x + foliage.x[n] * place.unit;
           const y = place.y - foliage.y[n] * place.unit;
@@ -519,7 +554,7 @@ export default defineToy({
             c2d.moveTo(x + r, y);
             c2d.arc(x, y, r, 0, TAU);
           } else {
-            const long = LEAF * foliage.size[n] * place.unit;
+            const long = LEAF * kind.long * foliage.size[n] * place.unit;
             // It was joined on at one end, and turns about its middle now.
             const turn = foliage.angle[n];
             shape(
@@ -700,7 +735,7 @@ export default defineToy({
     };
 
     const render = (): void => {
-      if (painted !== season() || glazed !== params.str('pot')) {
+      if (painted !== season() || glazed !== params.str('pot') || shaped !== params.str('shape')) {
         if (painted !== season()) {
           // The room as it was stays under the new one while that comes up.
           before.width = ctx.width;
@@ -727,7 +762,7 @@ export default defineToy({
         c2d.ellipse(
           place.x + POT_ASIDE * place.unit,
           place.y + 0.025 * place.unit,
-          0.52 * place.unit,
+          pot.rim * place.unit,
           0.045 * place.unit,
           0,
           Math.PI,

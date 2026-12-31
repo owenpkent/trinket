@@ -53,6 +53,8 @@ export interface Water {
    * told to pour it tips until the end of its spout is where the hand is.
    */
   step(dt: number, handX: number, handY: number, pour: boolean): void;
+  /** How far the soil reaches to each side of the middle of the pot. */
+  pot(half: number): void;
   /** Start again: the can at home, nothing in the air, the soil as wet as this. */
   reset(moist: number): void;
 }
@@ -70,6 +72,7 @@ export function createWater(rng: Rng, potX: number): Water {
   let tilt = 0;
   let carried = false;
   let flow = 0;
+  let soil = SOIL_WIDE;
 
   const step = (dt: number, handX: number, handY: number, pour: boolean): void => {
     const wasX = x;
@@ -109,7 +112,7 @@ export function createWater(rng: Rng, potX: number): Water {
       dropX[n] += dropVx[n] * dt;
       dropY[n] += dropVy[n] * dt;
       // Only what comes down onto the soil wets it. The rest runs off the table.
-      const landed = above && dropY[n] <= SOIL_TOP && Math.abs(dropX[n] - potX) < SOIL_WIDE;
+      const landed = above && dropY[n] <= SOIL_TOP && Math.abs(dropX[n] - potX) < soil;
       if (landed) moist = Math.min(1, moist + DROP);
       if (landed || dropY[n] < -0.42) {
         const last = --count;
@@ -159,6 +162,9 @@ export function createWater(rng: Rng, potX: number): Water {
       carried = false;
     },
     step,
+    pot(half) {
+      soil = half;
+    },
     reset(wet) {
       moist = wet;
       x = HOME_X;

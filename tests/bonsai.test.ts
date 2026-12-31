@@ -2,7 +2,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRng } from '../src/sdk/rng';
 import bonsai from '../src/toys/bonsai';
 import { SNOW, createFoliage, type View } from '../src/toys/bonsai/foliage';
-import { MAX_NODES, SLOTS, TWIG, UNDOS, createTree, type Tree } from '../src/toys/bonsai/tree';
+import { POTS } from '../src/toys/bonsai/scene';
+import { SPECIES, speciesOf } from '../src/toys/bonsai/species';
+import {
+  HABIT,
+  MAX_NODES,
+  SLOTS,
+  TWIG,
+  UNDOS,
+  createTree,
+  type Tree,
+} from '../src/toys/bonsai/tree';
 import { MAX_DROPS, createWater } from '../src/toys/bonsai/water';
 import { runToy, type ToyRun } from './toy-harness';
 
@@ -345,6 +355,46 @@ describe('the tree', () => {
     expect(Math.max(...leans)).toBeGreaterThan(0.05);
   });
 
+  it('grows each kind of tree whole and in its picture, and each in its own way', () => {
+    /** How much of its twigs point down, and how steeply its boughs rise. */
+    const hanging = (tree: Tree): number => {
+      const twigs = segments(tree, false).filter((i) => tree.order[i] > 1 && tree.length[i] > 0.01);
+      return twigs.filter((i) => tree.y[i] < tree.by[i]).length / twigs.length;
+    };
+    const rise = (tree: Tree): number => {
+      const boughs = segments(tree, false).filter(
+        (i) => tree.order[i] === 1 && tree.length[i] > 0.01,
+      );
+      return (
+        boughs.reduce((sum, i) => sum + (tree.y[i] - tree.by[i]) / tree.length[i], 0) /
+        boughs.length
+      );
+    };
+    const grownAs = (id: string): Tree => {
+      const tree = createTree(createRng(7));
+      tree.plant(300, speciesOf(id).habit);
+      live(tree, 5);
+      return tree;
+    };
+    expect(SPECIES.map((kind) => kind.id)).toEqual(['cherry', 'maple', 'pine', 'willow']);
+    // The first is the tree there was before there were kinds.
+    expect(SPECIES[0].habit).toBe(HABIT);
+    for (const kind of SPECIES) {
+      const tree = grownAs(kind.id);
+      sound(tree);
+      expect(segments(tree, false).length).toBeGreaterThan(200);
+      for (const i of segments(tree, false)) {
+        expect(Math.abs(tree.x[i])).toBeLessThan(1.5);
+        expect(tree.y[i]).toBeLessThan(1.85);
+        expect(tree.y[i]).toBeGreaterThan(-0.15);
+      }
+    }
+    expect(hanging(grownAs('willow'))).toBeGreaterThan(0.75);
+    expect(hanging(grownAs('cherry'))).toBeLessThan(0.3);
+    expect(rise(grownAs('willow'))).toBeGreaterThan(rise(grownAs('pine')) + 0.3);
+    expect(rise(grownAs('cherry'))).toBeGreaterThan(rise(grownAs('pine')) + 0.1);
+  });
+
   it('bends its trunk in a curve, and hardly at the foot', () => {
     const { tree } = grown(7, 300);
     const trunk = segments(tree, false).filter((i) => tree.order[i] === 0);
@@ -476,6 +526,24 @@ describe('the leaves', () => {
         if (tree.leafSize[k] > 0 && tree.leafOut[k] > 0.5) seen.add(tree.leafKind[k]);
     return seen;
   };
+
+  it('stay on a pine all winter, where a cherry is left with a few dry ones', () => {
+    const inWinter = (id: string): number => {
+      const { tree, rng } = grown(7, 300);
+      const foliage = createFoliage(tree, rng);
+      const kind = speciesOf(id);
+      foliage.kind(kind.cover, kind.shed);
+      foliage.settle(1);
+      const full = inLeaf(tree);
+      for (let n = 0; n < 20 * 60; n++) {
+        tree.step(DT, 0, 0, FLOOR);
+        foliage.step(DT, 3, 0, VIEW);
+      }
+      return inLeaf(tree) / full;
+    };
+    expect(inWinter('pine')).toBeGreaterThan(0.8);
+    expect(inWinter('cherry')).toBeLessThan(0.1);
+  });
 
   it('are all out in summer, and nothing is in the air', () => {
     const { tree, foliage, pass } = inSeason(1);
@@ -645,6 +713,17 @@ describe('the water', () => {
     expect(water.moist).toBe(0);
   });
 
+  it('wets only as wide a patch as the pot is', () => {
+    const { water, pass } = can(0);
+    water.pot(0.26);
+    water.lift();
+    // Past the rim of a narrow pot, though over where a wide one would be.
+    pass(4, 0.8, 0.8);
+    expect(water.moist).toBe(0);
+    pass(4, 0.3, 0.8);
+    expect(water.moist).toBeGreaterThan(0.6);
+  });
+
   it('does not pour on its way to the hand, however far that is', () => {
     const { water } = can(0);
     water.lift();
@@ -673,10 +752,10 @@ describe('the bonsai under a hand', () => {
   type Spot = [x: number, y: number];
 
   /** How many segments of wood are in a frame: each is drawn once in the dark of it. */
-  const wood = (frame: string): number =>
+  const wood = (frame: string, bark = SPECIES[0].bark[0]): number =>
     (
       frame
-        .split('fillStyle=#35261d')[1]
+        .split(`fillStyle=${bark}`)[1]
         ?.split('fill()')[0]
         .match(/closePath/g) ?? []
     ).length;
@@ -958,6 +1037,61 @@ describe('the bonsai under a hand', () => {
       return frame;
     };
     expect(run(true) === run(false)).toBe(true);
+  });
+
+  it('plants another kind of tree when one is chosen, in its own bark and leaf', () => {
+    const toy = runToy(bonsai);
+    const cherry = leaves(toy.drawing());
+    for (const kind of SPECIES.slice(1)) {
+      toy.host.params.set('kind', kind.id);
+      toy.tick(2);
+      const frame = toy.drawing();
+      expect(frame).not.toContain('NaN');
+      expect(wood(frame, kind.bark[0])).toBeGreaterThan(150);
+      expect(wood(frame)).toBe(0);
+      // A leaf of several points, or a tuft of needles, is drawn as that many.
+      if (kind.lobes > 1) expect(leaves(frame)).toBeGreaterThan(cherry * 1.5);
+    }
+    // The same kind chosen again is the same tree still.
+    const willow = speciesOf('willow').bark[0];
+    const before = wood(toy.drawing(), willow);
+    toy.host.params.set('kind', 'willow');
+    toy.tick(2);
+    expect(wood(toy.drawing(), willow)).toBeGreaterThanOrEqual(before);
+  });
+
+  it('opens as the kind of tree it was left as, and a pine is green under the snow', () => {
+    const toy = runToy(
+      bonsai,
+      {},
+      undefined,
+      new Map([
+        ['kind', 'pine'],
+        ['season', 'winter'],
+      ]),
+    );
+    const first = toy.drawing();
+    expect(wood(first, speciesOf('pine').bark[0])).toBeGreaterThan(150);
+    expect(leaves(first)).toBeGreaterThan(2000);
+    expect(first).toContain('fillStyle=#eef3f7');
+  });
+
+  it('stands in the pot that is chosen, and its soil is as wide as that pot', () => {
+    /** Half the width of the wet soil, which is drawn over the scene every frame. */
+    const soil = (frame: string): number =>
+      Number(/fillStyle=#0b0705\nbeginPath\(\)\nellipse\([^,]+,[^,]+,([\d.]+)/.exec(frame)?.[1]);
+    const toy = runToy(bonsai);
+    const seen: number[] = [];
+    for (const pot of POTS) {
+      toy.host.params.set('shape', pot.id);
+      toy.tick(2);
+      const frame = toy.drawing();
+      expect(frame).not.toContain('NaN');
+      expect(wood(frame)).toBeGreaterThan(200);
+      seen.push(soil(frame));
+      expect(soil(frame)).toBeCloseTo(pot.rim * 257.9, 0);
+    }
+    expect(new Set(seen).size).toBe(POTS.length);
   });
 
   it('plants another tree when it is asked to', () => {

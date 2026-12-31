@@ -25,6 +25,29 @@ export const TABLE = -0.4;
 /** How far the pot stands to one side of the trunk. */
 export const POT_ASIDE = 0.05;
 
+/** A pot: half its width at the rim and at the bottom, how deep it is, and how it is made. */
+export interface Pot {
+  id: string;
+  label: string;
+  rim: number;
+  base: number;
+  deep: number;
+  /** Whether its sides swell, and whether it is on a stand or straight on the table. */
+  round: boolean;
+  stand: boolean;
+}
+
+export const POTS: readonly Pot[] = [
+  { id: 'tray', label: 'Tray', rim: 0.52, base: 0.45, deep: 0.2, round: false, stand: true },
+  { id: 'oval', label: 'Oval', rim: 0.58, base: 0.4, deep: 0.14, round: true, stand: true },
+  { id: 'bowl', label: 'Bowl', rim: 0.34, base: 0.22, deep: 0.24, round: true, stand: true },
+  // For a tree that hangs: deep and narrow, and straight on the table.
+  { id: 'tall', label: 'Tall', rim: 0.26, base: 0.21, deep: 0.3, round: false, stand: false },
+];
+
+/** The pot with this name, or the first of them. */
+export const potOf = (id: string): Pot => POTS.find((pot) => pot.id === id) ?? POTS[0];
+
 interface Look {
   wall: [top: string, bottom: string];
   /** The window: its middle, its edge, and the glow it throws on the wall. */
@@ -49,6 +72,7 @@ export function paintScene(
   place: Place,
   season: number,
   glaze: string,
+  pot: Pot = POTS[0],
 ): void {
   const { x, y, unit } = place;
   const look = LOOKS[season] ?? LOOKS[1];
@@ -106,60 +130,97 @@ export function paintScene(
   c.fillRect(0, table, width, Math.max(1, 0.006 * unit));
 
   const potX = x + POT_ASIDE * unit;
+  const rim = pot.rim * unit;
+  const base = pot.base * unit;
+  const lip = rim + 0.04 * unit;
   const rimTop = y + 0.025 * unit;
   const rimBottom = rimTop + 0.048 * unit;
-  const potBottom = rimBottom + 0.2 * unit;
+  const potBottom = rimBottom + pot.deep * unit;
   const feetBottom = potBottom + 0.028 * unit;
   const slabBottom = feetBottom + 0.045 * unit;
+  // No wider than leaves the can and the tools their room on the table.
+  const slabHalf = Math.min(rim + 0.26 * unit, 0.8 * unit);
 
   c.fillStyle = 'rgba(0, 0, 0, 0.5)';
   c.beginPath();
-  c.ellipse(potX, table + 0.012 * unit, 0.95 * unit, 0.05 * unit, 0, 0, Math.PI * 2);
+  c.ellipse(
+    potX,
+    table + 0.012 * unit,
+    (pot.stand ? slabHalf : lip) + 0.17 * unit,
+    0.05 * unit,
+    0,
+    0,
+    Math.PI * 2,
+  );
   c.fill();
 
-  // The stand: a slab on two low feet.
-  const slab = c.createLinearGradient(0, feetBottom, 0, slabBottom);
-  slab.addColorStop(0, '#5a3a22');
-  slab.addColorStop(1, '#2a180d');
-  c.fillStyle = '#1c100a';
-  for (const aside of [-0.6, 0.6])
-    c.fillRect(potX + (aside - 0.05) * unit, slabBottom, 0.1 * unit, table - slabBottom);
-  c.fillStyle = slab;
-  c.fillRect(potX - 0.78 * unit, feetBottom, 1.56 * unit, slabBottom - feetBottom);
+  if (pot.stand) {
+    // The stand: a slab on two legs, as long as they need to be.
+    const slab = c.createLinearGradient(0, feetBottom, 0, slabBottom);
+    slab.addColorStop(0, '#5a3a22');
+    slab.addColorStop(1, '#2a180d');
+    c.fillStyle = '#1c100a';
+    for (const aside of [-1, 1])
+      c.fillRect(
+        potX + aside * (slabHalf - 0.18 * unit) - 0.05 * unit,
+        slabBottom,
+        0.1 * unit,
+        table - slabBottom,
+      );
+    c.fillStyle = slab;
+    c.fillRect(potX - slabHalf, feetBottom, slabHalf * 2, slabBottom - feetBottom);
+  }
 
   // The pot, glazed: lit from the left, and dark toward its far side.
-  const body = c.createLinearGradient(potX - 0.55 * unit, 0, potX + 0.55 * unit, 0);
+  const body = c.createLinearGradient(potX - lip, 0, potX + lip, 0);
   body.addColorStop(0, shade(glaze, '#000000', 0.45));
   body.addColorStop(0.24, shade(glaze, '#ffffff', 0.2));
   body.addColorStop(0.5, glaze);
   body.addColorStop(1, shade(glaze, '#000000', 0.6));
   c.fillStyle = shade(glaze, '#000000', 0.55);
-  for (const aside of [-0.34, 0.34])
-    c.fillRect(potX + (aside - 0.07) * unit, potBottom, 0.14 * unit, feetBottom - potBottom);
+  const foot = Math.min(0.07 * unit, base * 0.3);
+  for (const aside of [-1, 1])
+    c.fillRect(potX + aside * base * 0.75 - foot, potBottom, foot * 2, feetBottom - potBottom);
   c.fillStyle = body;
   c.beginPath();
-  c.moveTo(potX - 0.52 * unit, rimBottom);
-  c.lineTo(potX + 0.52 * unit, rimBottom);
-  c.lineTo(potX + 0.45 * unit, potBottom);
-  c.lineTo(potX - 0.45 * unit, potBottom);
+  c.moveTo(potX - rim, rimBottom);
+  c.lineTo(potX + rim, rimBottom);
+  if (pot.round) {
+    // The sides swell out below the rim before they come in to the foot.
+    const belly = rimBottom + (potBottom - rimBottom) * 0.8;
+    c.quadraticCurveTo(potX + rim * 1.1, belly, potX + base, potBottom);
+    c.lineTo(potX - base, potBottom);
+    c.quadraticCurveTo(potX - rim * 1.1, belly, potX - rim, rimBottom);
+  } else {
+    c.lineTo(potX + base, potBottom);
+    c.lineTo(potX - base, potBottom);
+  }
   c.closePath();
   c.fill();
   c.fillStyle = 'rgba(0, 0, 0, 0.28)';
-  c.fillRect(potX - 0.52 * unit, rimBottom, 1.04 * unit, 0.018 * unit);
+  c.fillRect(potX - rim, rimBottom, rim * 2, 0.018 * unit);
 
   // The soil is seen from a little above, inside the rim, with moss toward the trunk.
   c.fillStyle = body;
-  c.fillRect(potX - 0.56 * unit, rimTop, 1.12 * unit, rimBottom - rimTop);
+  c.fillRect(potX - lip, rimTop, lip * 2, rimBottom - rimTop);
   c.fillStyle = 'rgba(255, 255, 255, 0.2)';
-  c.fillRect(potX - 0.56 * unit, rimTop, 1.12 * unit, Math.max(1, 0.008 * unit));
+  c.fillRect(potX - lip, rimTop, lip * 2, Math.max(1, 0.008 * unit));
   c.fillStyle = '#231913';
   c.beginPath();
-  c.ellipse(potX, rimTop, 0.52 * unit, 0.04 * unit, 0, Math.PI, Math.PI * 2);
+  c.ellipse(potX, rimTop, rim, 0.04 * unit, 0, Math.PI, Math.PI * 2);
   c.fill();
   const snowy = season === 3;
   c.fillStyle = snowy ? '#e4ebf2' : '#3f5a2a';
   c.beginPath();
-  c.ellipse(x - 0.02 * unit, rimTop, 0.3 * unit, 0.045 * unit, 0, Math.PI, Math.PI * 2);
+  c.ellipse(
+    x - 0.02 * unit,
+    rimTop,
+    Math.min(0.3 * unit, rim * 0.8),
+    0.045 * unit,
+    0,
+    Math.PI,
+    Math.PI * 2,
+  );
   c.fill();
   c.fillStyle = snowy ? '#f4f8fb' : '#56773a';
   c.beginPath();
@@ -167,7 +228,7 @@ export function paintScene(
   c.fill();
   if (snowy) {
     c.fillStyle = '#eef3f7';
-    c.fillRect(potX - 0.56 * unit, rimTop - 0.008 * unit, 1.12 * unit, 0.016 * unit);
+    c.fillRect(potX - lip, rimTop - 0.008 * unit, lip * 2, 0.016 * unit);
   }
 }
 
