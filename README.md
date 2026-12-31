@@ -39,6 +39,10 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
     <td width="50%"><img src="docs/media/zen-garden.png" alt="Zen Garden" /></td>
   </tr>
   <tr>
+    <td width="50%"><img src="docs/media/poi.png" alt="Poi" /></td>
+    <td width="50%"><img src="docs/media/poi-ember.png" alt="Poi, as fire" /></td>
+  </tr>
+  <tr>
     <td width="50%"><img src="docs/media/sand-table.png" alt="Sand Table" /></td>
     <td width="50%"><img src="docs/media/hourglasses.png" alt="Hourglasses" /></td>
   </tr>
@@ -96,6 +100,7 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
 | **Swirl**           | A slow spiral in soft colours that draws inward. Click to stop it, drag to turn it, wheel to wind it.    |
 | **Bubble Wrap**     | Bubbles that hold out, then pop, out loud. Click, sweep or rest the cursor to pop; the wheel feeds more. |
 | **Newton's Cradle** | Chrome balls on strings. Pull one or two aside and let go; the wheel taps an end ball.                   |
+| **Poi**             | Lights on tethers, spun into flowers. Circle the pointer to swing them, click for sparks, hold to reel.  |
 | **Zen Garden**      | Raked sand over a height field. Drag to rake, wheel for width, right-drag to smooth, move the stones.    |
 | **Sand Table**      | A steel ball drifts and morphs through sand, forever. Drag to steer it, click for a new figure.          |
 | **Hourglasses**     | Brass hourglasses that turn themselves over. Set the time on a dial, click to flip, drag to turn it.     |

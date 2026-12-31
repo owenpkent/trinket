@@ -20,6 +20,19 @@ All notable changes to this project are documented here. The format follows
   bands are put away, and they fade back once it is still. `tests/swirl.test.ts`
   measures each of them from what the toy draws. docs/VISUAL_HYPNOSIS.md is the research
   behind it, including why it claims to do nothing.
+- **Poi**: lights on tethers, already spinning a flower when it opens. Left
+  alone it goes through four of the flowers a spinner learns first, drawn from
+  the turning alone so that they come out true. Move the pointer and the
+  handles are yours: the heads are weights on real tethers, a hand going round
+  spins them up, and they go on turning a while after it stops. One pointer
+  swings up to four, their hands set evenly round the middle of the window. A
+  click throws sparks, the left button held reels the tethers in and the spin
+  quickens as a skater's does, the right lets them out, and the wheel adds a
+  poi or takes one away. Three looks: Prism, whose trails run through every
+  colour, Ember, which is fire, and Neon, a lamp of one colour to each. Six
+  seconds without moving and it takes the handles back. A click's flare swells
+  and fades slowly enough that fast clicking holds it up and cannot make it
+  blink.
 - **Spinner**: the first toy built around a click and a throw instead of a
   simulation to stir. Click it and it spins, faster with every click. Flick it
   and a quick hand gets back more than it gave, wherever the flick ends, and a

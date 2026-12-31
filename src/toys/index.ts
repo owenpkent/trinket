@@ -16,6 +16,7 @@ import marbleMaze from './marble-maze';
 import mazePage from './maze-page';
 import murmuration from './murmuration';
 import newtonsCradle from './newtons-cradle';
+import poi from './poi';
 import ripplePool from './ripple-pool';
 import spinner from './spinner';
 import swirl from './swirl';
@@ -38,6 +39,7 @@ for (const toy of [
   swirl,
   bubbleWrap,
   newtonsCradle,
+  poi,
   zenGarden,
   sandTable,
   hourglasses,
