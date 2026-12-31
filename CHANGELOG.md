@@ -8,6 +8,18 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Bonsai**: a little tree in a glazed pot before a round window, in leaf and
+  still growing when it opens. Click a branch and it is cut where you clicked:
+  what is beyond falls in one piece, and the stub buds again in a hurry. Drag
+  and the wood bends and stays bent, slowly in the trunk and at once in a twig.
+  Sweep the right button across the leaves and they come off and flutter down,
+  then grow back. The wheel turns the seasons, round and round: blossom, full
+  leaf, autumn colour that lets go a few leaves at a time, and a bare tree with
+  snow lying along its branches. A hand passing with no button down shivers the
+  twigs, and a click on nothing is a breath of air. Left alone it does not stay
+  as it was trained: now and then a finished twig grows on. Cut at the foot,
+  the whole tree comes down and a new one grows on the old stump, which keeps
+  its thickness.
 - **Swirl**: a slow spiral in a porthole, drawing inward. Look into the middle,
   then click: it stops dead, and the still picture seems to swirl on. Drag
   turns it, a throw coasts back to its own pace, and the wheel winds the arms
