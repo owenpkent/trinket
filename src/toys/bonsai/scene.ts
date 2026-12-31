@@ -35,14 +35,52 @@ export interface Pot {
   /** Whether its sides swell, and whether it is on a stand or straight on the table. */
   round: boolean;
   stand: boolean;
+  /** The colour it is glazed. */
+  glaze: string;
 }
 
 export const POTS: readonly Pot[] = [
-  { id: 'tray', label: 'Tray', rim: 0.52, base: 0.45, deep: 0.2, round: false, stand: true },
-  { id: 'oval', label: 'Oval', rim: 0.58, base: 0.4, deep: 0.14, round: true, stand: true },
-  { id: 'bowl', label: 'Bowl', rim: 0.34, base: 0.22, deep: 0.24, round: true, stand: true },
+  {
+    id: 'tray',
+    label: 'Tray',
+    rim: 0.52,
+    base: 0.45,
+    deep: 0.2,
+    round: false,
+    stand: true,
+    glaze: '#3b6f78',
+  },
+  {
+    id: 'oval',
+    label: 'Oval',
+    rim: 0.58,
+    base: 0.4,
+    deep: 0.14,
+    round: true,
+    stand: true,
+    glaze: '#4a5f8a',
+  },
+  {
+    id: 'bowl',
+    label: 'Bowl',
+    rim: 0.34,
+    base: 0.22,
+    deep: 0.24,
+    round: true,
+    stand: true,
+    glaze: '#6f8f6a',
+  },
   // For a tree that hangs: deep and narrow, and straight on the table.
-  { id: 'tall', label: 'Tall', rim: 0.26, base: 0.21, deep: 0.3, round: false, stand: false },
+  {
+    id: 'tall',
+    label: 'Tall',
+    rim: 0.26,
+    base: 0.21,
+    deep: 0.3,
+    round: false,
+    stand: false,
+    glaze: '#7a3f34',
+  },
 ];
 
 /** The pot with this name, or the first of them. */

@@ -80,11 +80,11 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
   </tr>
   <tr>
     <td width="50%"><img src="docs/media/tessellation-penrose.png" alt="Tessellation, as Penrose rhombs" /></td>
-    <td width="50%"><img src="docs/media/bonsai.png" alt="Bonsai: a cherry in the summer of its fifth year, being watered, with one bough wired" /></td>
+    <td width="50%"><img src="docs/media/bonsai.png" alt="Bonsai: an old cherry in the summer of its thirteenth year, being watered, with one bough wired" /></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/media/bonsai-autumn.png" alt="Bonsai: a maple in the autumn of its fifth year, in an oval pot, with the shears in the hand" /></td>
-    <td width="50%"><img src="docs/media/bonsai-winter.png" alt="Bonsai: a pine in its fifth winter, green under the snow on its boughs" /></td>
+    <td width="50%"><img src="docs/media/bonsai-autumn.png" alt="Bonsai: an old maple in the autumn of its thirteenth year, in an oval pot, with the shears in the hand" /></td>
+    <td width="50%"><img src="docs/media/bonsai-winter.png" alt="Bonsai: an old pine in its thirteenth winter, green under the snow on its boughs" /></td>
   </tr>
 </table>
 

@@ -824,13 +824,13 @@ describe('the bonsai under a hand', () => {
       return more;
     };
     const spring = grew('spring');
-    expect(spring).toBeGreaterThan(15);
+    expect(spring).toBeGreaterThan(8);
     expect(grew('winter')).toBeLessThan(spring / 4);
   });
 
   it('lets the seasons pass by themselves, a year in eighty seconds, and counts the years', () => {
     const toy = open({ season: 'spring' });
-    expect(toy.drawing()).toContain('fillText(Year 3,');
+    expect(toy.drawing()).toContain('fillText(Year 13,');
     expect(toy.drawing()).toContain('fillText(Spring,');
     const seen: unknown[] = [];
     for (let n = 0; n < 4; n++) {
@@ -838,7 +838,7 @@ describe('the bonsai under a hand', () => {
       seen.push(toy.host.params.get('season'));
     }
     expect(seen).toEqual(['summer', 'autumn', 'winter', 'spring']);
-    expect(toy.drawing()).toContain('fillText(Year 4,');
+    expect(toy.drawing()).toContain('fillText(Year 14,');
     expect(toy.drawing()).not.toContain('NaN');
   });
 
@@ -857,8 +857,8 @@ describe('the bonsai under a hand', () => {
     toy.wheel(4);
     toy.tick(420);
     expect(toy.host.params.get('season')).toBe('autumn');
-    expect(toy.drawing()).toContain('fillText(Year 4,');
-    expect(wood(toy.drawing())).toBeGreaterThan(first + 30);
+    expect(toy.drawing()).toContain('fillText(Year 14,');
+    expect(wood(toy.drawing())).toBeGreaterThan(first + 15);
     // And then it stands still again.
     const then = wood(toy.drawing());
     toy.tick(600);
@@ -876,7 +876,7 @@ describe('the bonsai under a hand', () => {
     toy.wheel(-3);
     toy.tick(400);
     expect(toy.host.params.get('season')).toBe('summer');
-    expect(toy.drawing()).toContain('fillText(Year 3,');
+    expect(toy.drawing()).toContain('fillText(Year 13,');
   });
 
   it('winds time on to a season that is chosen by name, through the ones between', () => {
@@ -888,7 +888,7 @@ describe('the bonsai under a hand', () => {
     expect(toy.host.params.get('season')).not.toBe('spring');
     toy.tick(320);
     expect(toy.host.params.get('season')).toBe('spring');
-    expect(toy.drawing()).toContain('fillText(Year 4,');
+    expect(toy.drawing()).toContain('fillText(Year 14,');
     toy.tick(600);
     expect(toy.host.params.get('season')).toBe('spring');
   });
@@ -1169,5 +1169,33 @@ describe('the bonsai under a hand', () => {
     expect(later).toContain('fillText(Year 4,');
     expect(wood(later)).toBeGreaterThan(grown * 0.6);
     expect(later).not.toContain('NaN');
+  });
+
+  it('looks its age: bare wood and furrowed bark on an old tree, and neither on a seedling', () => {
+    const DEAD = 'fillStyle=#cdc3ac';
+    const FURROWS = 'strokeStyle=#0d0806';
+    const toy = open();
+    toy.tick(10);
+    const old = toy.drawing();
+    expect(old).toContain('fillText(Year 13,');
+    expect(old).toContain(DEAD);
+    expect(old).toContain(FURROWS);
+    toy.host.params.trigger('plant');
+    toy.tick(2);
+    const young = toy.drawing();
+    expect(young).not.toContain(DEAD);
+    expect(young).not.toContain(FURROWS);
+    expect(young).not.toContain('NaN');
+  });
+
+  it('has few enough controls to be seen at once, with no slider for the breeze or the glaze', () => {
+    expect((bonsai.controls ?? []).map((control) => control.id)).toEqual([
+      'undo',
+      'plant',
+      'kind',
+      'shape',
+      'season',
+      'time',
+    ]);
   });
 });

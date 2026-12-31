@@ -25,8 +25,30 @@ const WOUND = 12;
 /** How a tree grows through the year: a flush in spring, less and less, and nothing to speak of in winter. */
 const VIGOUR = [1.2, 0.65, 0.25, 0.03];
 /** How old the tree is when it is first seen, in years, and how old a tree is ever planted. */
-const AGE = 2;
+const AGE = 12;
 const OLDEST = 8;
+/** How many years it takes a tree to look its age: furrowed bark, roots over the soil, dead wood. */
+const VENERABLE = 10;
+/** The roots that show over the soil: which side, how far out, how thick, and how far to the front. */
+const ROOTS = [
+  [-1, 1, 0.44, 0.25],
+  [-1, 0.55, 0.5, 0.95],
+  [1, 0.8, 0.46, 0.15],
+  [1, 0.5, 0.38, 1],
+  [1, 1.15, 0.3, 0.55],
+] as const;
+/** Which segment of the trunk the dead snag stands on, counted from the foot. */
+const SNAG_AT = 6;
+/** Dead wood, bleached by the weather: in the light, and in its own shadow. */
+const BONE = '#cdc3ac';
+const BONE_SHADE = '#91876f';
+const MOSS = '#56773a';
+const MOSS_LIT = '#7a9a48';
+/** A number from 0 to 1 that is always the same for the same number. */
+const chance = (n: number): number => {
+  const s = Math.sin(n * 12.9898) * 43758.5453;
+  return s - Math.floor(s);
+};
 /** How long a tree has been growing for each year of its age, in seconds, and a seedling in all. */
 const GROWN = 40;
 const SEEDLING = 3;
@@ -37,6 +59,8 @@ const GRASP = 22;
 const THICK_FIRST = 0.2;
 /** A press that moves less than this, in CSS pixels, is a click and not a drag. */
 const STILL = 8;
+/** How hard the air moves. It is not a control: the column has to fit without scrolling. */
+const BREEZE = 1;
 /** How wet the soil is when the tree is first seen: enough for a few minutes. */
 const WATERED = 0.65;
 /** What is in the hand. The first two lie on the table, and the can stands on it. */
@@ -83,7 +107,7 @@ const BACK: readonly (readonly string[])[] = FRONT.map((tones) =>
 export default defineToy({
   id: 'bonsai',
   name: 'Bonsai',
-  blurb: 'A little tree to keep as the years go by.',
+  blurb: 'A little tree to keep for years.',
   author: 'OK Studio',
   tags: ['2d', 'simulation', 'calm'],
   accent: '#9cc77f',
@@ -132,17 +156,6 @@ export default defineToy({
       unit: 'x',
       help: 'How fast the years go by. At nothing, time waits for the wheel.',
     },
-    {
-      id: 'breeze',
-      type: 'range',
-      label: 'Breeze',
-      min: 0,
-      max: 2,
-      step: 0.1,
-      default: 1,
-      unit: 'x',
-    },
-    { id: 'pot', type: 'color', label: 'Glaze', default: '#3b6f78' },
   ],
   setup(ctx) {
     const { c2d, params, pointer, rng } = ctx;
@@ -188,6 +201,8 @@ export default defineToy({
      */
     let shown = season();
     let age = AGE + shown / 4 + 0.01;
+    /** How far the tree looks its age, 0 to 1. */
+    let old = 0;
     let until = 0;
     let flow = 1;
     let year = 0;
@@ -212,17 +227,15 @@ export default defineToy({
     const beforeCtx = before.getContext('2d');
     if (!sceneCtx || !beforeCtx) throw new Error('Trinket: could not draw the room.');
     let painted = -1;
-    let glazed = '';
     let dawn = 1;
     const paint = (): void => {
       painted = shown;
-      glazed = params.str('pot');
       shaped = params.str('shape');
       pot = potOf(shaped);
       water.pot(pot.rim);
       scene.width = ctx.width;
       scene.height = ctx.height;
-      paintScene(sceneCtx, ctx.width, ctx.height, place, painted, glazed, pot);
+      paintScene(sceneCtx, ctx.width, ctx.height, place, painted, pot.glaze, pot);
     };
     paint();
 
@@ -466,12 +479,11 @@ export default defineToy({
           water.dropVy[drop] * 0.6,
         );
       }
-      const breeze = params.num('breeze');
       // A tree grows with the year, well in wet soil and only just in dry.
       const pace = Math.min(24, flow * VIGOUR[shown] * (0.3 + 1.3 * water.moist));
-      tree.step(dt, pace, breeze, view.floor - 1.9);
+      tree.step(dt, pace, BREEZE, view.floor - 1.9);
       // Leaves keep up with time that is hurried, as far as the eye can follow.
-      foliage.step(dt * clamp(flow / 1.5, 1, 4), shown, breeze, view);
+      foliage.step(dt * clamp(flow / 1.5, 1, 4), shown, BREEZE, view);
       dawn = Math.min(1, dawn + dt / (wound ? 0.8 : DAWN));
     };
 
@@ -510,7 +522,6 @@ export default defineToy({
     const leaves = (layer: number): void => {
       const { bx, by, x, y, angle, bend, leafAt, leafTurn, leafSize, leafOut } = tree;
       const colours = layer === 1 ? front : back;
-      const breeze = params.num('breeze');
       // In dry soil the leaves hang, the more the drier it is. Some kinds' always do.
       const limp = Math.max(kind.hang, smoothstep(0.32, 0.04, water.moist) * 0.6);
       for (let colour = 0; colour < COLOURS; colour++) {
@@ -524,7 +535,7 @@ export default defineToy({
           const long = LEAF * kind.long * leafSize[k] * leafOut[k] * place.unit;
           // A leaf shivers more than the twig it is on.
           let turn =
-            angle[i] + leafTurn[k] + bend[i] * 2 + Math.sin(clock * 2.3 + k * 1.7) * 0.07 * breeze;
+            angle[i] + leafTurn[k] + bend[i] * 2 + Math.sin(clock * 2.3 + k * 1.7) * 0.07 * BREEZE;
           if (limp > 0) turn -= Math.atan2(Math.cos(turn), -Math.sin(turn)) * limp;
           shape(
             place.x + (bx[i] + (x[i] - bx[i]) * leafAt[k]) * place.unit,
@@ -582,10 +593,22 @@ export default defineToy({
           c2d.moveTo(tx + r1, ty);
           c2d.arc(tx, ty, r1, 0, TAU);
         }
-        // The foot spreads into the soil, which hides the end of a trunk that leans.
+        // The foot spreads into the soil, further the older it is, which also hides
+        // the end of a trunk that leans.
         if (q === 0) {
-          c2d.moveTo(ax + r0 * 1.08, ay);
-          c2d.ellipse(ax, ay, r0 * 1.08, r0 * 0.5, 0, 0, TAU);
+          const wide = Math.min(r0 * (1.1 + 0.45 * old), pot.rim * 0.7 * place.unit);
+          const long = Math.hypot(tx - ax, ty - ay) + 1e-4;
+          const up = Math.min(1, (r0 * (0.8 + 2.2 * old)) / long);
+          const ux = (tx - ax) * up;
+          const uy = (ty - ay) * up;
+          const r = r0 + (r1 - r0) * up;
+          c2d.moveTo(ax - wide, ay);
+          c2d.quadraticCurveTo(ax - nx * r0, ay - ny * r0, ax + ux - nx * r, ay + uy - ny * r);
+          c2d.lineTo(ax + ux + nx * r, ay + uy + ny * r);
+          c2d.quadraticCurveTo(ax + nx * r0, ay + ny * r0, ax + wide, ay);
+          c2d.closePath();
+          c2d.moveTo(ax + wide, ay);
+          c2d.ellipse(ax, ay, wide, r0 * 0.3, 0, 0, TAU);
         }
       }
       c2d.fill();
@@ -603,6 +626,130 @@ export default defineToy({
       limbs(0, 0, 1, 0, 0, 1.4 * ctx.dpr);
       c2d.fillStyle = kind.bark[0];
       limbs(0.14, 0.19, 0.8, Infinity, 0, 0);
+    };
+
+    /**
+     * What the years do to the wood: furrows in the bark of whatever is thick, and
+     * on the trunk a dead snag, with the strip of bare wood under it.
+     */
+    const bark = (): void => {
+      if (old < 0.04) return;
+      const { list, parent, bx, by, x, y, angle, radius, foot, full, length, order, loose } = tree;
+      const u = place.unit;
+      const least = 0.016 * u;
+      c2d.lineCap = 'round';
+      for (let pass = 0; pass < 2; pass++) {
+        c2d.beginPath();
+        for (let q = 0; q < tree.live; q++) {
+          const i = list[q];
+          const w0 = foot[i] * u;
+          if (w0 < least || length[i] * u < 3) continue;
+          const w1 = radius[i] * u;
+          const nx = Math.sin(angle[i]);
+          const ny = Math.cos(angle[i]);
+          const ax = place.x + bx[i] * u;
+          const ay = place.y - by[i] * u;
+          const dx = (x[i] - bx[i]) * u;
+          const dy = -(y[i] - by[i]) * u;
+          const lines = Math.min(7, Math.floor(w0 / (0.011 * u)));
+          for (let k = 0; k < lines; k++) {
+            const a = chance(i * 7 + k * 3 + pass * 131);
+            const b = chance(i * 13 + k * 5 + pass * 17 + 3);
+            const from = b * 0.55;
+            const to = Math.min(1, from + 0.35 + a * 0.4);
+            const s0 = (a * 2 - 1) * 0.76 * (w0 + (w1 - w0) * from);
+            const s1 = ((a * 2 - 1) * 0.76 + (b - 0.5) * 0.24) * (w0 + (w1 - w0) * to);
+            c2d.moveTo(ax + dx * from + nx * s0, ay + dy * from + ny * s0);
+            c2d.lineTo(ax + dx * to + nx * s1, ay + dy * to + ny * s1);
+          }
+        }
+        // Dark where the bark has split, and light along the ridges between.
+        c2d.globalAlpha = (pass === 0 ? 0.5 : 0.6) * old;
+        c2d.strokeStyle = pass === 0 ? '#0d0806' : kind.bark[1];
+        c2d.lineWidth = Math.max(0.8 * ctx.dpr, (pass === 0 ? 0.0042 : 0.0052) * u);
+        c2d.stroke();
+      }
+      c2d.globalAlpha = 1;
+
+      const dead = clamp((old - 0.3) / 0.5, 0, 1);
+      if (dead <= 0) return;
+      let top = -1;
+      let seen = 0;
+      for (let q = 0; q < tree.live; q++) {
+        const i = list[q];
+        if (order[i] !== 0 || loose[i]) continue;
+        if (seen++ === SNAG_AT) {
+          top = i;
+          break;
+        }
+      }
+      if (top < 0 || radius[top] * u < least * 0.6) return;
+      // Which side it is on, and how long, are the tree's own.
+      const side = chance(full[top] * 977) < 0.5 ? -1 : 1;
+      const reach = (0.15 + 0.1 * chance(full[top] * 613)) * u * dead;
+      // The bare strip: widest under the snag, and gone three segments down.
+      c2d.fillStyle = BONE;
+      c2d.globalAlpha = 0.9 * dead;
+      c2d.beginPath();
+      let i = top;
+      for (let n = 3; n > 0 && i >= 0; n--) {
+        const nx = Math.sin(angle[i]) * side;
+        const ny = Math.cos(angle[i]) * side;
+        const ax = place.x + bx[i] * u;
+        const ay = place.y - by[i] * u;
+        const tx = place.x + x[i] * u;
+        const ty = place.y - y[i] * u;
+        const w0 = foot[i] * u;
+        const w1 = radius[i] * u;
+        const h0 = 0.075 * (n - 1);
+        const h1 = 0.075 * n;
+        c2d.moveTo(ax + nx * w0 * (0.5 - h0), ay + ny * w0 * (0.5 - h0));
+        c2d.lineTo(tx + nx * w1 * (0.5 - h1), ty + ny * w1 * (0.5 - h1));
+        c2d.lineTo(tx + nx * w1 * (0.5 + h1), ty + ny * w1 * (0.5 + h1));
+        c2d.lineTo(ax + nx * w0 * (0.5 + h0), ay + ny * w0 * (0.5 + h0));
+        c2d.closePath();
+        i = parent[i];
+      }
+      c2d.fill();
+      c2d.globalAlpha = 1;
+      // The snag: out and up from the trunk, then turning up again to a point.
+      const wide = radius[top] * u * 0.42;
+      const px = place.x + x[top] * u;
+      const py = place.y - y[top] * u;
+      const out = angle[top] - side * 1.2;
+      const on = out + side * 0.4;
+      const mx = px + Math.cos(out) * reach * 0.55;
+      const my = py - Math.sin(out) * reach * 0.55;
+      const ex = mx + Math.cos(on) * reach * 0.5;
+      const ey = my - Math.sin(on) * reach * 0.5;
+      const ox = Math.sin(out);
+      const oy = Math.cos(out);
+      c2d.fillStyle = BONE;
+      c2d.beginPath();
+      c2d.moveTo(px - ox * wide, py - oy * wide);
+      c2d.quadraticCurveTo(mx - ox * wide * 0.7, my - oy * wide * 0.7, ex, ey);
+      c2d.quadraticCurveTo(
+        mx + ox * wide * 0.7,
+        my + oy * wide * 0.7,
+        px + ox * wide,
+        py + oy * wide,
+      );
+      c2d.closePath();
+      c2d.fill();
+      // Its own shadow, along the side away from the light.
+      const low = oy > 0 ? 1 : -1;
+      c2d.fillStyle = BONE_SHADE;
+      c2d.beginPath();
+      c2d.moveTo(px + ox * wide * low, py + oy * wide * low);
+      c2d.quadraticCurveTo(mx + ox * wide * 0.7 * low, my + oy * wide * 0.7 * low, ex, ey);
+      c2d.quadraticCurveTo(
+        mx + ox * wide * 0.2 * low,
+        my + oy * wide * 0.2 * low,
+        px + ox * wide * 0.35 * low,
+        py + oy * wide * 0.35 * low,
+      );
+      c2d.closePath();
+      c2d.fill();
     };
 
     const air = (): void => {
@@ -812,33 +959,99 @@ export default defineToy({
     };
 
     const footing = (): void => {
-      // The rim of the pot again, over what of the foot is below the soil, and moss
-      // over where the two meet.
+      // The rim of the pot again, over what of the foot is below the soil. Then moss
+      // where the two meet, and over that the roots an old tree shows.
+      const u = place.unit;
+      const r0 = tree.foot[tree.list[0]] * u;
+      const most = pot.rim * 0.84 * u;
+      const middle = place.x + POT_ASIDE * u;
+      const wide = Math.min(r0 * (1.1 + 0.45 * old), pot.rim * 0.7 * u);
       const mossX = place.x;
-      const mossY = place.y + 0.012 * place.unit;
-      const mossW = Math.max(0.09, tree.foot[tree.list[0]] * 1.9) * place.unit;
-      const rimX = Math.max(0, Math.floor(mossX - mossW));
+      const mossY = place.y + 0.012 * u;
+      const mossW = Math.min(most, Math.max(0.09 * u, wide * 1.12));
+      const rimX = Math.max(0, Math.floor(middle - most));
+      const rimW = Math.min(ctx.width - rimX, Math.ceil(most * 2));
       const rimY = Math.floor(mossY);
-      const rimW = Math.min(ctx.width - rimX, Math.ceil(mossW * 2));
-      const rimH = Math.min(ctx.height - rimY, Math.ceil(0.12 * place.unit));
+      const rimH = Math.min(ctx.height - rimY, Math.ceil(0.12 * u));
       if (rimW > 0 && rimH > 0)
         c2d.drawImage(scene, rimX, rimY, rimW, rimH, rimX, rimY, rimW, rimH);
-      c2d.fillStyle = '#56773a';
+      const grown = clamp(old * 1.5, 0, 1);
+      if (grown > 0.05 && r0 > 0.02 * u) {
+        const soil = place.y + 0.004 * u;
+        for (let pass = 0; pass < 2; pass++) {
+          c2d.fillStyle = kind.bark[pass === 0 ? 1 : 0];
+          c2d.beginPath();
+          for (let n = 0; n < ROOTS.length; n++) {
+            const side = ROOTS[n][0];
+            const far = ROOTS[n][1];
+            const thick = ROOTS[n][2];
+            const front = ROOTS[n][3];
+            const fat = thick * r0 * 0.5 * grown;
+            const fromX = place.x + side * wide * 0.62;
+            const reach = wide * (0.38 + far * 0.75 * grown);
+            const tipX = clamp(
+              place.x + side * (wide * 0.62 + reach),
+              middle - most,
+              middle + most,
+            );
+            const tipY = soil + front * 0.012 * u;
+            const midX = fromX + (tipX - fromX) * 0.55;
+            const fromY = tipY - fat;
+            // The second time round, only its underside, which is in its own shadow.
+            const topY = pass === 0 ? fromY : fromY + fat * 0.5;
+            c2d.moveTo(fromX, topY);
+            c2d.quadraticCurveTo(midX, topY + (tipY - topY) * 0.2, tipX, tipY);
+            c2d.quadraticCurveTo(midX, tipY + fat * 0.2, fromX, tipY + fat * 0.25);
+            c2d.closePath();
+          }
+          c2d.fill();
+        }
+      }
+      c2d.fillStyle = MOSS;
       c2d.beginPath();
-      c2d.ellipse(mossX, mossY, mossW, 0.026 * place.unit, 0, Math.PI, TAU);
+      c2d.ellipse(mossX, mossY, mossW, 0.022 * u, 0, Math.PI, TAU);
       c2d.fill();
+      if (grown > 0.05 && r0 > 0.02 * u) {
+        // Moss in the forks of the roots, and creeping up the side away from the light.
+        const soil = place.y + 0.004 * u;
+        c2d.globalAlpha = grown;
+        for (let n = 0; n < 5; n++) {
+          const off = (n - 2) * 0.5 + (chance(n * 31 + 7) - 0.5) * 0.3;
+          const tuft = (0.018 + 0.016 * chance(n * 17 + 2)) * u;
+          c2d.fillStyle = n % 2 ? MOSS_LIT : MOSS;
+          c2d.beginPath();
+          c2d.ellipse(
+            clamp(place.x + off * wide, middle - most, middle + most),
+            soil + (0.004 + 0.008 * chance(n * 5 + 1)) * u,
+            tuft,
+            tuft * 0.42,
+            0,
+            Math.PI,
+            TAU,
+          );
+          c2d.fill();
+        }
+        c2d.globalAlpha = 0.7 * grown;
+        c2d.fillStyle = MOSS;
+        c2d.beginPath();
+        c2d.ellipse(place.x + wide * 0.3, soil - r0 * 0.3, r0 * 0.2, r0 * 0.11, -0.9, 0, TAU);
+        c2d.ellipse(place.x + wide * 0.52, soil - r0 * 0.08, r0 * 0.16, r0 * 0.09, -0.5, 0, TAU);
+        c2d.fill();
+        c2d.globalAlpha = 1;
+      }
+
       if (foliage.snow > 0.02) {
         c2d.globalAlpha = foliage.snow;
         c2d.fillStyle = SNOW_WHITE;
         c2d.beginPath();
-        c2d.ellipse(mossX, mossY, mossW, 0.026 * place.unit, 0, Math.PI, TAU);
+        c2d.ellipse(mossX, mossY, mossW, 0.022 * u, 0, Math.PI, TAU);
         c2d.fill();
         c2d.globalAlpha = 1;
       }
     };
 
     const render = (): void => {
-      if (painted !== shown || glazed !== params.str('pot') || shaped !== params.str('shape')) {
+      if (painted !== shown || shaped !== params.str('shape')) {
         if (painted !== shown) {
           // The room as it was stays under the new one while that comes up.
           before.width = ctx.width;
@@ -887,9 +1100,11 @@ export default defineToy({
         }
       }
 
+      old = clamp((age - 1) / VENERABLE, 0, 1);
       tag();
       leaves(0);
       wood();
+      bark();
       wires();
       limb();
       footing();
