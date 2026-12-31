@@ -174,22 +174,26 @@ describe('the tree', () => {
     return [x, y];
   };
 
-  it('springs back from a bend when it is let go, with a swing to it', () => {
+  it('keeps a bend when it is let go, and loses it slowly with no wire to hold it', () => {
     const { tree } = grown(7, 300);
     const bough = furthest(tree);
     const [x, y] = bendUp(tree, bough);
-    // Letting go does not move it: it starts back from where the hand had it.
-    tree.step(DT, 0, 0, FLOOR);
-    expect(tree.y[bough]).toBeGreaterThan(y + 0.15);
-    let lowest = Infinity;
-    for (let n = 0; n < 600; n++) {
-      tree.step(DT, 0, 0, FLOOR);
-      lowest = Math.min(lowest, tree.y[bough]);
-    }
-    // Past where it grew and back again, and then it is as it was.
-    expect(lowest).toBeLessThan(y - 0.01);
+    // Let go, it gives back a little at once and stays near where the hand had it.
+    live(tree, 2, 0);
+    expect(tree.y[bough]).toBeGreaterThan(y + 0.12);
+    const after2 = tree.y[bough];
+    live(tree, 20, 0);
+    expect(tree.y[bough]).toBeLessThan(after2 - 0.03);
+    expect(tree.y[bough]).toBeGreaterThan(y + 0.01);
+    // In a few minutes it is as it grew, and in less when time is hurried on.
+    live(tree, 300, 0);
     expect(tree.x[bough]).toBeCloseTo(x, 3);
     expect(tree.y[bough]).toBeCloseTo(y, 3);
+
+    const hurried = grown(7, 300).tree;
+    bendUp(hurried, bough);
+    live(hurried, 10, 12);
+    expect(Math.abs(hurried.y[bough] - y)).toBeLessThan(0.05);
   });
 
   it('winds wire along one whole limb, and takes it off again', () => {
@@ -425,20 +429,6 @@ describe('the tree', () => {
     expect(shown).toEqual(segments(tree, false).filter((i) => tree.wired[i] === 1));
     tree.mark(-1);
     expect(marked()).toEqual([]);
-  });
-
-  it('knows whether a bend would stay: only where wire is on the way', () => {
-    const { tree } = grown(7, 300);
-    const bough = furthest(tree);
-    expect(tree.holds(bough)).toBe(false);
-    tree.wire(bough);
-    expect(tree.holds(bough)).toBe(true);
-    // A twig on a wired bough takes the bough round with it.
-    const twig = segments(tree, false).find(
-      (i) => tree.order[i] > 1 && tree.wired[tree.parent[i]] === 1,
-    );
-    expect(twig).toBeDefined();
-    expect(tree.holds(twig ?? -1)).toBe(true);
   });
 
   it('goes back to how it was before a wire, a bend and a cut, one at a time', () => {
@@ -750,6 +740,14 @@ describe('the water', () => {
 describe('the bonsai under a hand', () => {
   afterEach(() => vi.unstubAllGlobals());
   type Spot = [x: number, y: number];
+  /** The toy as it was left: in summer, unless a test says otherwise. */
+  const open = (left: Record<string, string | number> = {}): ToyRun =>
+    runToy(
+      bonsai,
+      {},
+      undefined,
+      new Map<string, string | number>(Object.entries({ season: 'summer', ...left })),
+    );
 
   /** How many segments of wood are in a frame: each is drawn once in the dark of it. */
   const wood = (frame: string, bark = SPECIES[0].bark[0]): number =>
@@ -774,10 +772,10 @@ describe('the bonsai under a hand', () => {
   const wet = (frame: string): number =>
     Number(/globalAlpha=([\d.]+)\nfillStyle=#0b0705/.exec(frame)?.[1] ?? 0);
   /** Places in a window of 1100 by 720: on the tree, on the table, and over the pot. */
-  const TRUNK: Spot = [553, 512];
-  const BOUGH: Spot = [634, 429];
-  const SHEARS: Spot = [225, 674];
-  const COIL: Spot = [313, 674];
+  const TRUNK: Spot = [551, 514];
+  const BOUGH: Spot = [654, 453];
+  const SHEARS: Spot = [228, 617];
+  const COIL: Spot = [305, 630];
   const CAN: Spot = [849, 631];
   const TABLE: Spot = [500, 700];
   const OVER_POT: Spot = [600, 250];
@@ -809,7 +807,7 @@ describe('the bonsai under a hand', () => {
   };
 
   it('is a tree in leaf the frame it opens, and already moving', () => {
-    const toy = runToy(bonsai);
+    const toy = open();
     const first = toy.drawing();
     expect(wood(first)).toBeGreaterThan(200);
     expect(leaves(first)).toBeGreaterThan(1000);
@@ -817,11 +815,83 @@ describe('the bonsai under a hand', () => {
     expect(toy.drawing()).not.toBe(first);
   });
 
-  it('goes on growing while it is watched', () => {
-    const toy = runToy(bonsai);
+  it('goes on growing while it is watched, fastest in spring and hardly at all in winter', () => {
+    const grew = (season: string): number => {
+      const toy = open({ season });
+      const first = wood(toy.drawing());
+      toy.tick(900);
+      const more = wood(toy.drawing()) - first;
+      vi.unstubAllGlobals();
+      return more;
+    };
+    const spring = grew('spring');
+    expect(spring).toBeGreaterThan(15);
+    expect(grew('winter')).toBeLessThan(spring / 4);
+  });
+
+  it('lets the seasons pass by themselves, a year in eighty seconds, and counts the years', () => {
+    const toy = open({ season: 'spring' });
+    expect(toy.drawing()).toContain('fillText(Year 3,');
+    expect(toy.drawing()).toContain('fillText(Spring,');
+    const seen: unknown[] = [];
+    for (let n = 0; n < 4; n++) {
+      toy.tick(20 * 60);
+      seen.push(toy.host.params.get('season'));
+    }
+    expect(seen).toEqual(['summer', 'autumn', 'winter', 'spring']);
+    expect(toy.drawing()).toContain('fillText(Year 4,');
+    expect(toy.drawing()).not.toContain('NaN');
+  });
+
+  it('stands still with time at nothing, until the wheel winds it on', () => {
+    const toy = open({ time: 0 });
+    toy.tick(30);
     const first = wood(toy.drawing());
-    toy.tick(900);
-    expect(wood(toy.drawing())).toBeGreaterThan(first + 20);
+    toy.tick(3000);
+    expect(toy.host.params.get('season')).toBe('summer');
+    expect(wood(toy.drawing())).toBe(first);
+    // A notch is a season, in under two seconds, and the tree grows through it.
+    toy.event('move', 550, 330, 0);
+    toy.wheel(1);
+    toy.tick(110);
+    expect(toy.host.params.get('season')).toBe('autumn');
+    toy.wheel(4);
+    toy.tick(420);
+    expect(toy.host.params.get('season')).toBe('autumn');
+    expect(toy.drawing()).toContain('fillText(Year 4,');
+    expect(wood(toy.drawing())).toBeGreaterThan(first + 30);
+    // And then it stands still again.
+    const then = wood(toy.drawing());
+    toy.tick(600);
+    expect(wood(toy.drawing())).toBe(then);
+  });
+
+  it('takes back what the wheel has wound on, and never goes back into the past', () => {
+    const toy = open({ time: 0 });
+    toy.event('move', 550, 330, 0);
+    toy.wheel(-3);
+    toy.tick(200);
+    expect(toy.host.params.get('season')).toBe('summer');
+    toy.wheel(3);
+    toy.tick();
+    toy.wheel(-3);
+    toy.tick(400);
+    expect(toy.host.params.get('season')).toBe('summer');
+    expect(toy.drawing()).toContain('fillText(Year 3,');
+  });
+
+  it('winds time on to a season that is chosen by name, through the ones between', () => {
+    const toy = open({ time: 0 });
+    toy.tick(10);
+    toy.host.params.set('season', 'spring');
+    toy.tick(60);
+    // It is not spring yet: that is three seasons off.
+    expect(toy.host.params.get('season')).not.toBe('spring');
+    toy.tick(320);
+    expect(toy.host.params.get('season')).toBe('spring');
+    expect(toy.drawing()).toContain('fillText(Year 4,');
+    toy.tick(600);
+    expect(toy.host.params.get('season')).toBe('spring');
   });
 
   it('opens in the season it was left in', () => {
@@ -831,25 +901,9 @@ describe('the bonsai under a hand', () => {
     expect(first).toContain('fillStyle=#eef3f7');
   });
 
-  it('turns the seasons on the wheel, round and round', () => {
-    const toy = runToy(bonsai);
-    toy.event('move', 550, 330, 0);
-    const turn = (notches: number): unknown => {
-      toy.wheel(notches);
-      toy.tick();
-      return toy.host.params.get('season');
-    };
-    expect(turn(1)).toBe('autumn');
-    expect(turn(1)).toBe('winter');
-    expect(turn(1)).toBe('spring');
-    expect(turn(-1)).toBe('winter');
-    expect(turn(-3)).toBe('spring');
-    expect(turn(6)).toBe('autumn');
-  });
-
   it('cuts nothing with an empty hand, whether it clicks on the trunk or drags it', () => {
     for (const dragged of [false, true]) {
-      const toy = runToy(bonsai);
+      const toy = open();
       toy.tick(10);
       const standing = wood(toy.drawing());
       if (dragged) drag(toy, TRUNK, [TRUNK[0] + 60, TRUNK[1]]);
@@ -862,7 +916,7 @@ describe('the bonsai under a hand', () => {
   });
 
   it('takes the shears from the table for a click, and fells the tree with the next', () => {
-    const toy = runToy(bonsai);
+    const toy = open();
     toy.tick(10);
     const standing = wood(toy.drawing());
     click(toy, SHEARS);
@@ -881,7 +935,7 @@ describe('the bonsai under a hand', () => {
       ['the other button', (toy) => click(toy, OVER_POT, 2)],
     ];
     for (const [, put] of down) {
-      const toy = runToy(bonsai);
+      const toy = open();
       toy.tick(10);
       const standing = wood(toy.drawing());
       click(toy, SHEARS);
@@ -894,7 +948,7 @@ describe('the bonsai under a hand', () => {
   });
 
   it('takes one tool in place of another, with no need to put the first down', () => {
-    const toy = runToy(bonsai);
+    const toy = open();
     toy.tick(10);
     const standing = wood(toy.drawing());
     click(toy, SHEARS);
@@ -907,11 +961,11 @@ describe('the bonsai under a hand', () => {
 
   it('trims the leaves under a sweep of the shears, and takes none with an empty hand', () => {
     const after = (shears: boolean): number => {
-      const toy = runToy(bonsai);
+      const toy = open();
       toy.tick(10);
       if (shears) click(toy, SHEARS);
       else toy.tick(5);
-      drag(toy, [570, 310], [650, 310]);
+      drag(toy, [590, 290], [670, 290]);
       const left = leaves(later(toy, 265));
       vi.unstubAllGlobals();
       return left;
@@ -928,12 +982,12 @@ describe('the bonsai under a hand', () => {
       [1100, 720],
     ];
     // A change of size is one tick, and so is every frame looked at.
-    const steady = runToy(bonsai);
+    const steady = open();
     steady.tick(20 + sizes.length * 32);
     const whole = steady.drawing();
     vi.unstubAllGlobals();
 
-    const toy = runToy(bonsai);
+    const toy = open();
     toy.tick(20);
     for (const [w, h] of sizes) {
       toy.resize(w, h);
@@ -947,7 +1001,7 @@ describe('the bonsai under a hand', () => {
   });
 
   it('winds wire on for a click with the coil in the hand, and off for the next', () => {
-    const toy = runToy(bonsai);
+    const toy = open();
     expect(wire(toy.drawing())).toBe(0);
     const leafy = leaves(toy.drawing());
     click(toy, COIL);
@@ -960,7 +1014,7 @@ describe('the bonsai under a hand', () => {
 
   it('binds a bough as it bends it, with the coil in the hand, and binds none without', () => {
     const after = (coil: boolean): number => {
-      const toy = runToy(bonsai);
+      const toy = open();
       toy.tick(10);
       if (coil) click(toy, COIL);
       drag(toy, BOUGH, [BOUGH[0], BOUGH[1] - 80]);
@@ -973,7 +1027,7 @@ describe('the bonsai under a hand', () => {
   });
 
   it('carries the can upright, pours while the button is held, and the soil dries again', () => {
-    const toy = runToy(bonsai);
+    const toy = open();
     const before = wet(toy.drawing());
     expect(before).toBeGreaterThan(0.2);
     click(toy, CAN);
@@ -1003,7 +1057,7 @@ describe('the bonsai under a hand', () => {
   });
 
   it('takes back a cut for a press of Undo, and a wire, and then has nothing to take back', () => {
-    const toy = runToy(bonsai);
+    const toy = open();
     toy.tick(10);
     const standing = wood(toy.drawing());
     click(toy, COIL);
@@ -1028,7 +1082,7 @@ describe('the bonsai under a hand', () => {
 
   it('is the same with Undo pressed when nothing has been done as with it left alone', () => {
     const run = (press: boolean): string => {
-      const toy = runToy(bonsai);
+      const toy = open();
       toy.tick(10);
       if (press) toy.host.params.trigger('undo');
       toy.tick(10);
@@ -1040,7 +1094,7 @@ describe('the bonsai under a hand', () => {
   });
 
   it('plants another kind of tree when one is chosen, in its own bark and leaf', () => {
-    const toy = runToy(bonsai);
+    const toy = open();
     const cherry = leaves(toy.drawing());
     for (const kind of SPECIES.slice(1)) {
       toy.host.params.set('kind', kind.id);
@@ -1080,7 +1134,7 @@ describe('the bonsai under a hand', () => {
     /** Half the width of the wet soil, which is drawn over the scene every frame. */
     const soil = (frame: string): number =>
       Number(/fillStyle=#0b0705\nbeginPath\(\)\nellipse\([^,]+,[^,]+,([\d.]+)/.exec(frame)?.[1]);
-    const toy = runToy(bonsai);
+    const toy = open();
     const seen: number[] = [];
     for (const pot of POTS) {
       toy.host.params.set('shape', pot.id);
@@ -1094,12 +1148,22 @@ describe('the bonsai under a hand', () => {
     expect(new Set(seen).size).toBe(POTS.length);
   });
 
-  it('plants another tree when it is asked to', () => {
-    const toy = runToy(bonsai);
-    const first = toy.drawing();
+  it('plants a seedling when it is asked for a new tree, which grows up as the years are wound on', () => {
+    const toy = open();
+    toy.tick(10);
+    const grown = wood(toy.drawing());
     toy.host.params.trigger('plant');
-    const second = toy.drawing();
-    expect(wood(second)).toBeGreaterThan(200);
-    expect(second.split('\n').slice(0, 400)).not.toEqual(first.split('\n').slice(0, 400));
+    toy.tick(2);
+    const seedling = toy.drawing();
+    expect(wood(seedling)).toBeLessThan(6);
+    expect(wood(seedling)).toBeGreaterThan(0);
+    expect(seedling).toContain('fillText(Year 1,');
+    toy.event('move', 550, 330, 0);
+    toy.wheel(12);
+    toy.tick(1300);
+    const later = toy.drawing();
+    expect(later).toContain('fillText(Year 4,');
+    expect(wood(later)).toBeGreaterThan(grown * 0.6);
+    expect(later).not.toContain('NaN');
   });
 });

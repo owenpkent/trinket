@@ -52,6 +52,8 @@ const BRANCHED = 2;
 
 /** Seconds of growing in which wired wood takes the shape it is held in. */
 const SETTING = 30;
+/** Seconds for wood with no wire on it to lose most of a bend it was given. */
+const FORGETTING = 22;
 /** How far a joint can be sprung from its rest, in radians. */
 const LIMBER = 2.6;
 
@@ -129,8 +131,6 @@ export interface Tree {
    * Says whether it is wired now.
    */
   wire(node: number): boolean;
-  /** Whether a pull on a segment would bend any wood that wire holds, and so would last. */
-  holds(node: number): boolean;
   /** Remember the tree as it is now, to go back to. Only the last few are remembered. */
   keep(): void;
   /** Go back to the tree as it was last remembered. False if nothing is. */
@@ -140,7 +140,7 @@ export interface Tree {
   /** Mark the limb a segment is part of, and nothing else. -1 marks nothing. */
   mark(node: number): void;
   readonly marked: Uint8Array;
-  /** The hand has let go: wood that no wire holds goes back to how it grew. */
+  /** The hand has let go. Wood that no wire holds keeps its bend, and loses it slowly. */
   release(): void;
 }
 
@@ -498,7 +498,8 @@ export function createTree(rng: Rng): Tree {
     fertile[j] = index[j] >= from && (rng.next() < chance || gap[i] >= 2) ? 1 : 0;
     gap[j] = fertile[j] || index[j] < from ? 0 : gap[i] + 1;
     const tip = more[j] === 0;
-    leaf(j, rank === 3 ? 6 : rank === 2 || tip ? 4 : rank === 1 && index[j] > 3 ? 1 : 0);
+    // A young trunk is in leaf all the way up. It loses them as it thickens.
+    leaf(j, rank === 3 ? 6 : rank === 2 || tip ? 4 : rank === 0 ? 2 : index[j] > 3 ? 1 : 0);
   };
 
   /** A shoot from the side of a segment, of the next kind down. */
@@ -645,6 +646,9 @@ export function createTree(rng: Rng): Tree {
       if (loose[i]) continue;
       const wanted = own ** (1 / PIPE);
       if (wanted > radius[i]) radius[i] += (wanted - radius[i]) * share;
+      // Old wood of the trunk carries no leaves of its own.
+      if (order[i] === 0 && radius[i] > TWIG * 2.5 && leafSize[i * SLOTS] > 0)
+        leafSize.fill(0, i * SLOTS, (i + 1) * SLOTS);
     }
     // A limb tapers along its length, and a shoot is only as thick as itself where it leaves.
     for (let q = 0; q < live; q++) {
@@ -736,6 +740,7 @@ export function createTree(rng: Rng): Tree {
     turn[seed] = UP + lean * 0.5 + Math.sin(wind) * curl * 0.6 * sway;
     grain[seed] = turn[seed];
     full[seed] = LENGTH[0] * rng.range(0.95, 1.1);
+    leaf(seed, 2);
     sort();
     pose();
     // Grown in coarse steps: nothing here needs a fine one, and the air is left out.
@@ -768,8 +773,8 @@ export function createTree(rng: Rng): Tree {
   };
 
   /**
-   * Wood held by nothing goes back to its grain. It does not jump there: what it
-   * was bent by becomes a swing, and the spring in the joint takes it home.
+   * Wood that wire is taken off goes back to its grain. It does not jump there:
+   * what it was bent by becomes a swing, and the spring in the joint takes it home.
    */
   const spring = (i: number): void => {
     const off = turn[i] - grain[i];
@@ -787,10 +792,25 @@ export function createTree(rng: Rng): Tree {
     }
   };
 
+  /** With no wire on it, wood stays as it was bent for a while, and slowly forgets. */
+  const forget = (dt: number): void => {
+    const share = 1 - Math.exp(-dt / FORGETTING);
+    for (let q = 0; q < live; q++) {
+      const i = list[q];
+      if (wired[i] || loose[i] || turn[i] === grain[i]) continue;
+      turn[i] += (grain[i] - turn[i]) * share;
+      if (Math.abs(turn[i] - grain[i]) < 1e-4) turn[i] = grain[i];
+    }
+  };
+
+  /** Let go, a limb gives back a little of its bend at once, with a swing. */
   const release = (): void => {
     for (let q = 0; q < live; q++) {
       const i = list[q];
-      if (!wired[i] && !loose[i]) spring(i);
+      if (wired[i] || loose[i]) continue;
+      const back = (turn[i] - grain[i]) * 0.1;
+      bend[i] = clamp(bend[i] + back, -LIMBER, LIMBER);
+      turn[i] -= back;
     }
   };
 
@@ -878,12 +898,6 @@ export function createTree(rng: Rng): Tree {
     const quick = clamp(0.25 / (radius[node] + 1e-4), 9, 30);
     const share = 1 - Math.exp(-quick * dt);
     for (let k = 0; k < n; k++) turn[chain[k]] += (chainTurn[k] - turn[chain[k]]) * share;
-  };
-
-  const holds = (node: number): boolean => {
-    const n = reach(node);
-    for (let k = 0; k < n; k++) if (wired[chain[k]]) return true;
-    return false;
   };
 
   const keep = (): void => {
@@ -1045,6 +1059,8 @@ export function createTree(rng: Rng): Tree {
         set(dt * pace);
       }
       thicken(dt * Math.max(pace, 0.2));
+      // Time that is hurried on is hurried for this too.
+      forget(dt * Math.max(1, pace));
       blow(dt, breeze);
       fall(dt, floor);
       pose();
@@ -1074,7 +1090,6 @@ export function createTree(rng: Rng): Tree {
     cut,
     wire,
     mark,
-    holds,
     keep,
     undo,
     get undos() {

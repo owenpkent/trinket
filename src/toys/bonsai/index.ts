@@ -18,10 +18,20 @@ import { SPECIES, speciesOf } from './species';
 import { MAX_NODES, SLOTS, createTree } from './tree';
 import { CAN, createWater } from './water';
 
-/** How long the tree has been growing when it is first seen, in seconds. */
-const START = 84;
+/** Seconds a year takes when time goes at its usual pace. A season is a quarter of it. */
+const YEAR = 80;
+/** How many times as fast time goes while the wheel has wound it on. */
+const WOUND = 12;
+/** How a tree grows through the year: a flush in spring, less and less, and nothing to speak of in winter. */
+const VIGOUR = [1.2, 0.65, 0.25, 0.03];
+/** How old the tree is when it is first seen, in years, and how old a tree is ever planted. */
+const AGE = 2;
+const OLDEST = 8;
+/** How long a tree has been growing for each year of its age, in seconds, and a seedling in all. */
+const GROWN = 40;
+const SEEDLING = 3;
 /** How near the shears have to be to the wood to cut it, in CSS pixels. */
-const NEAR = 9;
+const NEAR = 12;
 /** A hand, or the wire, takes hold from further off, and of thick wood before thin. */
 const GRASP = 16;
 const THICK_FIRST = 0.2;
@@ -39,11 +49,16 @@ const NOTHING = 0;
 const WOOD = 1;
 const TRIM = 2;
 const POUR = 3;
-/** Where the shears and the wire lie, in the tree's units, and how big they are. */
-const LIE_X = [-1.4, -0.92];
-const LIE_Y = TABLE - 0.07;
-const TOOL = 0.12;
-/** How the shears are held: their blades at the hand and the rest down and to the right. */
+/**
+ * Where the shears and the wire stand on the table, in the tree's units, and how
+ * big they are: the shears on the ends of their blades, propped against the wall,
+ * and the coil on its edge.
+ */
+const HOME_X = [-1.2, -0.95];
+const HOME_Y = [TABLE + 0.005, TABLE + 0.105];
+const SIZE = [0.12, 0.095];
+/** Which way the shears go from the ends of their blades: propped up, and in the hand. */
+const STOOD = -1.85;
 const HELD = 0.7;
 /** How wide a sweep of the shears takes leaves, in the tree's units. */
 const SWEEP = 0.075;
@@ -52,6 +67,7 @@ const SPLASH = 0.8;
 /** Seconds for the wall and the window to change with the season. */
 const DAWN = 2.5;
 
+const SEASON_NAMES = ['Spring', 'Summer', 'Autumn', 'Winter'];
 const SNOW_WHITE = '#eef3f7';
 const COPPER = '#d48c45';
 const WATER = 'rgba(196, 228, 255, 0.85)';
@@ -68,7 +84,7 @@ export default defineToy({
   id: 'bonsai',
   name: 'Bonsai',
   blurb:
-    'A little tree to keep. Drag a branch to bend it. Shears, wire and a watering can are on the table: click one to pick it up, click the tree to use it, click the table to put it down. The wheel turns the seasons.',
+    'A little tree to keep as the years go by. Turn the wheel to wind time on and watch it grow. Drag a branch to bend it. Shears, wire and a watering can are on the table: click one to pick it up, click the tree to use it, click the table to put it down.',
   author: 'OK Studio',
   tags: ['2d', 'simulation', 'calm'],
   accent: '#9cc77f',
@@ -97,25 +113,25 @@ export default defineToy({
       id: 'season',
       type: 'select',
       label: 'Season',
-      default: 'summer',
+      default: 'spring',
       options: [
         { value: 'spring', label: 'Spring' },
         { value: 'summer', label: 'Summer' },
         { value: 'autumn', label: 'Autumn' },
         { value: 'winter', label: 'Winter' },
       ],
-      help: 'The wheel turns it too.',
+      help: 'Choosing one winds time on to it, and so does the wheel.',
     },
     {
-      id: 'growth',
+      id: 'time',
       type: 'range',
-      label: 'Growth',
+      label: 'Time',
       min: 0,
       max: 5,
       step: 0.5,
       default: 1,
       unit: 'x',
-      help: 'A watered tree grows faster than this, and a dry one slower. At nothing it stays as you left it.',
+      help: 'How fast the years go by. At nothing, time waits for the wheel.',
     },
     {
       id: 'breeze',
@@ -134,6 +150,9 @@ export default defineToy({
 
     const place: Place = { x: 0, y: 0, unit: 1 };
     const view: View = { left: 0, right: 0, top: 0, floor: 0 };
+    /** The letters on the tag, at the size the window makes them. */
+    let bigFont = '';
+    let smallFont = '';
     const measure = (): void => {
       const fit = fitCanvas(ctx, WIDE, TALL, 12);
       place.unit = fit.scale;
@@ -143,6 +162,8 @@ export default defineToy({
       view.right = (ctx.width - place.x) / place.unit;
       view.top = place.y / place.unit;
       view.floor = -(ctx.height - place.y) / place.unit - 0.08;
+      bigFont = `600 ${Math.round(0.072 * place.unit)}px system-ui, sans-serif`;
+      smallFont = `${Math.round(0.05 * place.unit)}px system-ui, sans-serif`;
     };
     measure();
     const toX = (x: number): number => (x - place.x) / place.unit;
@@ -162,14 +183,25 @@ export default defineToy({
     /** What the controls said when the tree was planted and the pot painted. */
     let planted = '';
     let shaped = '';
+    /**
+     * How old the tree is, in years, and the year begins with spring. `until` is
+     * how far the wheel has wound time on, and `shown` the season it is.
+     */
+    let shown = season();
+    let age = AGE + shown / 4 + 0.01;
+    let until = 0;
+    let flow = 1;
+    let year = 0;
+    let label = '';
     const plant = (): void => {
       planted = params.str('kind');
       kind = speciesOf(planted);
       front = FRONT[SPECIES.indexOf(kind)];
       back = BACK[SPECIES.indexOf(kind)];
-      tree.plant(START, kind.habit);
+      // Grown for as long as it is old, or only just come up.
+      tree.plant(Math.max(SEEDLING, Math.min(age, OLDEST) * GROWN), kind.habit);
       foliage.kind(kind.cover, kind.shed);
-      foliage.settle(season());
+      foliage.settle(shown);
       water.reset(WATERED);
     };
     plant();
@@ -184,7 +216,7 @@ export default defineToy({
     let glazed = '';
     let dawn = 1;
     const paint = (): void => {
-      painted = season();
+      painted = shown;
       glazed = params.str('pot');
       shaped = params.str('shape');
       pot = potOf(shaped);
@@ -217,17 +249,26 @@ export default defineToy({
     let snip = 0;
     let clock = 0;
     /** Where the shears and the wire are, and how far each is off the table, 0 to 1. */
-    const toolX = new Float32Array(LIE_X);
-    const toolY = new Float32Array([LIE_Y, LIE_Y]);
+    const toolX = new Float32Array(HOME_X);
+    const toolY = new Float32Array(HOME_Y);
     const toolUp = new Float32Array(2);
 
     /** The tool that lies or stands at a place on the table, in the hand or not. */
     const toolAt = (x: number, y: number): number => {
       if (water.over(x, y)) return THE_CAN;
-      if (y > TABLE + 0.05 || y < TABLE - 0.2) return EMPTY;
-      if (x > LIE_X[0] - 0.05 && x < LIE_X[0] + 0.33) return SHEARS;
-      if (Math.abs(x - LIE_X[1]) < 0.15) return COIL;
+      if (y < TABLE - 0.08) return EMPTY;
+      if (y < TABLE + 0.36 && x > HOME_X[0] - 0.22 && x < HOME_X[0] + 0.11) return SHEARS;
+      if (y < TABLE + 0.25 && Math.abs(x - HOME_X[1]) < 0.14) return COIL;
       return EMPTY;
+    };
+
+    /** The cursor says what the hand would do. A tool in the hand is its own cursor. */
+    const style = ctx.canvas.style as CSSStyleDeclaration | undefined;
+    let cursor = '';
+    const point = (to: string): void => {
+      if (!style || cursor === to) return;
+      cursor = to;
+      style.cursor = to;
     };
 
     /** Put down what is in the hand, and take this up. */
@@ -246,7 +287,12 @@ export default defineToy({
       take(EMPTY);
       plant();
     };
-    params.onAction('plant', replant);
+    params.onAction('plant', () => {
+      // A new tree is a seedling, come up this season.
+      age = shown / 4 + 0.01;
+      until = 0;
+      replant();
+    });
 
     params.onAction('undo', () => {
       // The last cut, wire or bend that stayed, taken back. A hand on the wood lets go.
@@ -275,11 +321,12 @@ export default defineToy({
           take(on === tool ? EMPTY : on);
         } else if (tool === SHEARS) {
           const at = tree.hit(x, y, near);
+          // They shut on whatever they are at, wood or leaf or nothing.
+          snip = 1;
           if (at >= 0 && tree.loose[at] === 0) {
             const along = tree.where;
             tree.keep();
             tree.cut(at, along);
-            snip = 1;
           } else {
             // Not on the wood: they go through the leaves, and take those.
             grip = TRIM;
@@ -302,8 +349,8 @@ export default defineToy({
       if (stroke.active && stroke.primary && grip !== NOTHING) {
         const moved = Math.hypot(stroke.toX - pointer.pressX, stroke.toY - pointer.pressY);
         if (grip === WOOD && !dragged && moved > STILL * ctx.dpr) {
-          // A bend that will stay is one that can be taken back.
-          if (tool === COIL || tree.holds(held)) tree.keep();
+          // A bend stays, for a while or for good, and so it can be taken back.
+          tree.keep();
           dragged = true;
         }
         if (grip === WOOD && dragged) {
@@ -367,19 +414,47 @@ export default defineToy({
         const mine = tool === n + 1;
         // One that the hand is over rises a little, to be taken.
         const rise = !mine && over === n + 1 ? 0.022 : 0;
-        toolX[n] += ((mine ? handX : LIE_X[n]) - toolX[n]) * quick;
-        toolY[n] += ((mine ? handY : LIE_Y + rise) - toolY[n]) * quick;
+        // In the hand it is where the hand is, with no lag to aim through.
+        const near = mine && toolUp[n] > 0.9 ? 1 : quick;
+        toolX[n] += ((mine ? handX : HOME_X[n]) - toolX[n]) * near;
+        toolY[n] += ((mine ? handY : HOME_Y[n] + rise) - toolY[n]) * near;
         toolUp[n] += ((mine ? 1 : 0) - toolUp[n]) * quick;
       }
       snip = Math.max(0, snip - dt * 4.5);
+
+      if (grip === WOOD) point('grabbing');
+      else if (tool === SHEARS || tool === COIL)
+        point(over === EMPTY && pointer.inside ? 'none' : '');
+      else if (over !== EMPTY) point('pointer');
+      else point(pointed >= 0 ? 'grab' : '');
       splash = Math.max(0, splash - dt);
     };
 
     const update = (dt: number): void => {
       clock += dt;
+      const picked = season();
+      if (picked !== shown) {
+        // A season chosen by name is the next time it comes round: time is wound on to it.
+        const quarter = Math.floor(age * 4);
+        until = (quarter + ((picked - (quarter % 4) + 4) % 4)) / 4;
+        params.set('season', SEASONS[shown]);
+      }
       if (pointer.notches !== 0) {
-        const turned = (((season() + pointer.notches) % 4) + 4) % 4;
-        params.set('season', SEASONS[turned]);
+        // The wheel winds time on, a season to the notch, and takes back what it has wound.
+        const from = Math.max(until, Math.floor(age * 4) / 4);
+        until = Math.max(age, from + pointer.notches / 4);
+      }
+      const wound = until > age;
+      flow = wound ? WOUND : params.num('time');
+      age += (dt * flow) / YEAR;
+      if (wound && age >= until) {
+        age = until;
+        until = 0;
+      }
+      const now = Math.floor(age * 4) % 4;
+      if (now !== shown) {
+        shown = now;
+        params.set('season', SEASONS[now]);
       }
       // Another kind of tree is another tree.
       if (params.str('kind') !== planted) replant();
@@ -396,11 +471,12 @@ export default defineToy({
         );
       }
       const breeze = params.num('breeze');
-      // A tree in wet soil grows well, and one in dry soil only just.
-      const pace = params.num('growth') * (0.3 + 1.3 * water.moist);
+      // A tree grows with the year, well in wet soil and only just in dry.
+      const pace = Math.min(24, flow * VIGOUR[shown] * (0.3 + 1.3 * water.moist));
       tree.step(dt, pace, breeze, view.floor - 1.9);
-      foliage.step(dt, season(), breeze, view);
-      dawn = Math.min(1, dawn + dt / DAWN);
+      // Leaves keep up with time that is hurried, as far as the eye can follow.
+      foliage.step(dt * clamp(flow / 1.5, 1, 4), shown, breeze, view);
+      dawn = Math.min(1, dawn + dt / (wound ? 0.8 : DAWN));
     };
 
     // Every leaf of one colour is drawn in one go: a list for each, linked through `after`.
@@ -648,23 +724,14 @@ export default defineToy({
 
     /** The shears and the wire, on the table or in the hand, and where a tool was taken from. */
     const tools = (): void => {
-      const s = TOOL * place.unit;
       // A soft light under a tool the hand is over, and a ring where one is missing.
       if (over !== EMPTY || tool !== EMPTY) {
         c2d.lineWidth = 1.2 * ctx.dpr;
         for (let n = 1; n <= 3; n++) {
           if (n !== over && n !== tool) continue;
-          const x = n === THE_CAN ? 1.16 : LIE_X[n - 1] + (n === SHEARS ? 0.15 : 0);
+          const x = n === THE_CAN ? 1.16 : HOME_X[n - 1] - (n === SHEARS ? 0.03 : 0);
           c2d.beginPath();
-          c2d.ellipse(
-            px(x),
-            py(n === THE_CAN ? TABLE - 0.012 : LIE_Y),
-            0.15 * place.unit,
-            0.04 * place.unit,
-            0,
-            0,
-            TAU,
-          );
+          c2d.ellipse(px(x), py(TABLE - 0.012), 0.14 * place.unit, 0.03 * place.unit, 0, 0, TAU);
           if (n === tool) {
             c2d.strokeStyle = 'rgba(255, 240, 215, 0.3)';
             c2d.stroke();
@@ -675,9 +742,17 @@ export default defineToy({
         }
       }
       const up = toolUp[0];
-      paintShears(c2d, px(toolX[0]), py(toolY[0]), s, HELD * up, up * (1 - snip), 1 - up);
-      const off = 1.25 * s * toolUp[1];
-      paintCoil(c2d, px(toolX[1]) + off, py(toolY[1]) + off, s, 1 - toolUp[1], toolUp[1]);
+      paintShears(
+        c2d,
+        px(toolX[0]),
+        py(toolY[0]),
+        SIZE[0] * place.unit,
+        STOOD + (HELD - STOOD) * up,
+        up * (1 - snip),
+      );
+      const size = SIZE[1] * place.unit;
+      const off = 1.25 * size * toolUp[1];
+      paintCoil(c2d, px(toolX[1]) + off, py(toolY[1]) + off, size, toolUp[1]);
     };
 
     /** What the next press would do to the wood, drawn on the wood. */
@@ -708,6 +783,38 @@ export default defineToy({
       c2d.stroke();
     };
 
+    /** A wooden tag on the wall, with how many years the tree has had and what season it is. */
+    const tag = (): void => {
+      const u = place.unit;
+      const x = px(-1.22);
+      const y = py(1.4);
+      const w = 0.36 * u;
+      const h = 0.2 * u;
+      if (year !== Math.floor(age) + 1) {
+        year = Math.floor(age) + 1;
+        label = `Year ${year}`;
+      }
+      c2d.strokeStyle = 'rgba(0, 0, 0, 0.55)';
+      c2d.lineWidth = Math.max(1, 0.006 * u);
+      c2d.beginPath();
+      c2d.moveTo(x - w * 0.3, y - h * 0.5);
+      c2d.lineTo(x, y - h * 0.95);
+      c2d.lineTo(x + w * 0.3, y - h * 0.5);
+      c2d.stroke();
+      c2d.fillStyle = '#5e4128';
+      c2d.fillRect(x - w / 2, y - h / 2, w, h);
+      c2d.fillStyle = 'rgba(255, 255, 255, 0.1)';
+      c2d.fillRect(x - w / 2, y - h / 2, w, Math.max(1, 0.008 * u));
+      c2d.textAlign = 'center';
+      c2d.textBaseline = 'middle';
+      c2d.fillStyle = '#f0dfbd';
+      c2d.font = bigFont;
+      c2d.fillText(label, x, y - h * 0.16);
+      c2d.fillStyle = 'rgba(240, 223, 189, 0.7)';
+      c2d.font = smallFont;
+      c2d.fillText(SEASON_NAMES[shown], x, y + h * 0.26);
+    };
+
     const footing = (): void => {
       // The rim of the pot again, over what of the foot is below the soil, and moss
       // over where the two meet.
@@ -735,8 +842,8 @@ export default defineToy({
     };
 
     const render = (): void => {
-      if (painted !== season() || glazed !== params.str('pot') || shaped !== params.str('shape')) {
-        if (painted !== season()) {
+      if (painted !== shown || glazed !== params.str('pot') || shaped !== params.str('shape')) {
+        if (painted !== shown) {
           // The room as it was stays under the new one while that comes up.
           before.width = ctx.width;
           before.height = ctx.height;
@@ -784,6 +891,7 @@ export default defineToy({
         }
       }
 
+      tag();
       leaves(0);
       wood();
       wires();

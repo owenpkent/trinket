@@ -196,7 +196,9 @@ export function createFoliage(tree: Tree, rng: Rng): Foliage {
       age[n] += dt;
       const flutter = Math.sin(age[n] * 3.7);
       vx[n] += (breeze * 0.05 - vx[n]) * settleIn;
-      vy[n] += (-sink[n] - vy[n]) * settleIn;
+      // Snow that is still in the air when winter is over is soon gone.
+      const melting = colour[n] === SNOW && now !== 3 ? 4 : 1;
+      vy[n] += (-sink[n] * melting - vy[n]) * settleIn;
       x[n] += (vx[n] + flutter * (colour[n] === SNOW ? 0.04 : 0.13)) * dt;
       y[n] += vy[n] * dt;
       angle[n] += spin[n] * dt * (0.4 + 0.6 * Math.abs(flutter));

@@ -304,8 +304,7 @@ const RINGS = [1, 0.82, 0.64];
 
 /**
  * The shears, with the ends of their blades at x, y and the rest of them going
- * off the way of `turn`. `open` is how far apart the blades are, 0 to 1, and
- * `lying` how nearly they are flat on the table, where they are seen edge on.
+ * off the way of `turn`. `open` is how far apart the blades are, 0 to 1.
  */
 export function paintShears(
   c: CanvasRenderingContext2D,
@@ -314,12 +313,10 @@ export function paintShears(
   size: number,
   turn: number,
   open: number,
-  lying: number,
 ): void {
   const s = size;
   c.save();
   c.translate(x, y);
-  c.scale(1, 1 - 0.45 * lying);
   c.rotate(turn);
   c.lineCap = 'round';
   for (const half of HALVES) {
@@ -354,21 +351,19 @@ export function paintShears(
 }
 
 /**
- * The coil of wire, with its middle at x, y. `lying` is how nearly it is flat on
- * the table, and its loose end reaches `out` of the way to a hand up and to the left.
+ * The coil of wire, standing on its edge, with its middle at x, y. Its loose end
+ * reaches `out` of the way to a hand up and to the left.
  */
 export function paintCoil(
   c: CanvasRenderingContext2D,
   x: number,
   y: number,
   size: number,
-  lying: number,
   out: number,
 ): void {
   const s = size;
   c.save();
   c.translate(x, y);
-  c.scale(1, 1 - 0.5 * lying);
   c.lineCap = 'round';
   c.lineWidth = 0.13 * s;
   c.strokeStyle = '#8a4f22';

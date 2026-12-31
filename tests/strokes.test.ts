@@ -103,7 +103,7 @@ const cases: Case[] = [
   { name: 'Ant Farm', toy: antFarm, at: [500, 130], way: [60, 0], buttons: [RIGHT] },
   { name: 'Aquarium', toy: aquarium, at: [500, 300], way: [60, 0], buttons: [LEFT, RIGHT] },
   // An empty hand: the shears, the wire and the can are picked up with a click, not dragged.
-  { name: 'Bonsai, a bough', toy: bonsai, at: [634, 429], way: [0, -60], buttons: [LEFT] },
+  { name: 'Bonsai, the trunk', toy: bonsai, at: [551, 514], way: [60, 0], buttons: [LEFT] },
   { name: 'Ripple Pool', toy: ripplePool, at: [500, 300], way: [60, 0], buttons: [LEFT, RIGHT] },
   { name: 'Clouds', toy: clouds, at: [500, 300], way: [60, 0], buttons: [LEFT, RIGHT] },
   {
