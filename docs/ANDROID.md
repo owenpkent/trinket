@@ -43,8 +43,9 @@ cd android
 
 The build stops with a plain message if there is no `dist/` to copy.
 
-The launcher icon's foreground and the icon for the store listing are made from
-`assets/icon.svg` by `npm run android:icon`. Commit what it writes.
+The launcher icon's foreground, the icon for the store listing and the
+listing's feature graphic are made by `npm run android:icon`. Commit what it
+writes. The words and pictures for the listing are in `android/store/`.
 
 ## Signing a release
 
@@ -65,12 +66,26 @@ from the version in `package.json`; to send the same version again, add
 
 ## What has been checked, and what has not
 
-Checked: the debug app and the release bundle build, lint passes with no
-errors, the package contains the built site, and it declares no permissions.
+Checked on the Android emulator (a Pixel-sized phone on Android 16, 31
+December 2026), with the debug build:
 
-Not checked yet, because it needs a phone or an emulator: that the app opens
-and the toys run, above all that the web view will serve the pages with no
-network permission; Back; **Save picture**; a link out; turning the phone over.
-To check by hand: install `app-debug.apk`, open a toy, press **Save picture**
-and look for it in the gallery, press Back twice, and turn the phone over with
-a toy running.
+- The app opens to the shelf with no network permission, and toys run
+  (Lava Lamp, Falling Sand, Liquid, Tessellation).
+- **Save picture** shows "Saved to Pictures/Trinket", and the PNG is there:
+  1081 x 1367, 1.2 MB, a valid image.
+- Back goes from a toy to the shelf, and from the shelf out of the app.
+- Turning the phone over and back keeps the same window and the same sand in
+  Falling Sand. So does leaving for the home screen and coming back.
+- The package declares no permissions, and Android lint finds no errors.
+
+Not checked:
+
+- A real phone, and any Android before 16. Back on Android 10 to 12 goes
+  through older code than the emulator ran.
+- A link out of the app. The phone layout of the shelf does not show one.
+- That a toy's sound stops when the app is out of sight.
+- A signed release bundle: the bundle builds, but there is no upload key yet.
+
+To check on a phone: install `app-debug.apk`, open a toy, press **Save
+picture** and look for it in the gallery, press Back twice, and turn the phone
+over with a toy running.

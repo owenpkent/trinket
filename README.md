@@ -173,8 +173,8 @@ is only passing over has no finger equivalent yet.
 
 There is an Android app too, in `android/`: the same site carried inside the
 package, so it runs with no connection and asks for no permissions.
-[docs/ANDROID.md](docs/ANDROID.md) says how it is built. It has not been run on
-a phone yet, and it is not on Google Play.
+[docs/ANDROID.md](docs/ANDROID.md) says how it is built. It has been run on the
+Android emulator, not yet on a real phone, and it is not on Google Play.
 
 Save picture, at the bottom right of every toy, saves it as a PNG with your other
 downloads.

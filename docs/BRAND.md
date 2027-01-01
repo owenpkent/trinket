@@ -8,14 +8,15 @@ and of the shell's accent.
 
 ## Files
 
-| File                         | What it is                                        | Made by                |
-| ---------------------------- | ------------------------------------------------- | ---------------------- |
-| `assets/icon.svg`            | The mark. The one source for everything below.    | Hand, by editing       |
-| `src-tauri/icons/*`          | Desktop and installer icons, every size.          | `npm run icon`         |
-| `android/**/ic_launcher_*`   | The Android launcher icon's foreground.           | `npm run android:icon` |
-| `android/store/icon-512.png` | The icon for the Google Play listing.             | `npm run android:icon` |
-| `public/social-preview.png`  | The 1280x640 card for link previews.              | `npm run social`       |
-| `docs/media/*.png`           | Toy screenshots, used in the README and the card. | Captured by hand       |
+| File                                | What it is                                        | Made by                |
+| ----------------------------------- | ------------------------------------------------- | ---------------------- |
+| `assets/icon.svg`                   | The mark. The one source for everything below.    | Hand, by editing       |
+| `src-tauri/icons/*`                 | Desktop and installer icons, every size.          | `npm run icon`         |
+| `android/**/ic_launcher_*`          | The Android launcher icon's foreground.           | `npm run android:icon` |
+| `android/store/icon-512.png`        | The icon for the Google Play listing.             | `npm run android:icon` |
+| `android/store/feature-graphic.png` | The banner for the Google Play listing.           | `npm run android:icon` |
+| `public/social-preview.png`         | The 1280x640 card for link previews.              | `npm run social`       |
+| `docs/media/*.png`                  | Toy screenshots, used in the README and the card. | Captured by hand       |
 
 After changing the mark, run `npm run icon`, then `npm run social`, and commit
 what they write. `npm run icon` also writes Android and iOS icons into

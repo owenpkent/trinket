@@ -48,11 +48,17 @@ reachable by touch yet.
 | Website        | `https://owenpkent.github.io/trinket/`             |
 | App icon       | `android/store/icon-512.png` (512 x 512)           |
 
-## Still to make
+## Pictures
 
-- The feature graphic, 1024 x 500.
-- At least two phone screenshots, taken from the app running on a phone or an
-  emulator.
+| Picture         | File                                                          |
+| --------------- | ------------------------------------------------------------- |
+| App icon        | `icon-512.png` (512 x 512)                                    |
+| Feature graphic | `feature-graphic.png` (1024 x 500)                            |
+| Phone           | `screenshots/phone-1-shelf.jpg` to `phone-5-tessellation.jpg` |
+
+The icon and the feature graphic are made by `npm run android:icon`. The phone
+screenshots (1080 x 1920) were taken from the app running in the Android
+emulator.
 
 ## Declarations
 
