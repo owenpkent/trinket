@@ -17,6 +17,11 @@ a web view. It lives in `android/`, and it is one small class:
   **Save picture** writes the PNG to `Pictures/Trinket`, under the name the
   site would have given the download. Turning the phone over does not start
   the toy again, and a toy stops while the app is out of sight.
+- **No Record yet.** The site's Record button is left out of the app
+  (`videoKind` in `src/shell/video.ts` looks for the app and says no). The app
+  takes a download only as a PNG small enough to pass over in one piece, and a
+  video is neither: it needs a way across in parts, and a place in
+  `Movies/Trinket`.
 - **Android 10 and later** (`minSdk` 29), built for Android 16 (`targetSdk` 36),
   which Google Play requires of a new app.
 - **One version.** The app takes its version from `package.json`.

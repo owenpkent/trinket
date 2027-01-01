@@ -8,6 +8,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Record**: a button in the bar of every toy films it. Click it, play,
+  and click it again: the video is saved with your other downloads, as an
+  MP4 where the browser can make one and a WebM where it cannot. It shows
+  the toy alone, without the bar, the controls or the buttons, at 30 frames
+  a second and with no sound. A recording stops and saves itself after two
+  minutes, when the toy changes size (the window, or Hide controls) and when
+  you go back to the shelf, and it waits while the window is hidden. The
+  Android app does not have the button yet, since it can keep a picture but
+  not a video, and neither does an upright phone, whose bar has no room.
 - **Spin Art** lets you pour ink on a spinning plate. Hold to grow a pool,
   sweep out a thread or use Ribbon for two colours. Pick Ink and Ribbon
   ink 2 in the panel, or left- and right-click the swatches with Ribbon

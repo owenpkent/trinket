@@ -87,6 +87,16 @@ there is nothing to save yet. Spiro Gears leaves out its
 gears and its tray. Sand Table draws itself without its dials, takes a copy with the
 SDK's `copyCanvas(ctx.canvas)`, and draws the dials back at once.
 
+### Videos
+
+Record, in the bar, films the canvas as it is drawn, 30 times a second, until it is
+clicked again. A toy does nothing for it and cannot tell that it is happening. Unlike
+a picture, a video has whatever the toy draws on its canvas in it, its own dials and
+trays included: there is no hook to leave them out. The shell's bar, panel and buttons
+are not on the canvas and so are never in it, and neither is sound. A recording ends
+when the canvas changes size, so a toy must not change the size of its canvas itself
+(none does: the host sizes it).
+
 ### Why the split matters
 
 `update` is called with a fixed `dt`, as many times as needed to catch up, and

@@ -23,6 +23,7 @@ import { downloadPicture } from './picture';
 import { routeId } from './route';
 import { renderShelf } from './shelf';
 import { renderSoundButton, startSound } from './sound-switch';
+import { startVideo, stopVideo, videoClock, videoKind } from './video';
 
 /**
  * The shell: a shelf of toys, and a stage that runs one at a time.
@@ -46,6 +47,8 @@ export function startApp(root: HTMLElement): void {
   startSound();
 
   const teardown = (): void => {
+    // First, while there is still a canvas: what was recorded of the toy is kept.
+    stopVideo();
     host?.dispose();
     host = null;
     settlePanel = null;
@@ -110,6 +113,7 @@ export function startApp(root: HTMLElement): void {
       // changed by it for good, so it is only ever told one it will.
       settlePanel = renderToyChrome(stage, definition, params, {
         picture: () => host?.picture() ?? null,
+        canvas: () => host?.canvas ?? null,
         reset,
         isPanelOpen: () => panelOpen,
         setPanelOpen,
@@ -179,6 +183,8 @@ const roomNow = (): Room =>
 interface ChromeNeeds {
   /** What Save picture saves. */
   picture: () => HTMLCanvasElement | null;
+  /** What Record films: the toy's own canvas, once there is a toy. */
+  canvas: () => HTMLCanvasElement | null;
   reset: () => void;
   isPanelOpen: () => boolean;
   setPanelOpen: (open: boolean) => void;
@@ -193,7 +199,7 @@ function renderToyChrome(
   stage: HTMLElement,
   definition: ToyDefinition,
   params: ParamStore,
-  { picture, reset: onReset, isPanelOpen, setPanelOpen }: ChromeNeeds,
+  { picture, canvas, reset: onReset, isPanelOpen, setPanelOpen }: ChromeNeeds,
 ): () => void {
   const chrome = document.createElement('div');
   chrome.className = 'chrome';
@@ -230,7 +236,11 @@ function renderToyChrome(
   reset.title = 'Restore defaults, forget your settings and start over';
   reset.addEventListener('click', onReset);
 
-  bar.append(back, title, spacer, renderSoundButton());
+  bar.append(back, title);
+  // On the title's side of the bar, as far from Reset as Save picture is: a
+  // hand going for Stop should not find Reset.
+  if (videoKind()) bar.appendChild(renderRecordButton(definition, canvas));
+  bar.append(spacer, renderSoundButton());
 
   // Only the desktop build can pin itself above other windows.
   if (isDesktop()) {
@@ -370,6 +380,80 @@ function renderSaveButton(
     });
   });
   return save;
+}
+
+/** A click this soon after Record is the second half of a double click, not a Stop. */
+const RECORD_SETTLE_MS = 600;
+
+/**
+ * Record, in the bar: one click starts a video of the toy and the next stops
+ * and saves it. It is in the bar and not beside Save picture so that no toy
+ * has a second corner to keep clear.
+ */
+function renderRecordButton(
+  definition: ToyDefinition,
+  canvasOf: () => HTMLCanvasElement | null,
+): HTMLElement {
+  const record = document.createElement('button');
+  record.type = 'button';
+  record.className = 'chrome-button record-video';
+  record.innerHTML = `
+    <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+      <circle class="record-dot" cx="8" cy="8" r="5" />
+      <rect class="record-stop" x="3.5" y="3.5" width="9" height="9" rx="1.5" />
+    </svg>
+  `;
+  const label = document.createElement('span');
+  record.appendChild(label);
+
+  // Idle, recording, or neither: stopping, or saying what came of it.
+  let state: 'idle' | 'recording' | 'busy' = 'idle';
+  let startedAt = 0;
+  const rest = (): void => {
+    state = 'idle';
+    label.textContent = 'Record';
+    record.title = 'Record a video of this toy, for up to two minutes';
+  };
+  rest();
+  const end = (saved: boolean): void => {
+    state = 'busy';
+    record.classList.remove('is-recording');
+    label.textContent = saved ? 'Downloading' : 'Not saved';
+    setTimeout(rest, SAVE_NOTE_MS);
+  };
+
+  record.addEventListener('click', () => {
+    if (state === 'busy') return;
+    if (state === 'recording') {
+      if (performance.now() - startedAt < RECORD_SETTLE_MS) return;
+      state = 'busy';
+      label.textContent = 'Saving';
+      stopVideo();
+      return;
+    }
+    const canvas = canvasOf();
+    if (!canvas) return;
+    try {
+      startVideo({
+        canvas,
+        toyId: definition.id,
+        onTime: (ms) => {
+          if (state === 'recording') label.textContent = videoClock(ms);
+        },
+        onEnd: end,
+      });
+    } catch (error) {
+      console.error(error);
+      end(false);
+      return;
+    }
+    state = 'recording';
+    startedAt = performance.now();
+    record.classList.add('is-recording');
+    label.textContent = videoClock(0);
+    record.title = 'Stop, and save the video to your downloads';
+  });
+  return record;
 }
 
 function renderFailure(title: string, error: unknown): HTMLElement {
