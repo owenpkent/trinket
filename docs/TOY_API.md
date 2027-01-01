@@ -291,6 +291,13 @@ value that no longer fits is dropped, or for a range moved to the nearest step
 between `min` and `max`. Renaming a control's `id` loses what people had set.
 State you keep outside `controls` is not remembered.
 
+Give a range `springs: true` to make it a lever held against a spring. It goes
+back to its `default` as soon as it is let go, and the shell never remembers
+it. A click, a key or a wheel notch on it is a short push that lets itself go.
+Read it in `update` as how hard the toy is being pushed now, and keep what the
+push has done (a speed, a position) in the toy. `spin-art` drives its plate
+this way: the lever is the motor, and the plate is a flywheel that runs down.
+
 ### Where the panel goes
 
 The panel sits beside the toy and never over it, in one of three styles: a column

@@ -8,14 +8,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Sprung ranges.** A range control marked `springs: true` goes back to its
+  default when it is let go, and is never remembered between launches.
 - **Spin Art** lets you pour ink on a spinning plate. Hold to grow a pool,
   sweep out a thread or use Ribbon for two colours. Pick Ink and Ribbon
   ink 2 in the panel, or left- and right-click the swatches with Ribbon
   selected. Roll the wheel to change the first ink without switching
-  tools, or roll it over the rim to change speed. The controls start
-  along the bottom. The plate coasts to a stop and builds speed when
-  restarted. A cyan arc shows its speed. Grab the rim to brake or flick
-  it to throw paint.
+  tools, or roll it over the rim to give the plate a shove. The controls
+  start along the bottom. Speed is a sprung lever: push it to drive the
+  plate, and let go to let it run down like a flywheel, for about twenty
+  seconds from full speed. A cyan arc shows its speed. Grab the rim to
+  brake or flick it to throw paint.
   Loose chain picks up colour from the plate. Lay chain pauses the plate
   and dips up to 64 beads in the selected ink. Draw an S, release and
   move the middle beads to reshape the loop. Changing the ink dips a

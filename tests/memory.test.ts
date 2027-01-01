@@ -12,7 +12,7 @@ import {
   trackToy,
 } from '../src/shell/memory';
 import { panelForRoom, roomOf } from '../src/shell/panel';
-import { marksOf, nudged, nudgeOf, placeOf, snapToStep } from '../src/shell/range';
+import { marksOf, nudged, nudgeOf, placeOf, snapToStep, springBack } from '../src/shell/range';
 import ferrofluid from '../src/toys/ferrofluid';
 import lavaLamp from '../src/toys/lava-lamp';
 import liquidLight from '../src/toys/liquid-light';
@@ -162,6 +162,20 @@ describe('what is remembered between launches', () => {
     expect(stored.size).toBe(0);
   });
 
+  // A sprung range is wherever it is being held. Brought back from storage it
+  // would be held over by nobody, with nothing to let it go.
+  it('neither keeps a sprung range nor brings one back', () => {
+    const lever: Control[] = [
+      { id: 'push', type: 'range', label: 'Push', min: -10, max: 10, default: 0, springs: true },
+    ];
+    const params = createParamStore(lever);
+    rememberSettings('toy', params);
+    params.set('push', 7);
+    expect(stored.size).toBe(0);
+    stored.set(`${KEY}push`, '7');
+    expect(recallSettings('toy', lever).size).toBe(0);
+  });
+
   it('keeps what two tabs of one toy each changed', () => {
     const [one, other] = [createParamStore(controls), createParamStore(controls)];
     rememberSettings('toy', one);
@@ -289,6 +303,47 @@ it('a toy starts with its settings in place', () => {
   host.reset();
   expect(host.params.get(control.id)).toBe(control.default);
   vi.unstubAllGlobals();
+});
+
+describe('a sprung range on its way back', () => {
+  const lever = {
+    id: 'r',
+    type: 'range',
+    label: 'R',
+    min: -48,
+    max: 48,
+    step: 1,
+    default: 0,
+  } as const;
+
+  it('starts where it was let go and ends on its default', () => {
+    expect(springBack(lever, 36, 0)).toBe(36);
+    expect(springBack(lever, 36, 1)).toBe(0);
+    expect(springBack(lever, -36, 1)).toBe(0);
+    // Late, or with a clock that ran backwards: still inside the trip.
+    expect(springBack(lever, 36, 1.7)).toBe(0);
+    expect(springBack(lever, 36, -0.2)).toBe(36);
+  });
+
+  it('only ever gets nearer, and is always on a step', () => {
+    for (const from of [48, 36, 5, -1, -48]) {
+      let previous = Math.abs(from);
+      for (let share = 0; share <= 1.0001; share += 0.05) {
+        const value = springBack(lever, from, share);
+        expect(Number.isInteger(value)).toBe(true);
+        expect(Math.abs(value)).toBeLessThanOrEqual(previous);
+        expect(Math.sign(value) * Math.sign(from)).toBeGreaterThanOrEqual(0);
+        previous = Math.abs(value);
+      }
+    }
+  });
+
+  it('goes back to a default that is not the middle', () => {
+    const off = { ...lever, min: 0, max: 10, default: 3 };
+    expect(springBack(off, 10, 1)).toBe(3);
+    expect(springBack(off, 0, 1)).toBe(3);
+    expect(springBack(off, 10, 0.5)).toBeGreaterThan(3);
+  });
 });
 
 describe('what a dial snaps to', () => {

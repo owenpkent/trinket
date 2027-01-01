@@ -30,6 +30,13 @@ const PHOTO = 1600;
 const MAX_RPM = 48;
 // The fluid model uses multiples of 18 rpm. The controls use signed rpm.
 const BASE_RPM = 18;
+// The plate is a flywheel. With nothing pushing, its bearing takes this share
+// of the speed each second, and a steady rub on top that brings it to rest
+// and not to a crawl: from full speed it turns for about twenty seconds.
+const COAST = 0.15;
+const RUB = 0.4 / BASE_RPM;
+// One notch of the wheel at the rim.
+const SHOVE = 6 / BASE_RPM;
 const POUR = 1;
 const STIR = 2;
 const WIPE = 3;
@@ -60,7 +67,6 @@ export default defineToy({
   shelfShape: 'round',
   surface: 'webgl',
   controls: [
-    { id: 'spin', type: 'toggle', label: 'Spin', default: true },
     {
       id: 'speed',
       type: 'range',
@@ -68,9 +74,10 @@ export default defineToy({
       min: -MAX_RPM,
       max: MAX_RPM,
       step: 1,
-      default: 10,
+      default: 0,
       unit: ' rpm',
-      help: 'Roll the wheel over the rim to adjust speed. The cyan arc shows actual speed. Left of centre reverses.',
+      springs: true,
+      help: 'A sprung lever. Push it to drive the plate and let go to let it run down. Left of centre turns it the other way. Roll the wheel over the rim for a shove, or grab the rim to brake. The cyan arc shows actual speed.',
     },
     {
       id: 'tool',
@@ -233,7 +240,10 @@ export default defineToy({
       return -1;
     };
 
-    const spin = (): number => (params.bool('spin') ? params.num('speed') / BASE_RPM : 0);
+    // The lever is a push and not a setting. The motor drives the plate up to
+    // the speed the lever asks for and never holds it back: a plate already
+    // turning faster that way runs on, and with the lever let go it runs down.
+    const lever = (): number => params.num('speed') / BASE_RPM;
     const tool = (): number => {
       switch (params.str('tool')) {
         case 'lay':
@@ -258,11 +268,13 @@ export default defineToy({
       }
     };
     const tip = (): number => params.num('size') / 400;
-    let previousSpin = spin();
-    let powered = params.bool('spin');
-    let target = previousSpin;
+    let target = lever();
     let motor = target;
     let shaft = target;
+    let previousSpin = shaft;
+    // The speed a laid chain took from the plate when it held it still. The
+    // plate is given it back once the chain is pulled out.
+    let parked = 0;
     let response = 0;
     let gripping = false;
     let strokeSize = tip();
@@ -280,19 +292,14 @@ export default defineToy({
     };
 
     const drive = (dt: number): number => {
-      const requested = spin();
-      const on = params.bool('spin');
+      const requested = lever();
       const step = (BASE_RPM * TAU * dt) / 60;
-      if (target !== requested || on !== powered) {
-        // Power off lets the heavy plate run down. Small slider nudges
-        // should track the hand much faster than a full reversal.
+      if (target !== requested) {
+        // Small nudges of the lever should track the hand much faster
+        // than a full reversal.
         const distance = Math.abs(requested - shaft);
-        response = !on ? 4.6 : !powered ? 7.5 : Math.max(6, 34 / (1 + 2 * distance));
+        response = Math.max(6, 34 / (1 + 2 * distance));
         target = requested;
-        powered = on;
-        // A new command can arrive mid-ramp. Keep the current plate speed
-        // but drop any remaining push that would carry it past the target.
-        motor = clamp(motor, Math.min(shaft, target), Math.max(shaft, target));
       }
       if (pointer.pressed) {
         gripping =
@@ -316,7 +323,7 @@ export default defineToy({
         turn = arc;
         const rate = clamp(arc / step, -6, 6);
         motor = shaft = damp(shaft, rate, 27, dt);
-        response = powered ? 3.4 : 1.7;
+        parked = 0;
         return rate;
       }
       // Keep the laid loop within reach until a hand pulls it out.
@@ -325,16 +332,37 @@ export default defineToy({
         (drag.count > 0 ||
           (pointer.pressed && Math.hypot(pointer.pressX - fit.x, pointer.pressY - fit.y) < radius))
       ) {
+        if (shaft !== 0) parked = shaft;
         motor = shaft = turn = 0;
         response = 7.5;
         return 0;
       }
-      // The plate follows the motor, which itself takes time to respond.
-      // Two stages ease into the change as well as out of it, without
-      // restarting a timer on every sample of a slider drag.
-      motor = damp(motor, target, response, dt);
-      shaft = damp(shaft, motor, response, dt);
-      if (Math.abs(shaft - target) < 0.002) shaft = motor = target;
+      // The lever, or with nobody at it the speed a laid chain is owed.
+      if (target !== 0) parked = 0;
+      const ask = target || parked;
+      const pushing = ask !== 0 && (ask * shaft < 0 || Math.abs(ask) >= Math.abs(shaft));
+      if (pushing) {
+        // The plate follows the motor, which itself takes time to respond.
+        // Two stages ease into the change as well as out of it, without
+        // restarting a timer on every sample of a lever drag. A command
+        // can arrive mid-ramp: keep the plate's speed, and drop any push
+        // left over that would carry it past the target.
+        motor = clamp(motor, Math.min(shaft, ask), Math.max(shaft, ask));
+        motor = damp(motor, ask, response, dt);
+        shaft = damp(shaft, motor, response, dt);
+        if (Math.abs(shaft - ask) < 0.002) {
+          shaft = motor = ask;
+          parked = 0;
+        }
+      } else {
+        // Nothing is pushing, so the plate runs down. This is also where
+        // the lever is on its way back to the middle: it asks for less
+        // than the plate has, and a motor that obeyed would brake.
+        shaft = damp(shaft, 0, COAST, dt);
+        shaft -= Math.sign(shaft) * Math.min(Math.abs(shaft), RUB * dt);
+        motor = shaft;
+        parked = 0;
+      }
       turn = shaft * step;
       return shaft;
     };
@@ -353,11 +381,14 @@ export default defineToy({
     const wheel = (): void => {
       if (!pointer.notches) return;
       if (pointer.inside && !pointer.down && onRim(pointer.x, pointer.y)) {
-        const speed = params.num('speed');
-        const next = clamp(speed - pointer.notches, -MAX_RPM, MAX_RPM);
-        if (next !== speed) {
-          params.set('speed', next);
-          knobClick(next > speed);
+        // A shove on the rim itself, for a hand that is busy with the
+        // paint and cannot be at the lever as well.
+        const most = MAX_RPM / BASE_RPM;
+        const next = clamp(shaft - pointer.notches * SHOVE, -most, most);
+        if (next !== shaft) {
+          knobClick(next > shaft);
+          motor = shaft = next;
+          parked = 0;
         }
         return;
       }

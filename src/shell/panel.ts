@@ -1,6 +1,16 @@
 import { clickOver, giveToward, knobClick } from '@sdk';
 import type { Control, PanelStyle, ParamStore, ParamValue, RangeControl } from '@sdk';
-import { marksOf, nudged, nudgeOf, placeOf, snapToStep, stepOf } from './range';
+import {
+  marksOf,
+  nudged,
+  nudgeOf,
+  placeOf,
+  snapToStep,
+  SPRING_BACK,
+  SPRING_HOLD,
+  springBack,
+  stepOf,
+} from './range';
 
 /**
  * Renders the control panel for a toy from its declared controls.
@@ -239,6 +249,48 @@ function readout(control: RangeControl, value: number): string {
 const shareOf = ({ min, max }: RangeControl, value: number): number =>
   max > min ? (value - min) / (max - min) : 0;
 
+/**
+ * The spring of a sprung range (see `springs` in the SDK). `hold` while a hand
+ * is on the control, `letGo` when it comes off, and `tap` for a push that has
+ * no letting go: a click, a key or a wheel notch. One that is not sprung has
+ * the same three, and they do nothing.
+ */
+function springOf(
+  control: RangeControl,
+  set: (value: number) => void,
+  get: () => number,
+): { hold: () => void; letGo: () => void; tap: () => void } {
+  if (!control.springs) return { hold() {}, letGo() {}, tap() {} };
+  let frame = 0;
+  let timer = 0;
+  const hold = (): void => {
+    cancelAnimationFrame(frame);
+    window.clearTimeout(timer);
+    frame = timer = 0;
+  };
+  const back = (): void => {
+    const from = get();
+    const started = performance.now();
+    const step = (): void => {
+      const share = (performance.now() - started) / SPRING_BACK;
+      set(springBack(control, from, share));
+      frame = share < 1 ? requestAnimationFrame(step) : 0;
+    };
+    frame = requestAnimationFrame(step);
+  };
+  return {
+    hold,
+    letGo() {
+      hold();
+      back();
+    },
+    tap() {
+      hold();
+      timer = window.setTimeout(back, SPRING_HOLD);
+    },
+  };
+}
+
 /** A bar to fill by clicking or dragging anywhere along it, with buttons either side if wanted. */
 function buildSlider(
   control: RangeControl,
@@ -255,6 +307,39 @@ function buildSlider(
   input.step = String(stepOf(control));
   input.setAttribute('aria-label', control.label);
   input.addEventListener('input', () => set(Number(input.value)));
+  const spring = springOf(control, set, get);
+  if (control.springs) {
+    // Held by the pointer or by a key, and when it was last let go.
+    let held = false;
+    let letGoAt = -Infinity;
+    const letGo = (): void => {
+      if (!held) return;
+      held = false;
+      window.removeEventListener('pointerup', letGo);
+      window.removeEventListener('pointercancel', letGo);
+      letGoAt = performance.now();
+      spring.letGo();
+    };
+    const hold = (): void => {
+      held = true;
+      spring.hold();
+    };
+    input.addEventListener('pointerdown', () => {
+      hold();
+      // The button may come up anywhere, and only the window is sure to hear it.
+      window.addEventListener('pointerup', letGo);
+      window.addEventListener('pointercancel', letGo);
+    });
+    // A key held down pushes further with each repeat, and is let go like a hand.
+    input.addEventListener('keydown', hold);
+    input.addEventListener('keyup', letGo);
+    input.addEventListener('blur', letGo);
+    // Anything else that moves it has no letting go to hear of: it is a short
+    // push. A hand or a key that has just let go says so itself, a moment later.
+    input.addEventListener('change', () => {
+      if (!held && performance.now() - letGoAt > 100) spring.tap();
+    });
+  }
   const text = document.createElement('span');
   text.className = 'panel-readout';
   slider.appendChild(input);
@@ -267,8 +352,10 @@ function buildSlider(
   if (!withButtons) return { element: slider, text, show };
 
   // Finer than a dial's clicks: here is where a value between two of them is set.
-  const nudge = (way: number) => (): void =>
+  const nudge = (way: number) => (): void => {
     set(snapToStep(control, get() + way * nudgeOf(control)));
+    spring.tap();
+  };
   const less = makeButton('panel-button panel-nudge', '\u2212', nudge(-1));
   less.setAttribute('aria-label', `Less ${control.label}`);
   const more = makeButton('panel-button panel-nudge', '+', nudge(1));
@@ -340,14 +427,18 @@ function buildDial(control: RangeControl, set: (value: number) => void, get: () 
     const share = shareOf(control, get()) + give;
     if (mark) mark.style.transform = `rotate(${(share * 270 - 135).toFixed(2)}deg)`;
   };
+  const spring = springOf(control, set, get);
   const letGo = (): void => {
     held = -1;
     give = 0;
     point();
+    spring.letGo();
   };
 
   const nudge = (way: number): void => {
     const next = nudged(control, get(), way);
+    // A hand still on it is holding it there, and the spring waits for that.
+    if (held === -1) spring.tap();
     if (next === get()) return;
     set(next);
     knobClick(way > 0);
@@ -361,6 +452,7 @@ function buildDial(control: RangeControl, set: (value: number) => void, get: () 
     if (event.button !== 0) return;
     held = event.pointerId;
     element.setPointerCapture(held);
+    spring.hold();
     fromX = event.clientX;
     fromY = event.clientY;
     fromPlace = placeOf(marks, get());
