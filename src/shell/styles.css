@@ -151,6 +151,16 @@ a {
   color: var(--text-dim);
 }
 
+/* The footer has this link. Where there is no footer, the header has it. */
+.shelf-privacy {
+  display: none;
+  margin-left: auto;
+  /* Room for a thumb, with the word itself kept small. */
+  padding: 12px 0 12px 16px;
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
 /* The held toy: its picture, and beside that what it is. Sized by the room
    the window leaves it, so nothing here needs scrolling to on a desktop. */
 .shelf-case {
@@ -650,6 +660,10 @@ a {
   .shelf-footer {
     display: none;
   }
+
+  .shelf-privacy {
+    display: block;
+  }
 }
 
 /*
@@ -681,6 +695,10 @@ a {
   .shelf-says,
   .shelf-footer {
     display: none;
+  }
+
+  .shelf-privacy {
+    display: block;
   }
 
   .shelf-case {
