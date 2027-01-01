@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The shell's own navy, so nothing flashes white before the page is up. -->
+    <color name="navy">#0b0d12</color>
+    <color name="icon_background">#10141c</color>
+
+    <style name="Trinket" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/navy</item>
+        <item name="android:statusBarColor">@color/navy</item>
+        <item name="android:navigationBarColor">@color/navy</item>
+    </style>
+</resources>

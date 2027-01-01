@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **An Android app.** The site, carried inside the package and shown in a web
+  view, for Android 10 and later. It asks for no permissions and never goes to
+  the network. Back goes from a toy to the shelf, **Save picture** puts the
+  PNG in `Pictures/Trinket`, and turning the phone over does not start a toy
+  again. It is in `android/`, and [docs/ANDROID.md](docs/ANDROID.md) says how
+  it is built and signed. Not yet run on a phone.
 - **Bonsai**: a little tree to keep as the years go by, in a glazed pot
   before a round window. Time passes on its own: a year is eighty seconds,
   the seasons turn, the tree puts on a flush of growth in spring and next to

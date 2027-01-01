@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Trinket</string>
+    <string name="picture_saved">Saved to Pictures/Trinket</string>
+    <string name="picture_failed">The picture could not be saved</string>
+    <string name="link_failed">There is no browser to open that in</string>
+</resources>

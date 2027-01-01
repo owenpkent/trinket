@@ -40,6 +40,7 @@
     "test:watch": "vitest",
     "tauri": "tauri",
     "icon": "node scripts/make-icon.mjs && tauri icon assets/icon.png",
+    "android:icon": "node scripts/make-android-icon.mjs",
     "social": "node scripts/make-social.mjs",
     "desktop": "tauri dev",
     "desktop:build": "tauri build",
