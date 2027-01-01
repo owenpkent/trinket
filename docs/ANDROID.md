@@ -87,10 +87,11 @@ Not checked:
 
 - A real phone, and any Android before 16. Back on Android 10 to 12 goes
   through older code than the emulator ran.
-- **Privacy** in the app, and the links on that page: out to the browser, and
-  the mail address to the mail app. Checked in a browser at a phone's size
-  only. After **Back to Trinket** on that page, Back from the shelf shows the
-  page once more before it leaves the app.
+- **Privacy** in the app by this project's own hand. `npm run phone` checks it
+  in a browser at a phone's size: two visits and back, then one Back leaves.
+  A reviewer ran the page, Back and the mail address in the app on an
+  Android 16 emulator, before **Back to Trinket** was changed to go back a
+  step where the shelf is the page behind it.
 - That a toy's sound stops when the app is out of sight.
 - A signed release bundle on a phone: it builds and its signature verifies,
   and it has not been installed anywhere.

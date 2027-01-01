@@ -135,7 +135,9 @@ describe('the way to the privacy page', () => {
     expect(page).toContain('Trinket and your privacy');
   });
 
-  // The footer has the link, and a phone has no footer.
+  // The footer has the link, and a phone has no footer. This reads the
+  // stylesheet, which is as far as a test without a browser can go: the tap
+  // itself, and the way back, are in scripts/phone-check.mjs.
   it('is in the header wherever the footer is put away', () => {
     const css = read('../src/shell/styles.css');
     const without = mediaBlocks(css).filter((block) =>
@@ -145,13 +147,12 @@ describe('the way to the privacy page', () => {
     for (const block of without) {
       expect(block).toMatch(/\.shelf-privacy\s*\{\s*display:\s*block/);
     }
-    const shelf = read('../src/shell/shelf.ts');
-    expect(shelf.match(/href="\$\{PRIVACY\}"/g)).toHaveLength(2);
   });
 
   // The desktop window has no Back button, and the page says who to write to.
   it('has a way back, and someone to ask', () => {
-    expect(page).toContain('href="./index.html"');
+    // With the hash: a plain address opens the toy last played, not the shelf.
+    expect(page).toContain('href="./index.html#/"');
     expect(page).toContain('mailto:');
     expect(page).toContain('Keeping and deleting');
   });

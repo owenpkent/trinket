@@ -285,6 +285,15 @@ export function renderShelf(putBack = ''): HTMLElement {
   `;
   wrap.appendChild(footer);
 
+  // Back from the privacy page has to find the shelf. At an address with no
+  // hash it would find whichever toy was played last, which by then may be one
+  // opened in another tab.
+  for (const link of wrap.querySelectorAll<HTMLAnchorElement>(`a[href="${PRIVACY}"]`)) {
+    link.addEventListener('click', () => {
+      if (window.location.hash === '') window.history.replaceState(null, '', '#/');
+    });
+  }
+
   return wrap;
 }
 

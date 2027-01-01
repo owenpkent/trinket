@@ -39,6 +39,12 @@
         margin: 0 0 1.5rem;
         color: #93a0b4;
       }
+      li {
+        margin: 0 0 0.75rem;
+      }
+      ul {
+        padding-left: 1.25rem;
+      }
       .back {
         display: inline-block;
         margin: 0 0 1.5rem;
@@ -48,7 +54,7 @@
   </head>
   <body>
     <main>
-      <a class="back" href="./index.html">Back to Trinket</a>
+      <a class="back" href="./index.html#/">Back to Trinket</a>
       <h1>Trinket and your privacy</h1>
       <p class="when">31 December 2026</p>
 
@@ -66,23 +72,39 @@
 
       <h2>What stays on your device</h2>
       <p>
-        Trinket remembers how you left each toy (its settings, and where its controls sit) in the
-        app's own storage on your device. That never leaves the device. You can erase it by clearing
-        the app's storage in Android's settings, or the site's data in your browser.
+        Trinket remembers how you left each toy (its settings, and where its controls sit) in its
+        own storage on your device. That never leaves the device.
       </p>
       <p>
-        When you press <strong>Save picture</strong>, the Android app writes a PNG of the toy to
-        <code>Pictures/Trinket</code> on your device. It is yours: Trinket does not read it back or
-        send it on.
+        When you press <strong>Save picture</strong>, Trinket writes a PNG of the toy. The Android
+        app puts it in <code>Pictures/Trinket</code>. The website and the desktop app hand it to you
+        as a download, which goes wherever your downloads go. It is yours: Trinket does not read it
+        back or send it on.
       </p>
 
       <h2>Keeping and deleting</h2>
       <p>
         OK Studio holds nothing of yours, so there is nothing for it to keep, and nothing to ask it
-        to delete. What Trinket remembers on your device stays there until you clear the app's
-        storage or uninstall the app. Pictures you have saved stay in your gallery until you delete
-        them there.
+        to delete. What is on your device stays there until you remove it.
       </p>
+      <ul>
+        <li>
+          <strong>Android.</strong> Clear the app's storage in Android's settings, or uninstall the
+          app. Saved pictures stay in <code>Pictures/Trinket</code> until you delete them in your
+          gallery or files app.
+        </li>
+        <li>
+          <strong>The website.</strong> Clear the site data for <code>owenpkent.github.io</code> in
+          your browser. That address is shared with a few other projects, so this clears what they
+          remember as well. Saved pictures are in your downloads folder.
+        </li>
+        <li>
+          <strong>The desktop app on Windows.</strong> Uninstalling removes what Trinket remembers
+          only if you tick the uninstaller's option to delete the app's data. If you did not, or
+          were not offered it, delete the folder <code>%LOCALAPPDATA%\studio.ok.trinket</code>.
+          Saved pictures are in your downloads folder.
+        </li>
+      </ul>
 
       <h2>Permissions and the network</h2>
       <p>
@@ -112,5 +134,6 @@
         <a href="https://github.com/owenpkent/trinket/issues">Trinket's issue tracker</a>.
       </p>
     </main>
+    <script type="module" src="./privacy.js"></script>
   </body>
 </html>
