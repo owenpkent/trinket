@@ -20,6 +20,8 @@ interface Fakes {
   /** What was handed over as the download. */
   saved: () => { parts: unknown[]; type: string } | null;
   trackStops: ReturnType<typeof vi.fn>;
+  /** Tracks added to the canvas's stream after it was made: the sound. */
+  added: unknown[];
   hide(hidden: boolean): void;
   /** Tell whoever watches the canvas that its size may have changed. */
   resized(): void;
@@ -37,7 +39,7 @@ class FakeRecorder {
   stops = 0;
   constructor(
     readonly stream: unknown,
-    readonly options: { mimeType: string; videoBitsPerSecond: number },
+    readonly options: { mimeType: string; videoBitsPerSecond: number; audioBitsPerSecond: number },
   ) {}
   start(): void {
     this.state = 'recording';
@@ -61,10 +63,14 @@ function fakeBrowser(supported: string[]): Fakes {
   FakeRecorder.bytes = 64;
   const recorders: FakeRecorder[] = [];
   const trackStops = vi.fn();
+  const added: unknown[] = [];
   const canvas = {
     width: 1100,
     height: 720,
-    captureStream: () => ({ getTracks: () => [{ stop: trackStops }] }),
+    captureStream: () => ({
+      getTracks: () => [{ stop: trackStops }],
+      addTrack: (track: unknown) => added.push(track),
+    }),
   };
   const link = { href: '', download: '', click: vi.fn() };
   let saved: { parts: unknown[]; type: string } | null = null;
@@ -83,7 +89,7 @@ function fakeBrowser(supported: string[]): Fakes {
   vi.stubGlobal(
     'MediaRecorder',
     class extends FakeRecorder {
-      constructor(stream: unknown, options: { mimeType: string; videoBitsPerSecond: number }) {
+      constructor(stream: unknown, options: FakeRecorder['options']) {
         super(stream, options);
         recorders.push(this);
       }
@@ -117,6 +123,7 @@ function fakeBrowser(supported: string[]): Fakes {
     link,
     saved: () => saved,
     trackStops,
+    added,
     hide: (hidden) => {
       page.hidden = hidden;
       onVisibility();
@@ -138,9 +145,9 @@ describe('recording a video', () => {
   });
 
   /** Start one on the fakes, and gather what it says. */
-  const record = (fakes: Fakes, toyId = 'lava-lamp') => {
-    const told = { times: [] as number[], ends: [] as boolean[] };
-    startVideo({
+  const record = async (fakes: Fakes, toyId = 'lava-lamp') => {
+    const told = { times: [] as number[], ends: [] as boolean[], started: false };
+    told.started = await startVideo({
       canvas: fakes.canvas,
       toyId,
       onTime: (ms) => told.times.push(ms),
@@ -165,8 +172,11 @@ describe('recording a video', () => {
   it('takes MP4 where the browser makes it, and WebM where it does not', () => {
     fakeBrowser(MP4);
     expect(videoKind()).toEqual({ type: 'video/mp4;codecs=avc1', extension: 'mp4' });
-    fakeBrowser(['video/webm;codecs=vp8', 'video/webm']);
-    expect(videoKind()).toEqual({ type: 'video/webm;codecs=vp8', extension: 'webm' });
+    // With AAC for the sound where that is to be had, which more players can hear.
+    fakeBrowser(['video/mp4;codecs=avc1,mp4a.40.2', ...MP4]);
+    expect(videoKind()?.type).toBe('video/mp4;codecs=avc1,mp4a.40.2');
+    fakeBrowser(['video/webm;codecs=vp8,opus', 'video/webm']);
+    expect(videoKind()).toEqual({ type: 'video/webm;codecs=vp8,opus', extension: 'webm' });
   });
 
   it('is not offered where a video cannot be made or kept', () => {
@@ -187,21 +197,25 @@ describe('recording a video', () => {
     expect(videoKind()).toBeNull();
   });
 
-  it('refuses to start where it is not offered', () => {
+  it('refuses to start where it is not offered', async () => {
     const fakes = fakeBrowser([]);
-    expect(() => record(fakes)).toThrow('cannot record');
+    await expect(record(fakes)).rejects.toThrow('cannot record');
     expect(fakes.recorders).toHaveLength(0);
   });
 
-  it('films the canvas and hands the video over as a download when stopped', () => {
+  it('films the canvas and hands the video over as a download when stopped', async () => {
     const fakes = fakeBrowser(MP4);
-    const told = record(fakes);
+    const told = await record(fakes);
     const recorder = fakes.recorders[0]!;
     expect(recorder.state).toBe('recording');
+    expect(told.started).toBe(true);
     expect(recorder.options).toEqual({
       mimeType: 'video/mp4;codecs=avc1',
       videoBitsPerSecond: 1100 * 720 * 4,
+      audioBitsPerSecond: 128_000,
     });
+    // There is no Web Audio here, so it is a video of the picture alone.
+    expect(fakes.added).toEqual([]);
     expect(told.ends).toEqual([]);
 
     vi.advanceTimersByTime(3_000);
@@ -214,17 +228,17 @@ describe('recording a video', () => {
     expect(fakes.trackStops).toHaveBeenCalledOnce();
   });
 
-  it('names a WebM for what it is', () => {
+  it('names a WebM for what it is', async () => {
     const fakes = fakeBrowser(['video/webm']);
-    record(fakes, 'spinner');
+    await record(fakes, 'spinner');
     stopVideo();
     expect(fakes.saved()?.type).toBe('video/webm');
     expect(fakes.link.download).toMatch(/^trinket-spinner-.*\.webm$/);
   });
 
-  it('saves once, however many times it is stopped', () => {
+  it('saves once, however many times it is stopped', async () => {
     const fakes = fakeBrowser(MP4);
-    const told = record(fakes);
+    const told = await record(fakes);
     stopVideo();
     stopVideo();
     vi.advanceTimersByTime(LONGEST_MS * 2);
@@ -233,9 +247,9 @@ describe('recording a video', () => {
     expect(told.ends).toEqual([true]);
   });
 
-  it('stops by itself at two minutes and saves what it has', () => {
+  it('stops by itself at two minutes and saves what it has', async () => {
     const fakes = fakeBrowser(MP4);
-    const told = record(fakes);
+    const told = await record(fakes);
     vi.advanceTimersByTime(LONGEST_MS - 500);
     expect(told.ends).toEqual([]);
     vi.advanceTimersByTime(500);
@@ -247,9 +261,9 @@ describe('recording a video', () => {
     expect(told.times).toHaveLength(said);
   });
 
-  it('ends when the canvas changes size, and not when it is only looked at', () => {
+  it('ends when the canvas changes size, and not when it is only looked at', async () => {
     const fakes = fakeBrowser(MP4);
-    const told = record(fakes);
+    const told = await record(fakes);
     fakes.resized();
     expect(told.ends).toEqual([]);
     fakes.canvas.width = 1400;
@@ -258,9 +272,9 @@ describe('recording a video', () => {
     expect(fakes.link.click).toHaveBeenCalledOnce();
   });
 
-  it('waits while the window is hidden, and does not count that time', () => {
+  it('waits while the window is hidden, and does not count that time', async () => {
     const fakes = fakeBrowser(MP4);
-    const told = record(fakes);
+    const told = await record(fakes);
     const recorder = fakes.recorders[0]!;
     vi.advanceTimersByTime(10_000);
     fakes.hide(true);
@@ -277,9 +291,9 @@ describe('recording a video', () => {
     expect(told.ends).toEqual([true]);
   });
 
-  it('can be stopped while the window is hidden', () => {
+  it('can be stopped while the window is hidden', async () => {
     const fakes = fakeBrowser(MP4);
-    const told = record(fakes);
+    const told = await record(fakes);
     fakes.hide(true);
     stopVideo();
     expect(told.ends).toEqual([true]);
@@ -288,26 +302,26 @@ describe('recording a video', () => {
     expect(fakes.recorders[0]!.state).toBe('inactive');
   });
 
-  it('says so when there was nothing in it', () => {
+  it('says so when there was nothing in it', async () => {
     const fakes = fakeBrowser(MP4);
     FakeRecorder.bytes = 0;
-    const told = record(fakes);
+    const told = await record(fakes);
     stopVideo();
     expect(told.ends).toEqual([false]);
     expect(fakes.link.click).not.toHaveBeenCalled();
     expect(fakes.trackStops).toHaveBeenCalledOnce();
   });
 
-  it('keeps what was recorded before the recorder failed', () => {
+  it('keeps what was recorded before the recorder failed', async () => {
     const fakes = fakeBrowser(MP4);
-    const told = record(fakes);
+    const told = await record(fakes);
     vi.spyOn(console, 'error').mockImplementation(() => {});
     fakes.recorders[0]!.onerror?.(new Error('encoder gone'));
     expect(told.ends).toEqual([true]);
     expect(fakes.link.click).toHaveBeenCalledOnce();
   });
 
-  it('lets go of the canvas when the recorder cannot be made', () => {
+  it('lets go of the canvas when the recorder cannot be made', async () => {
     const fakes = fakeBrowser(MP4);
     vi.stubGlobal(
       'MediaRecorder',
@@ -318,14 +332,31 @@ describe('recording a video', () => {
         }
       },
     );
-    expect(() => record(fakes)).toThrow('no encoder');
+    await expect(record(fakes)).rejects.toThrow('no encoder');
     expect(fakes.trackStops).toHaveBeenCalledOnce();
   });
 
-  it('ends the one before when another is started', () => {
+  it('never begins if it is stopped while the sound is starting', async () => {
     const fakes = fakeBrowser(MP4);
-    const first = record(fakes);
-    const second = record(fakes, 'spinner');
+    const ends: boolean[] = [];
+    const starting = startVideo({
+      canvas: fakes.canvas,
+      toyId: 'spinner',
+      onTime: () => {},
+      onEnd: (saved) => ends.push(saved),
+    });
+    // The toy is left, and its canvas with it, before the start has its answer.
+    stopVideo();
+    expect(await starting).toBe(false);
+    expect(fakes.recorders).toHaveLength(0);
+    expect(ends).toEqual([]);
+    expect(fakes.link.click).not.toHaveBeenCalled();
+  });
+
+  it('ends the one before when another is started', async () => {
+    const fakes = fakeBrowser(MP4);
+    const first = await record(fakes);
+    const second = await record(fakes, 'spinner');
     expect(first.ends).toEqual([true]);
     expect(second.ends).toEqual([]);
     expect(fakes.recorders[1]!.state).toBe('recording');

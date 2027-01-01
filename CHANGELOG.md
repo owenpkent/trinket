@@ -12,11 +12,14 @@ All notable changes to this project are documented here. The format follows
   and click it again: the video is saved with your other downloads, as an
   MP4 where the browser can make one and a WebM where it cannot. It shows
   the toy alone, without the bar, the controls or the buttons, at 30 frames
-  a second and with no sound. A recording stops and saves itself after two
+  a second, with the toy's sound as it is heard: what the speaker in the bar
+  silences is silent in the video too. A recording stops and saves itself after two
   minutes, when the toy changes size (the window, or Hide controls) and when
   you go back to the shelf, and it waits while the window is hidden. The
   Android app does not have the button yet, since it can keep a picture but
   not a video, and neither does an upright phone, whose bar has no room.
+- **`audioOut(ac)`** in the SDK: where a toy's sound goes. It is what the
+  speaker in the bar silences and what a video listens to.
 - **Spin Art** lets you pour ink on a spinning plate. Hold to grow a pool,
   sweep out a thread or use Ribbon for two colours. Pick Ink and Ribbon
   ink 2 in the panel, or left- and right-click the swatches with Ribbon
@@ -340,6 +343,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- A toy connects its sound to `audioOut(ac)` and no longer to
+  `ac.destination`, which a video cannot hear. Bubble Wrap, Newton's Cradle,
+  Marble Maze and the click of a knob have been moved over, and a test fails
+  if a toy goes straight to the speakers.
 - **License**: Trinket is now under the Apache License 2.0 instead of MIT. It is
   as free to use as before. The new `NOTICE` file carries the credit, and anyone
   passing on Trinket or something built from it has to keep that credit with it.

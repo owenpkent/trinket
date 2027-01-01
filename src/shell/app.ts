@@ -433,25 +433,32 @@ function renderRecordButton(
     }
     const canvas = canvasOf();
     if (!canvas) return;
-    try {
-      startVideo({
-        canvas,
-        toyId: definition.id,
-        onTime: (ms) => {
-          if (state === 'recording') label.textContent = videoClock(ms);
-        },
-        onEnd: end,
-      });
-    } catch (error) {
-      console.error(error);
-      end(false);
-      return;
-    }
-    state = 'recording';
-    startedAt = performance.now();
-    record.classList.add('is-recording');
-    label.textContent = videoClock(0);
-    record.title = 'Stop, and save the video to your downloads';
+    // Busy for the moment the sound takes to start, so a second click waits.
+    state = 'busy';
+    startVideo({
+      canvas,
+      toyId: definition.id,
+      onTime: (ms) => {
+        if (state === 'recording') label.textContent = videoClock(ms);
+      },
+      onEnd: end,
+    }).then(
+      (started) => {
+        if (!started) {
+          rest();
+          return;
+        }
+        state = 'recording';
+        startedAt = performance.now();
+        record.classList.add('is-recording');
+        label.textContent = videoClock(0);
+        record.title = 'Stop, and save the video to your downloads';
+      },
+      (error: unknown) => {
+        console.error(error);
+        end(false);
+      },
+    );
   });
   return record;
 }

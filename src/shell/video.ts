@@ -2,10 +2,10 @@
  * Recording what a toy shows as a video.
  *
  * The browser films the toy's own canvas, so the bar, the controls and the
- * buttons are not in it, and neither is any sound. Like a picture it goes out
- * as an ordinary download when it stops.
+ * buttons are not in it, and it listens to what the toy plays. Like a picture
+ * it goes out as an ordinary download when it stops.
  */
-import { clamp } from '@sdk';
+import { clamp, tapSound, type SoundTap } from '@sdk';
 import { download, saveName } from './picture';
 
 /** The longest one recording runs. All of it is held in memory until it is saved. */
@@ -21,14 +21,21 @@ export interface VideoKind {
   extension: 'mp4' | 'webm';
 }
 
-/** Best first. MP4 plays on anything, and WebM is what a browser without it can make. */
+/**
+ * Best first. MP4 plays on anything, and WebM is what a browser without it can
+ * make. The sound is named too: left to itself Chrome puts Opus in an MP4,
+ * which fewer players can hear than AAC.
+ */
 const KINDS: readonly VideoKind[] = [
+  { type: 'video/mp4;codecs=avc1,mp4a.40.2', extension: 'mp4' },
   { type: 'video/mp4;codecs=avc1', extension: 'mp4' },
   { type: 'video/mp4', extension: 'mp4' },
-  { type: 'video/webm;codecs=vp9', extension: 'webm' },
-  { type: 'video/webm;codecs=vp8', extension: 'webm' },
+  { type: 'video/webm;codecs=vp9,opus', extension: 'webm' },
+  { type: 'video/webm;codecs=vp8,opus', extension: 'webm' },
   { type: 'video/webm', extension: 'webm' },
 ];
+/** Bits a second for the sound, which is clicks and clacks and needs no more. */
+const SOUND_BITS = 128_000;
 
 /** The kind of video this place can record and keep, or null if it cannot. */
 export function videoKind(): VideoKind | null {
@@ -66,31 +73,53 @@ export interface VideoNeeds {
 
 /** Stops the recording there is now. There is one stage, and so only ever one. */
 let stopNow: (() => void) | null = null;
+/** Counts the stops, so that a recording still on its way to starting knows of one. */
+let stops = 0;
 
-/** Stop the recording, if there is one, and save what it has. */
+/** Stop the recording, if there is one, and save what it has. One that has not begun never will. */
 export function stopVideo(): void {
+  stops++;
   stopNow?.();
 }
 
 /**
- * Start recording a canvas. It runs until `stopVideo`, or two minutes, or the
- * canvas changes size, and then saves itself. Throws if it cannot start.
+ * Start recording a canvas, with what is heard if there is sound to be had.
+ * It runs until `stopVideo`, or two minutes, or the canvas changes size, and
+ * then saves itself. Rejects if it cannot start. Answers false, with nothing
+ * recorded and `onEnd` never called, if it was stopped before it began.
  */
-export function startVideo({ canvas, toyId, onTime, onEnd }: VideoNeeds): void {
+export async function startVideo({ canvas, toyId, onTime, onEnd }: VideoNeeds): Promise<boolean> {
   stopVideo();
   const kind = videoKind();
   if (!kind) throw new Error('This browser cannot record a video.');
+
+  // The sound is a moment in coming, and the toy may be left in that moment.
+  const asked = stops;
+  let sound: SoundTap | null = null;
+  try {
+    sound = await tapSound();
+  } catch (error) {
+    // A video with no sound is better than no video.
+    console.error(error);
+  }
+  if (asked !== stops) {
+    sound?.close();
+    return false;
+  }
 
   const { width, height } = canvas;
   const stream = canvas.captureStream(FRAMES);
   const letGo = (): void => {
     for (const track of stream.getTracks()) track.stop();
+    sound?.close();
   };
   let recorder: MediaRecorder;
   try {
+    if (sound) stream.addTrack(sound.track);
     recorder = new MediaRecorder(stream, {
       mimeType: kind.type,
       videoBitsPerSecond: videoBitrate(width, height),
+      audioBitsPerSecond: SOUND_BITS,
     });
   } catch (error) {
     letGo();
@@ -178,4 +207,5 @@ export function startVideo({ canvas, toyId, onTime, onEnd }: VideoNeeds): void {
     tidy();
     throw error;
   }
+  return true;
 }

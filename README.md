@@ -184,8 +184,9 @@ Android emulator, not yet on a real phone, and it is not on Google Play.
 Save picture, at the bottom right of every toy, saves it as a PNG with your other
 downloads. Record, in the bar along the top, films the toy for up to two minutes
 and saves that beside it as a video when you click it again. The video is of the
-toy alone, with no bar, no controls and no sound. The Android app and an upright
-phone do not have Record yet.
+toy alone, with no bar and no controls, and with its sound as you hear it: switch
+the speaker off and the video is silent too. The Android app and an upright phone
+do not have Record yet.
 
 If Trinket does not start and the error names a missing file or module, delete
 the `node_modules` folder and run it again for a clean install. `run.py` repairs
