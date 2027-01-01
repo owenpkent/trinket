@@ -23,6 +23,10 @@ import drawingGears, {
 import { createRng } from '../src/sdk/rng';
 import { runToy, type ToyRun } from './toy-harness';
 
+// The slowest of these walks every set of gears right round, which takes a busy CI
+// machine half of the usual five seconds, and leaves too little to spare.
+vi.setConfig({ testTimeout: 60_000 });
+
 const TAU = Math.PI * 2;
 const LEFT = 1;
 const RIGHT = 2;
