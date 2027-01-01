@@ -91,7 +91,16 @@ void main() {
   vec2 v = start.zw;
   // Seen from above, the drop travels in a straight line until it hits
   // the worktop. It flattens into a wider, round speck on impact.
-  vec2 position = start.xy + v * min(age, landing);
+  // Air resistance slows a hard flick before it can overshoot the
+  // worktop. Use the same path in flight and for the permanent mark.
+  // Allow one radius for the plate, one for free flight and .05 for
+  // the flattened drop. Extra travel approaches the remaining margin.
+  float margin = .5 * ${RADII}. - 2.05;
+  float speed = length(v);
+  axis = v / max(speed, 1e-6);
+  float travel = speed * min(age, landing);
+  float extra = max(0., travel - 1.);
+  vec2 position = start.xy + axis * (min(travel, 1.) + margin * extra / (margin + extra));
   vec2 pos = plate.xy + plate.z * position;
   float wet = smoothstep(landing - 1., landing + 1., age);
   float opacity = 1.;
@@ -101,8 +110,7 @@ void main() {
     opacity *= smoothstep(.52, .78, length(d - i * wells.zw) / length(wells.zw));
   }
   colour = vec4(drop.rgb, opacity * (1. - .24 * wet));
-  axis = v / max(length(v), 1e-6);
-  stretch = 1. + min(3.8, 55. * length(v)) * (1. - wet);
+  stretch = 1. + min(3.8, 55. * speed) * (1. - wet);
   float radius = deposit ? ${SIDE}. / ${RADII}. : plate.z;
   width = max(1., radius * drop.w) * (1. + .35 * wet);
   gl_PointSize = 2. * (width * stretch + 1.);

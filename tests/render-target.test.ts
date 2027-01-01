@@ -102,6 +102,23 @@ describe('render targets', () => {
     expect(count('deleteFramebuffer')).toBe(count('createFramebuffer'));
   });
 
+  it('selects each attachment separately on every copy and restores all of them', () => {
+    const { gl, calls } = fakeGl();
+    const pair = createRenderPair(gl, options);
+    for (let i = 0; i < 2; i++) {
+      calls.length = 0;
+      pair.to.copy(pair.from);
+      expect(calls.filter((c) => /^(readBuffer|drawBuffers)\(/.test(c))).toEqual([
+        'readBuffer(100)',
+        'drawBuffers(100,NONE)',
+        'readBuffer(101)',
+        'drawBuffers(NONE,101)',
+        'drawBuffers(100,101)',
+      ]);
+      pair.swap();
+    }
+  });
+
   it('swaps what is read and what is drawn', () => {
     const pair = createRenderPair(fakeGl().gl, options);
     const { from, to } = pair;

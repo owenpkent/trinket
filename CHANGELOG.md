@@ -11,17 +11,19 @@ All notable changes to this project are documented here. The format follows
 - **Spin Art** lets you pour ink on a spinning plate. Hold to grow a pool,
   sweep out a thread or use Ribbon for two colours. Pick Ink and Ribbon
   ink 2 in the panel, or left- and right-click the swatches with Ribbon
-  selected. Roll the wheel to change the first ink, or roll it over the
-  rim to change speed. The plate coasts to a stop and builds speed when
+  selected. Roll the wheel to change the first ink without switching
+  tools, or roll it over the rim to change speed. The controls start
+  along the bottom. The plate coasts to a stop and builds speed when
   restarted. A cyan arc shows its speed. Grab the rim to brake or flick
   it to throw paint.
   Loose chain picks up colour from the plate. Lay chain pauses the plate
   and dips up to 64 beads in the selected ink. Draw an S, release and
-  drag any bead to reshape it. Changing the ink dips the loop again.
-  Pull either cyan end more than one link and release. The rest of the
-  chain slips through that point, drawing fine fans of colour before the
-  plate starts up again. Rake draws seven grooves, Stir folds a patch and
-  Twirl winds it up. Marble keeps the colours drifting while the plate spins.
+  move the middle beads to reshape the loop. Changing the ink dips a
+  resting loop again. Pull either cyan end more than one link and let go.
+  The rest of the chain slips through that point, drawing fine fans of
+  colour before the plate starts up again. Rake draws seven grooves,
+  Stir folds a patch and Twirl winds it up. Marble keeps the colours
+  drifting while the plate spins.
   Tilt pulls ink straight towards the pointer. Hold twice as far from the
   centre for twice the pull. Set Runniness to zero to keep fine lines.
   Tap Sponge on the plate to print the selected ink. A longer press fills

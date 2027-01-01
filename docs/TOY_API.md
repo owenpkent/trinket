@@ -297,8 +297,9 @@ The panel sits beside the toy and never over it, in one of three styles: a colum
 at the side, or a dock along the bottom with bars or with dials. The user picks one
 for each toy with the switch on the panel, and the shell remembers it. Say which to
 start with by `panel: 'column'`, `'bar'` or `'dials'` in the definition. The column
-is the default and suits a long list or a `select` with many options, since it shows
-them all; a wide toy with few controls is better off with the others.
+is the default. It shows each option of a `select` as a button for one-click access.
+Set `dropdown: true` on a long `select` to keep the other controls within reach.
+Both docks always use a dropdown and suit a wide toy with few controls.
 
 Where there is no room for the style a toy starts with, the shell starts with
 another. In a window no more than 520 wide, which is a phone held upright, a column

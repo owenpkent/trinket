@@ -273,14 +273,18 @@ export function createDragTools(ctx: ToyGLContext) {
     ): boolean {
       if (tool !== kind) clear();
       kind = tool;
+      // At a button transition there can be a tick without a stroke
+      // even though the primary button still holds the same bead.
+      if (held && (ctx.pointer.pressed || (!touching && !ctx.pointer.primary))) release();
+      // Picking the next colour must neither cut off the fan nor re-dip
+      // the links on their way out. Only a new chain stroke replaces it.
+      if (lifting) {
+        if (!touching || !ctx.pointer.pressed) return lift();
+        clear();
+      }
       if (ink !== ctx.params.str('ink')) {
         ink = ctx.params.str('ink');
         if (kind === LAY) fresh = true;
-      }
-      if (held && (!touching || ctx.pointer.pressed)) release();
-      if (lifting) {
-        if (!ctx.pointer.down && !touching) return lift();
-        clear();
       }
       if (!touching) return false;
       if (!held) {

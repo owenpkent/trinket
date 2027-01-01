@@ -52,7 +52,8 @@ const PALETTE = new Float32Array(INKS.flatMap(hexToRgb));
 export default defineToy({
   id: 'spin-art',
   name: 'Spin Art',
-  blurb: 'Draw an S with Lay chain. Let go, then pull a cyan end.',
+  blurb: 'Pour wet ink on a spinning plate.',
+  panel: 'bar',
   author: 'OK Studio',
   tags: ['webgl', 'drawing'],
   accent: '#35c4d7',
@@ -74,6 +75,7 @@ export default defineToy({
     {
       id: 'tool',
       type: 'select',
+      dropdown: true,
       label: 'Tool',
       default: 'pour',
       help: 'Lay chain coats the beads in ink. Draw a curve, release, then pull a cyan end and let go. Drag middle beads to reshape. Tap Sponge to print or drag to smear. Sweep Torch over paint to open cells. Right-drag to clean.',
@@ -340,7 +342,6 @@ export default defineToy({
     let picking = false;
     let pickingSecond = false;
     let rightHeld = false;
-    let lastInk = params.str('ink');
     let toolDown = 0;
     let pushing = false;
     const usingSponge = (): boolean => !pointer.stroke.secondary && params.str('tool') === 'sponge';
@@ -371,12 +372,12 @@ export default defineToy({
         picking = index >= 0;
         if (picking) {
           params.set('ink', INKS[index]);
+          // Only a deliberate dip in a well picks up the pouring cup.
+          // The wheel and the panel can change ink in the middle of a stroke.
+          const selected = params.str('tool');
+          if (selected !== 'ribbon' && selected !== 'sponge' && selected !== 'lay')
+            params.set('tool', 'pour');
         }
-      }
-      if ((pointer.pressed && picking) || params.str('ink') !== lastInk) {
-        lastInk = params.str('ink');
-        if (params.str('tool') !== 'ribbon' && params.str('tool') !== 'sponge' && tool() !== LAY)
-          params.set('tool', 'pour');
       }
       toolDown = 0;
       pushing = false;
@@ -409,7 +410,9 @@ export default defineToy({
         1,
       );
       const distance = Math.hypot(x0 + t * dx - 0.5, y0 + t * dy - 0.5);
-      if (s.secondary || tool() === WIPE) {
+      // A second button cannot take a bead out of a hand that still holds it.
+      const holdingChain = s.primary && drag.held && (tool() === LAY || tool() === CHAIN);
+      if ((s.secondary && !holdingChain) || tool() === WIPE) {
         toolDown = WIPE;
         // Only pressurise the liquid while the hand is over the disc.
         // Cleaning the bench near the rim must not stir the whole plate.

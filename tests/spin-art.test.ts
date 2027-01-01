@@ -27,6 +27,108 @@ function draw(run: ToyRun): void {
 describe('Spin Art', () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it('exports the full disc without tools or worktop and restores the display', () => {
+    const run = atSpeed(0, 0);
+    run.host.params.set('tool', 'torch');
+    run.event('move', 525, 340, 0);
+    run.tick();
+    const saved = run.saved();
+    expect(saved).toContain('uniform1i(picture,1.0000)');
+    expect(saved).toContain('uniform3f(plate,800.0000,800.0000,800.0000)');
+    expect(saved).toContain('readPixels(0.0000,0.0000,1600.0000,1600.0000,RGBA,UNSIGNED_BYTE)');
+    expect(saved).not.toContain('uniform1i(ground,');
+    expect(saved).not.toContain('uniform1f(flame,');
+    expect(saved).toContain('deleteFramebuffer(');
+    expect(saved).toContain('deleteRenderbuffer(');
+    const { width, height } = run.picture();
+    expect([width, height]).toEqual([1600, 1600]);
+    expect(run.drawing()).toContain('uniform1i(picture,0.0000)');
+  });
+
+  for (const tool of ['wipe', 'torch', 'chain']) {
+    it(`keeps ${tool} in hand when the wheel or panel changes ink`, () => {
+      const run = atSpeed(0, 0);
+      const { params } = run.host;
+      params.set('tool', tool);
+      const first = params.get('ink');
+      run.event('down', 550, 390, 1);
+      run.tick();
+      run.wheel(1);
+      run.event('move', 580, 390, 1);
+      const frame = run.drawing();
+      expect(params.get('ink')).not.toBe(first);
+      expect(params.get('tool')).toBe(tool);
+      expect(frame).not.toContain('uniform1i(tool,1.0000)');
+      if (tool === 'chain') expect(frame).toContain('drawArrays(LINE_STRIP,');
+      run.event('up', 580, 390, 0);
+      run.tick(2);
+      params.set('ink', '#102030');
+      run.tick();
+      expect(params.get('tool')).toBe(tool);
+      if (tool === 'chain') expect(run.drawing()).toContain('drawArrays(LINE_STRIP,');
+    });
+  }
+
+  it('wipes the film itself with a captured stroke that leaves the window', () => {
+    const run = atSpeed(0, 0);
+    run.host.params.set('tool', 'wipe');
+    run.event('down', 550, 390, 1);
+    run.tick();
+    run.event('leave', 1101, 390, 1);
+    run.event('up', 1101, 390, 0);
+    const exit = run.drawing();
+    // The centre of the 1024-square film is distinct from the sample
+    // strip (0, 0) and the centre of the worktop (768, 768).
+    expect(exit).toContain('uniform4f(sweep,512.0000,512.0000,');
+    expect(exit).toContain('uniform4f(sweep,768.0000,768.0000,');
+    expect(run.drawing()).not.toContain('uniform4f(sweep,');
+  });
+
+  it('drops a pending sponge print when changing tools during a press', () => {
+    const run = atSpeed(0, 0);
+    run.host.params.set('tool', 'sponge');
+    run.event('down', 550, 390, 1);
+    run.tick(3);
+    run.host.params.set('tool', 'wipe');
+    expect(run.drawing()).toContain('blendFunc(ZERO,ONE_MINUS_SRC_ALPHA)');
+    run.event('up', 550, 390, 0);
+    expect(run.drawing()).not.toContain('uniform1f(soak,');
+  });
+
+  it('keeps pulling through a second button and a swatch click during lift', () => {
+    const run = runToy(spinArt, { tool: 'lay' });
+    run.event('down', 410, 390, 1);
+    run.tick();
+    run.event('up', 680, 390, 0);
+    run.tick(3);
+    run.event('down', 410, 390, 1);
+    run.tick();
+    run.event('move', 410, 520, 1);
+    run.tick();
+    run.event('move', 410, 540, 3);
+    const held = run.drawing();
+    expect(held).toContain('drawArraysInstanced(TRIANGLES,');
+    expect(held).not.toContain('blendFunc(ZERO,ONE_MINUS_SRC_ALPHA)');
+    run.event('move', 410, 550, 1);
+    run.tick();
+    run.event('up', 410, 550, 0);
+    run.tick(3);
+    const remaining = (frame: string) =>
+      Number(frame.match(/drawArrays\(LINE_STRIP,[^,]+,([^)]+)\)/)?.[1]);
+    const before = remaining(run.drawing());
+    expect(before).toBeGreaterThan(3);
+    const ink = run.host.params.get('ink');
+    run.event('down', 144, 321, 1);
+    const dipping = run.drawing();
+    expect(run.host.params.get('ink')).not.toBe(ink);
+    expect(remaining(dipping)).toBe(before - 1);
+    expect(dipping).toContain('uniform1i(fresh,0.0000)');
+    run.event('up', 144, 321, 0);
+    expect(remaining(run.drawing())).toBe(before - 2);
+    run.tick(before);
+    expect(run.drawing()).not.toContain('drawArrays(LINE_STRIP,');
+  });
+
   for (const speed of [-30, 30]) {
     it(`a still hand draws a circle at ${speed} rpm`, () => {
       const run = atSpeed(speed, 0);
