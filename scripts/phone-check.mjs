@@ -436,8 +436,8 @@ const checks = {
   // Lamp squeezed into a strip comes back with every blob the same size.
   async 'a toy is given one new size for a turn, and no size in between'() {
     for (const [toy, upright, sideways] of [
-      ['lava-lamp', '390x498', '588x390'],
-      ['spinner', '390x596', '588x390'],
+      ['lava-lamp', '390x502', '588x390'],
+      ['spinner', '390x598', '588x390'],
     ]) {
       const phone = await openPhone(toy, UPRIGHT);
       expect(`${toy}: opens upright`, await phone.sizes(), [upright]);

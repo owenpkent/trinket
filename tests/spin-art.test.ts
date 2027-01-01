@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import spinArt from '../src/toys/spin-art';
+import {
+  driveBetween,
+  driveTowards,
+  INSIDE,
+  nearestMess,
+  patch,
+  RINGS,
+  SECTORS,
+} from '../src/toys/spin-art/cleaner';
 import { runToy, type ToyRun } from './toy-harness';
 
 // The renderer reads the very same film the flow passes write. The fake
@@ -990,5 +999,83 @@ describe('Spin Art', () => {
     expect(stroke(run.drawing())).toBeUndefined();
     expect(ink()).toBe(first);
     expect(run.host.params.get('tool')).toBe('pour');
+  });
+});
+
+describe('the mop robot on the Spin Art bench', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const everywhere = (): boolean => true;
+  /** A survey with paint in these patches and nowhere else. */
+  const survey = (...messy: number[]): Float32Array => {
+    const mess = new Float32Array(4 * SECTORS * RINGS);
+    for (const index of messy) mess.set([0.2, 0.1, 0.05, 0.4], 4 * index);
+    return mess;
+  };
+
+  it('stays off the bench until it is switched on, then works on it', () => {
+    const run = runToy(spinArt);
+    const idle = run.drawing();
+    expect(idle).not.toContain('uniform4f(robot,');
+    expect(idle).not.toContain('uniform1f(sequence,');
+    run.host.params.set('cleaner', true);
+    const working = run.drawing();
+    // It looks over the worktop without holding the frame up for the answer.
+    expect(working).toContain('readPixels(0.0000,0.0000,64.0000,8.0000,RGBA,FLOAT)');
+    expect(working).toContain('fenceSync(SYNC_GPU_COMMANDS_COMPLETE,0.0000)');
+    expect(working).toContain('uniform4f(robot,');
+    // The drops in flight are drawn next, and need the whole canvas back.
+    const after = working.slice(working.indexOf('uniform4f(robot,'));
+    expect(after).toMatch(
+      /drawArrays\(TRIANGLES,0\.0000,3\.0000\)\ndisable\(BLEND\)\nviewport\(0\.0000,0\.0000,/,
+    );
+    run.host.params.set('cleaner', false);
+    for (let i = 0; i < 30; i++) run.tick();
+    expect(run.drawing()).not.toContain('uniform4f(robot,');
+  });
+
+  it('leaves the saved picture alone', () => {
+    const run = runToy(spinArt, { cleaner: true });
+    run.drawing();
+    expect(run.saved()).not.toContain('uniform4f(robot,');
+  });
+
+  it('rests on a clean bench', () => {
+    expect(nearestMess(survey(), { bearing: 0, reach: 1.2 }, everywhere)).toBe(-1);
+  });
+
+  it('goes for the splash that is the shortest drive round the plate', () => {
+    // One straight across the plate, and one farther out on its own side.
+    const across = SECTORS / 2;
+    const near = 5 * SECTORS + 4;
+    const from = { bearing: patch(0).bearing, reach: 1.2 };
+    expect(driveBetween(from, patch(near))).toBeLessThan(driveBetween(from, patch(across)));
+    expect(nearestMess(survey(across, near), from, everywhere)).toBe(near);
+  });
+
+  it('passes over a speck, and a splash that is off the canvas', () => {
+    const mess = survey(10);
+    mess[4 * 20 + 3] = 0.001;
+    const from = { bearing: patch(20).bearing, reach: 1.2 };
+    expect(nearestMess(mess, from, everywhere)).toBe(10);
+    expect(nearestMess(mess, from, () => false)).toBe(-1);
+  });
+
+  it('drives the short way round and never onto the plate', () => {
+    let at = { bearing: 0.2, reach: 2 };
+    const to = { bearing: 6, reach: 1 };
+    const start = driveBetween(at, to);
+    let left = start;
+    for (let i = 0; i < 400 && left > 1e-9; i++) {
+      at = driveTowards(at, to, 0.02);
+      expect(at.reach).toBeGreaterThanOrEqual(INSIDE - 1e-9);
+      const now = driveBetween(at, { ...to, reach: INSIDE });
+      expect(now).toBeLessThanOrEqual(left + 1e-9);
+      left = now;
+    }
+    // Backwards through zero, and not the long way through a half turn.
+    expect(left).toBeLessThan(1e-9);
+    expect(at.bearing).toBeCloseTo(6);
+    expect(at.reach).toBeCloseTo(INSIDE);
   });
 });
