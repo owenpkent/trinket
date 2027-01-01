@@ -115,6 +115,20 @@ export default defineToy({
       help: 'Second stripe. In Ribbon, you can also right-click a swatch.',
     },
     {
+      id: 'paint',
+      type: 'select',
+      dropdown: true,
+      label: 'Paint',
+      default: 'gloss',
+      help: 'What the ink you pour or print is made of. Each paint keeps its own look as the colours run together. Neon glows under the black light.',
+      options: [
+        { value: 'gloss', label: 'Gloss' },
+        { value: 'neon', label: 'Neon' },
+        { value: 'metal', label: 'Metallic' },
+        { value: 'glitter', label: 'Glitter' },
+      ],
+    },
+    {
       id: 'size',
       type: 'range',
       label: 'Tip size',
@@ -141,12 +155,26 @@ export default defineToy({
       default: true,
       help: 'Slow currents fold the colours as the plate spins. Switch off for precise work.',
     },
+    {
+      id: 'dark',
+      type: 'toggle',
+      label: 'Black light',
+      default: false,
+      help: 'Turns the room lights off and a violet lamp on. Neon paint glows, white shows blue, and the rest goes dark.',
+    },
     { id: 'clear', type: 'action', label: 'Clean plate' },
   ],
   setup(ctx) {
     const { gl, params, pointer } = ctx;
     const film = createRenderPair(gl, { width: FILM, height: FILM, formats: ['rgba16f'] });
     const carried = createRenderTarget(gl, { width: FILM, height: FILM, formats: ['rgba16f'] });
+    // The kind of paint, beside the film and moved the same way. See passes.finish.
+    const coat = createRenderPair(gl, { width: FILM, height: FILM, formats: ['rgba16f'] });
+    const carriedCoat = createRenderTarget(gl, {
+      width: FILM,
+      height: FILM,
+      formats: ['rgba16f'],
+    });
     const velocity = createRenderPair(gl, { width: FLOW, height: FLOW, formats: ['rgba16f'] });
     const div = createRenderTarget(gl, { width: FLOW, height: FLOW, formats: ['r16f'] });
     const pressure = createRenderPair(gl, { width: FLOW, height: FLOW, formats: ['r16f'] });
@@ -156,6 +184,7 @@ export default defineToy({
     const project = createFullscreenShader(gl, passes.project);
     const carry = createFullscreenShader(gl, passes.carry);
     const paint = createFullscreenShader(gl, passes.paint);
+    const settle = createFullscreenShader(gl, passes.finish);
     const show = createFullscreenShader(gl, surface);
     const spray = createSpray(ctx);
     const torch = createTorch(ctx);
@@ -283,6 +312,21 @@ export default defineToy({
     let marbling = false;
     let phase = 0;
     let hasInk = true;
+    // Whether any paint on the plate is other than gloss. Until one is, the
+    // layer that says so is neither moved nor read.
+    let coated = false;
+    const kind = (): [number, number, number] => {
+      switch (params.str('paint')) {
+        case 'metal':
+          return [1, 0, 0];
+        case 'glitter':
+          return [0, 1, 0];
+        case 'neon':
+          return [0, 0, 1];
+        default:
+          return [0, 0, 0];
+      }
+    };
 
     // The metal band is outside the paint, so even a pour right at the
     // edge can fly off. Once caught, the hand owns the rim until release.
@@ -540,6 +584,8 @@ export default defineToy({
     params.onAction('clear', () => {
       still();
       clear(film.from);
+      clear(coat.from);
+      coated = false;
       hasInk = false;
       marbling = false;
       spray.clear();
@@ -601,14 +647,19 @@ export default defineToy({
       if (toolDown === TILT || tiltX || tiltY) incline(flow, dt);
       if (moving > 0 || marbling) drift(speed, flow, speed === 0 && !gripping ? 0 : slip);
       spray.update(film.from, velocity.from, before, turn, moving > 0 && flow > 0, tiltX, tiltY);
-      if (moving > 0 || marbling || (toolDown && toolDown !== WIPE && toolDown !== TORCH))
-        advanceFilm(flow);
+      const advanced =
+        moving > 0 || marbling || (toolDown !== 0 && toolDown !== WIPE && toolDown !== TORCH);
+      if (advanced) advanceFilm(flow);
       if (toolDown === LAY || toolDown === CHAIN) drag.transfer(film.from);
       if (toolDown === WIPE) {
         wiper.sweep(film.from, fit, radius, before, turn, x0, y0, x1, y1);
       }
       if (dab) wiper.dab(film.from, fit, radius, angle);
       torch.update(film.from, dt, toolDown === TORCH, tip(), x0, y0, x1, y1);
+      // Fresh ink comes from the spout, from a laid chain and from the sponge.
+      const fresh = Boolean(dab) || toolDown === LAY;
+      if ((toolDown === POUR || fresh) && params.str('paint') !== 'gloss') coated = true;
+      if (coated && (advanced || toolDown !== 0 || dab)) settleCoat(advanced, fresh);
       if (moving > 0) {
         moving -= dt;
         if (moving <= 0) still();
@@ -638,12 +689,39 @@ export default defineToy({
       film.swap();
     };
 
+    // After the film has moved and the tools have been at it, so that the
+    // kinds are brought into line with the paint as it now lies.
+    const settleCoat = (advanced: boolean, fresh: boolean): void => {
+      if (advanced) {
+        begin(carry, carriedCoat);
+        read(carry, 'film', 0, coat.from);
+        read(carry, 'velocity', 1, velocity.from);
+        gl.uniform2f(carry.uniform('tilt'), tiltX, tiltY);
+        carry.draw();
+      }
+      begin(settle, coat.to);
+      read(settle, 'coat', 0, coat.from);
+      read(settle, 'velocity', 1, velocity.from);
+      read(settle, 'carriedCoat', 2, carriedCoat);
+      read(settle, 'film', 3, film.from);
+      hand(settle);
+      gl.uniform2f(settle.uniform('tilt'), tiltX, tiltY);
+      gl.uniform1i(settle.uniform('moved'), Number(advanced));
+      gl.uniform1i(settle.uniform('fresh'), Number(fresh));
+      gl.uniform3f(settle.uniform('kind'), ...kind());
+      settle.draw();
+      coat.swap();
+    };
+
     const draw = (alpha: number, photo: boolean): void => {
       const w = photo ? PHOTO : ctx.width;
       const h = photo ? PHOTO : ctx.height;
       const a = angle - (1 - alpha) * turn;
       show.use(w, h);
       read(show, 'film', 0, film.from);
+      read(show, 'coat', 2, coat.from);
+      gl.uniform1i(show.uniform('coated'), Number(coated));
+      gl.uniform1i(show.uniform('dark'), Number(params.bool('dark')));
       gl.uniform1i(show.uniform('picture'), Number(photo));
       gl.uniform2f(show.uniform('resolution'), w, h);
       gl.uniform2f(show.uniform('turn'), Math.cos(a), Math.sin(a));
@@ -753,6 +831,9 @@ export default defineToy({
       for (const resource of [
         film,
         carried,
+        coat,
+        carriedCoat,
+        settle,
         velocity,
         pressure,
         div,

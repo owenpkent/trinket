@@ -306,6 +306,7 @@ for each toy with the switch on the panel, and the shell remembers it. Say which
 start with by `panel: 'column'`, `'bar'` or `'dials'` in the definition. The column
 is the default. It shows each option of a `select` as a button for one-click access.
 Set `dropdown: true` on a long `select` to keep the other controls within reach.
+In the side panel it then sits on one line with its label.
 Both docks always use a dropdown and suit a wide toy with few controls.
 
 Where there is no room for the style a toy starts with, the shell starts with

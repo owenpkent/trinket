@@ -10,6 +10,8 @@ All notable changes to this project are documented here. The format follows
 
 - **Sprung ranges.** A range control marked `springs: true` goes back to its
   default when it is let go, and is never remembered between launches.
+- **A dropdown beside its name.** In the side panel a select marked
+  `dropdown` now sits on one line with its label, as a colour does.
 - **Spin Art** lets you pour ink on a spinning plate. Hold to grow a pool,
   sweep out a thread or use Ribbon for two colours. Pick Ink and Ribbon
   ink 2 in the panel, or left- and right-click the swatches with Ribbon
@@ -37,8 +39,14 @@ All notable changes to this project are documented here. The format follows
   Pass Torch over a finished pour to open cells of nearby colour. A quick
   sweep makes tiny cells. Pause to grow larger ones. They stay in the wet
   paint and move with it. Clean plate clears both surfaces at once.
+  Paint chooses what the ink is made of: Gloss, Neon, Metallic or Glitter.
+  Each paint keeps its own look as the colours run and fold together, so a
+  neon pink can lie beside a metallic gold. Pour, Ribbon, Lay chain and a
+  Sponge print lay the chosen paint. Black light turns the room lights off:
+  neon glows, white shows blue, glitter still flashes and the rest goes dark.
   Save picture keeps the painted disc at 1600 by 1600 pixels with transparent
-  corners. The fluid simulation uses WebGL2 and floating-point textures.
+  corners, under whichever light is on. The fluid simulation uses WebGL2 and
+  floating-point textures.
 - **An Android app.** The site, carried inside the package and shown in a web
   view, for Android 10 and later. It asks for no permissions and never goes to
   the network. Back goes from a toy to the shelf, **Save picture** puts the

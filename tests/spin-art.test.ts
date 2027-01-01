@@ -901,6 +901,82 @@ describe('Spin Art', () => {
     expect(rpm()).toBeLessThan(then);
   });
 
+  // The kinds of paint are a layer beside the film. A plate of plain paint
+  // must not pay for it: not a pass to move it, and nothing read to show it.
+  it('leaves the layer of kinds alone while every paint is gloss', () => {
+    const run = turning({ flow: 7 });
+    run.event('down', 700, 390, 1);
+    for (let i = 0; i < 20; i++) {
+      const frame = run.drawing();
+      expect(frame).toContain('uniform1i(carried,');
+      expect(frame).not.toContain('uniform1i(moved,');
+      expect(frame).not.toContain('uniform1i(carriedCoat,');
+      expect(frame).toContain('uniform1i(coated,0.0000)');
+    }
+  });
+
+  it('lays a neon pour as neon, carries it with the film and stops when the film does', () => {
+    const run = runToy(spinArt, { paint: 'neon', marble: false });
+    run.event('down', 700, 390, 1);
+    const pouring = run.drawing();
+    expect(pouring).toContain('uniform3f(kind,0.0000,0.0000,1.0000)');
+    expect(pouring).toContain('uniform1i(moved,1.0000)');
+    expect(pouring).toContain('uniform1i(fresh,0.0000)');
+    expect(pouring).toContain('uniform1i(carriedCoat,');
+    expect(pouring).toContain('uniform1i(coated,1.0000)');
+    // The stream that lays the film lays the kind, from the same place.
+    const strokes = pouring.match(/uniform4f\(stroke,[^)]+\)/g)!;
+    expect(new Set(strokes).size).toBe(1);
+    run.event('up', 700, 390, 0);
+    run.event('leave', 0, 0, 0);
+    // A later pour of gloss over it is still moved with it, as gloss.
+    run.host.params.set('paint', 'gloss');
+    run.tick(2);
+    const after = run.drawing();
+    expect(after).toContain('uniform1i(moved,1.0000)');
+    expect(after).toContain('uniform3f(kind,0.0000,0.0000,0.0000)');
+    run.tick(900);
+    const settled = run.drawing();
+    expect(settled).not.toContain('uniform1i(carried,');
+    expect(settled).not.toContain('uniform1i(moved,');
+    // Still there to be seen, and gone with the paint.
+    expect(settled).toContain('uniform1i(coated,1.0000)');
+    run.host.params.trigger('clear');
+    expect(run.drawing()).toContain('uniform1i(coated,0.0000)');
+  });
+
+  for (const [paint, kind] of [
+    ['metal', '1.0000,0.0000,0.0000'],
+    ['glitter', '0.0000,1.0000,0.0000'],
+  ] as const) {
+    // The sponge prints fresh ink through a tool that knows nothing of kinds.
+    // The layer finds the new paint afterwards and takes it for the chosen kind.
+    it(`prints a ${paint} dab with the sponge on a still plate`, () => {
+      const run = runToy(spinArt, { tool: 'sponge', paint, marble: false });
+      run.host.params.trigger('clear');
+      run.event('down', 700, 390, 1);
+      run.tick(2);
+      run.event('up', 700, 390, 0);
+      let printed = '';
+      for (let i = 0; i < 40 && !printed; i++) {
+        const frame = run.drawing();
+        if (frame.includes('uniform1i(fresh,1.0000)')) printed = frame;
+      }
+      expect(printed).toContain(`uniform3f(kind,${kind})`);
+      // Nothing carried the film, so nothing carries the kinds either.
+      expect(printed).toContain('uniform1i(moved,0.0000)');
+      expect(run.drawing()).toContain('uniform1i(coated,1.0000)');
+    });
+  }
+
+  it('shows the plate under the black light, in the saved picture too', () => {
+    const run = runToy(spinArt);
+    expect(run.drawing()).toContain('uniform1i(dark,0.0000)');
+    run.host.params.set('dark', true);
+    expect(run.drawing()).toContain('uniform1i(dark,1.0000)');
+    expect(run.saved()).toContain('uniform1i(dark,1.0000)');
+  });
+
   it('picks the ink at the press without drawing on a sweep off the well', () => {
     const run = turning();
     const ink = () => run.host.params.get('ink');

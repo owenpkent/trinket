@@ -138,7 +138,8 @@ function buildRow(
   sync: Map<string, (value: ParamValue) => void>,
 ): HTMLElement {
   const row = document.createElement('div');
-  row.className = `panel-row panel-row-${control.type}`;
+  const beside = control.type === 'select' && control.dropdown ? ' panel-row-dropdown' : '';
+  row.className = `panel-row panel-row-${control.type}${beside}`;
   if (control.help) row.title = control.help;
 
   if (control.type === 'action') {
