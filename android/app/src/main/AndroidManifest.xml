@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No permissions at all: the site is inside the package, so the app never
+     goes to the network, and a picture is saved through the media store. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Back is handled the new way wherever there is one: see MainActivity. -->
+    <application
+        android:enableOnBackInvokedCallback="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Trinket">
+
+        <!-- Turning the phone over, or folding it, resizes the page. It must
+             not start the toy again. -->
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale"
+            android:exported="true"
+            android:launchMode="singleTask">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

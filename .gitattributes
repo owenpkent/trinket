@@ -1,0 +1,6 @@
+# The Gradle wrapper is a shell script on one side and a batch file on the
+# other: each keeps the line endings its own shell needs, wherever it is
+# checked out.
+android/gradlew text eol=lf
+android/gradlew.bat text eol=crlf
+*.jar binary
