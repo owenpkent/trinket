@@ -80,7 +80,15 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
   </tr>
   <tr>
     <td width="50%"><img src="docs/media/tessellation-penrose.png" alt="Tessellation, as Penrose rhombs" /></td>
+    <td width="50%"><img src="docs/media/bonsai.png" alt="Bonsai: an old cherry in the summer of its thirteenth year, being watered, with one bough wired" /></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/bonsai-autumn.png" alt="Bonsai: an old maple in the autumn of its thirteenth year, in an oval pot, with the shears in the hand" /></td>
+    <td width="50%"><img src="docs/media/bonsai-winter.png" alt="Bonsai: an old pine in its thirteenth winter, green under the snow on its boughs" /></td>
+  </tr>
+  <tr>
     <td width="50%"><img src="docs/media/spin-art.png" alt="Spin Art, with ribbons of wet ink folded into curls" /></td>
+    <td width="50%"><a href="docs/media/spin-art.mp4">Watch Spin Art in motion</a> (MP4)</td>
   </tr>
 </table>
 
@@ -106,6 +114,7 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
 | **Liquid Light**    | Dyed oil and water over a lamp, as at a 1960s concert. Stir it, pour from a bottle, press the glass.     |
 | **Ant Farm**        | A colony digs sand between two panes. Draw a tunnel and they dig it, click to feed, right-drag to pour.  |
 | **Aquarium**        | A planted tank of tropical fish. Click to feed them, right-click to tap the glass, wheel for the lamp.   |
+| **Bonsai**          | A cherry, maple, pine or willow to keep as the years pass. Wheel to wind time on; shears, wire and can.  |
 | **Clouds**          | A sky to sculpt: wisps high up, heaps lower, mist on the hills. Hold to puff, hold on for rain.          |
 | **Murmuration**     | Thousands of starlings that fold and turn as one. They follow the cursor; click or hold to be the hawk.  |
 | **Growing Maze**    | A maze that carves itself. Drag to carve, click to pour water through it, right-drag to wall it up.      |

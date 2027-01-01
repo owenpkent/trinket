@@ -2,6 +2,7 @@ import { registerToy } from '@sdk';
 
 import antFarm from './ant-farm';
 import aquarium from './aquarium';
+import bonsai from './bonsai';
 import bubbleWrap from './bubble-wrap';
 import clouds from './clouds';
 import drawingGears from './drawing-gears';
@@ -49,6 +50,7 @@ for (const toy of [
   liquidLight,
   antFarm,
   aquarium,
+  bonsai,
   clouds,
   murmuration,
   growingMaze,
