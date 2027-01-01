@@ -90,6 +90,10 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
     <td width="50%"><img src="docs/media/spin-art.png" alt="Spin Art, with ribbons of wet ink folded into curls" /></td>
     <td width="50%"><a href="docs/media/spin-art.mp4">Watch Spin Art in motion</a> (MP4)</td>
   </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/splat.png" alt="Splat: a white duck in front of a brick wall, both under thrown paint that has run" /></td>
+    <td width="50%"><img src="docs/media/splat-blocks.png" alt="Splat: blocks in front of a tiled wall, with metallic and glitter paint" /></td>
+  </tr>
 </table>
 
 ## What is on the shelf
@@ -109,6 +113,7 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
 | **Hourglasses**     | Brass hourglasses that turn themselves over. Set the time on a dial, click to flip, drag to turn it.     |
 | **Spiro Gears**     | Toothed gears of any shape roll round a ring and draw. Drag one in, pick a pen, click a line to edit it. |
 | **Spin Art**        | Pour wet ribbons of ink. Pull a chain through the colours, comb them with a rake or flick the rim.       |
+| **Splat**           | Throw paint at a wall and at the duck in front of it. Click, hold for more, or flick to fling it.        |
 | **Kaleidoscope**    | Woven ribbons between mirrors. Move to draw, hold for bolder, right-drag to turn it, wheel for points.   |
 | **Tessellation**    | Tiles that always fit. Bend one edge and they all bend, or sweep to turn them, melt them, split them.    |
 | **Liquid Light**    | Dyed oil and water over a lamp, as at a 1960s concert. Stir it, pour from a bottle, press the glass.     |

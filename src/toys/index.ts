@@ -19,6 +19,7 @@ import murmuration from './murmuration';
 import newtonsCradle from './newtons-cradle';
 import ripplePool from './ripple-pool';
 import spinArt from './spin-art';
+import splat from './splat';
 import spinner from './spinner';
 import swirl from './swirl';
 import sandTable from './sand-table';
@@ -45,6 +46,7 @@ for (const toy of [
   hourglasses,
   drawingGears,
   spinArt,
+  splat,
   kaleidoscope,
   tessellation,
   liquidLight,
