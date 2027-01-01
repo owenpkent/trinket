@@ -18,6 +18,7 @@ import mazePage from './maze-page';
 import murmuration from './murmuration';
 import newtonsCradle from './newtons-cradle';
 import ripplePool from './ripple-pool';
+import spinArt from './spin-art';
 import spinner from './spinner';
 import swirl from './swirl';
 import sandTable from './sand-table';
@@ -43,6 +44,7 @@ for (const toy of [
   sandTable,
   hourglasses,
   drawingGears,
+  spinArt,
   kaleidoscope,
   tessellation,
   liquidLight,

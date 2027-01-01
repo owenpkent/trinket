@@ -86,6 +86,10 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
     <td width="50%"><img src="docs/media/bonsai-autumn.png" alt="Bonsai: an old maple in the autumn of its thirteenth year, in an oval pot, with the shears in the hand" /></td>
     <td width="50%"><img src="docs/media/bonsai-winter.png" alt="Bonsai: an old pine in its thirteenth winter, green under the snow on its boughs" /></td>
   </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/spin-art.png" alt="Spin Art, with ribbons of wet ink folded into curls" /></td>
+    <td width="50%"><a href="docs/media/spin-art.mp4">Watch Spin Art in motion</a> (MP4)</td>
+  </tr>
 </table>
 
 ## What is on the shelf
@@ -104,6 +108,7 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
 | **Sand Table**      | A steel ball drifts and morphs through sand, forever. Drag to steer it, click for a new figure.          |
 | **Hourglasses**     | Brass hourglasses that turn themselves over. Set the time on a dial, click to flip, drag to turn it.     |
 | **Spiro Gears**     | Toothed gears of any shape roll round a ring and draw. Drag one in, pick a pen, click a line to edit it. |
+| **Spin Art**        | Pour wet ribbons of ink. Pull a chain through the colours, comb them with a rake or flick the rim.       |
 | **Kaleidoscope**    | Woven ribbons between mirrors. Move to draw, hold for bolder, right-drag to turn it, wheel for points.   |
 | **Tessellation**    | Tiles that always fit. Bend one edge and they all bend, or sweep to turn them, melt them, split them.    |
 | **Liquid Light**    | Dyed oil and water over a lamp, as at a 1960s concert. Stir it, pour from a bottle, press the glass.     |
