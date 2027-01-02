@@ -7,6 +7,16 @@ import {
   videoClock,
   videoKind,
 } from '../src/shell/video';
+import type * as Sound from '../src/sdk/sound';
+
+/** The sound a recording is given. Null leaves it to the real one, which finds no Web Audio here. */
+const sound = vi.hoisted(() => ({
+  tap: null as { track: unknown; close: () => void } | null,
+}));
+vi.mock('../src/sdk/sound', async (original) => {
+  const real = await original<typeof Sound>();
+  return { ...real, tapSound: () => (sound.tap ? Promise.resolve(sound.tap) : real.tapSound()) };
+});
 
 /**
  * The browser's half of a recording, faked: a recorder that makes one part
@@ -23,6 +33,10 @@ interface Fakes {
   /** Tracks added to the canvas's stream after it was made: the sound. */
   added: unknown[];
   hide(hidden: boolean): void;
+  /** The page itself, to hide with nobody told. */
+  page: { hidden: boolean };
+  /** Reload or close the page. Whether the browser was asked to check with the user first. */
+  leaving(): boolean;
   /** Tell whoever watches the canvas that its size may have changed. */
   resized(): void;
 }
@@ -76,6 +90,7 @@ function fakeBrowser(supported: string[]): Fakes {
   let saved: { parts: unknown[]; type: string } | null = null;
   let onVisibility = (): void => {};
   let onResize = (): void => {};
+  let onLeave: ((event: { preventDefault(): void }) => void) | null = null;
   const page = {
     hidden: false,
     createElement: () => link,
@@ -84,7 +99,10 @@ function fakeBrowser(supported: string[]): Fakes {
   };
 
   vi.stubGlobal('document', page);
-  vi.stubGlobal('window', {});
+  vi.stubGlobal('window', {
+    addEventListener: (_type: string, handler: typeof onLeave) => (onLeave = handler),
+    removeEventListener: () => (onLeave = null),
+  });
   vi.stubGlobal('HTMLCanvasElement', { prototype: { captureStream: () => {} } });
   vi.stubGlobal(
     'MediaRecorder',
@@ -129,6 +147,12 @@ function fakeBrowser(supported: string[]): Fakes {
       onVisibility();
     },
     resized: () => onResize(),
+    page,
+    leaving: () => {
+      let asked = false;
+      onLeave?.({ preventDefault: () => (asked = true) });
+      return asked;
+    },
   };
 }
 
@@ -140,6 +164,7 @@ describe('recording a video', () => {
   });
   afterEach(() => {
     stopVideo();
+    sound.tap = null;
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
@@ -300,6 +325,55 @@ describe('recording a video', () => {
     // Coming back finds nothing to start again.
     fakes.hide(false);
     expect(fakes.recorders[0]!.state).toBe('inactive');
+  });
+
+  it('does not count a window that was hidden while it was starting', async () => {
+    const fakes = fakeBrowser(MP4);
+    fakes.page.hidden = true;
+    const told = await record(fakes);
+    const recorder = fakes.recorders[0]!;
+    expect(recorder.state).toBe('paused');
+    vi.advanceTimersByTime(LONGEST_MS * 2);
+    expect(told.ends).toEqual([]);
+    expect(told.times.at(-1)).toBe(0);
+
+    fakes.hide(false);
+    expect(recorder.state).toBe('recording');
+    vi.advanceTimersByTime(5_000);
+    expect(told.times.at(-1)).toBe(5_000);
+  });
+
+  it('has the browser ask before the page is left with a recording in it', async () => {
+    const fakes = fakeBrowser(MP4);
+    expect(fakes.leaving()).toBe(false);
+    await record(fakes);
+    expect(fakes.leaving()).toBe(true);
+    stopVideo();
+    // Saved, so there is nothing left to lose.
+    expect(fakes.leaving()).toBe(false);
+  });
+
+  it('records the sound it is given, and lets go of it at the end', async () => {
+    const fakes = fakeBrowser(MP4);
+    const close = vi.fn();
+    sound.tap = { track: { kind: 'audio' }, close };
+    await record(fakes);
+    expect(fakes.added).toEqual([{ kind: 'audio' }]);
+    expect(close).not.toHaveBeenCalled();
+    stopVideo();
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes without sound when none would start, and says when it is done', async () => {
+    const fakes = fakeBrowser(MP4);
+    const close = vi.fn();
+    sound.tap = { track: null, close };
+    const told = await record(fakes);
+    expect(fakes.added).toEqual([]);
+    // Nothing plays until the video is done, so the hold has to be let go.
+    stopVideo();
+    expect(told.ends).toEqual([true]);
+    expect(close).toHaveBeenCalledTimes(1);
   });
 
   it('says so when there was nothing in it', async () => {

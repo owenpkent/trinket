@@ -95,7 +95,11 @@ a picture, a video has whatever the toy draws on its canvas in it, its own dials
 trays included: there is no hook to leave them out. The shell's bar, panel and buttons
 are not on the canvas and so are never in it. What the toy plays through
 `audioOut(ac)` is in it, as loud as it is heard, and silent while the speaker in the
-bar is off. A recording ends when the canvas changes size, so a toy must not change
+bar is off. If the browser will not start the sound within a second of the click, the
+video is made without it and `audio()` answers null until the recording is over: a
+toy heard over a video that could not hear it would make the video wrong. A toy
+already drops a sound when `audio()` is null, so this asks nothing new of it. A
+recording ends when the canvas changes size, so a toy must not change
 the size of its canvas itself (none does: the host sizes it).
 
 ### Why the split matters

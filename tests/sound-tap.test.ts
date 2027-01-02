@@ -133,16 +133,30 @@ describe('the sound for a video', () => {
     expect(tap).toMatchObject({ track: { kind: 'audio' } });
   });
 
-  it('goes without sound when the browser will not start any', async () => {
+  it('goes without sound when the browser will not start any, and plays none until the video is done', async () => {
     vi.useFakeTimers();
     const made = fakeAudio('suspended');
-    const { tapSound } = await load();
+    const { audio, tapSound } = await load();
     const asked = tapSound();
     await vi.advanceTimersByTimeAsync(1000);
-    expect(await asked).toBeNull();
+    const tap = (await asked)!;
+    expect(tap.track).toBeNull();
     // And nothing is left listening.
     expect([...made.joins]).toEqual(['gain0>speakers']);
     expect(made.trackStops).toBe(1);
+    const ac = made.contexts[0]!;
+    expect(ac.suspends).toBeGreaterThan(0);
+
+    // The speakers start after all. A toy heard now would be heard over a
+    // video that cannot hear it, so it is told there is no sound.
+    made.wake();
+    await Promise.resolve();
+    expect(ac.state).toBe('running');
+    expect(audio()).toBeNull();
+
+    tap.close();
+    tap.close();
+    expect(audio()).toBe(ac);
   });
 
   it('keeps the clock going under a video while the sound is off, in silence', async () => {

@@ -115,7 +115,7 @@ export async function startVideo({ canvas, toyId, onTime, onEnd }: VideoNeeds): 
   };
   let recorder: MediaRecorder;
   try {
-    if (sound) stream.addTrack(sound.track);
+    if (sound?.track) stream.addTrack(sound.track);
     recorder = new MediaRecorder(stream, {
       mimeType: kind.type,
       videoBitsPerSecond: videoBitrate(width, height),
@@ -158,6 +158,11 @@ export async function startVideo({ canvas, toyId, onTime, onEnd }: VideoNeeds): 
   };
   document.addEventListener('visibilitychange', onVisibility);
 
+  // A page that is reloaded or closed is given no time to save anything, and
+  // the recording would go with it. So the browser asks first.
+  const onLeave = (event: Event): void => event.preventDefault();
+  window.addEventListener('beforeunload', onLeave);
+
   // A video is one size from its first frame to its last, and players differ
   // in what they make of one that is not. So a toy that changes size, with the
   // window or with its controls, ends the recording, and what there is is kept.
@@ -179,6 +184,7 @@ export async function startVideo({ canvas, toyId, onTime, onEnd }: VideoNeeds): 
     if (stopNow === stop) stopNow = null;
     clearInterval(clock);
     document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('beforeunload', onLeave);
     sized.disconnect();
     letGo();
   };
@@ -207,5 +213,7 @@ export async function startVideo({ canvas, toyId, onTime, onEnd }: VideoNeeds): 
     tidy();
     throw error;
   }
+  // The window may have been hidden while the sound was starting.
+  onVisibility();
   return true;
 }

@@ -185,8 +185,9 @@ Save picture, at the bottom right of every toy, saves it as a PNG with your othe
 downloads. Record, in the bar along the top, films the toy for up to two minutes
 and saves that beside it as a video when you click it again. The video is of the
 toy alone, with no bar and no controls, and with its sound as you hear it: switch
-the speaker off and the video is silent too. The Android app and an upright phone
-do not have Record yet.
+the speaker off and the video is silent too. Reload or close the page while it is
+recording and the browser asks first, since the video would be lost. The Android
+app and an upright phone do not have Record yet.
 
 If Trinket does not start and the error names a missing file or module, delete
 the `node_modules` folder and run it again for a clean install. `run.py` repairs

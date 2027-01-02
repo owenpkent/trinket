@@ -22,6 +22,8 @@ let mixOf: AudioContext | null = null;
 let taps = 0;
 /** Milliseconds a context is given to start for a video, which goes without sound otherwise. */
 const STARTS = 1000;
+/** How many videos are being made without sound because none would start. See `tapSound`. */
+let held = 0;
 
 /** For the shell. Off is at once, also for what is still ringing. */
 export function setSound(on: boolean): void {
@@ -88,10 +90,11 @@ function context(): AudioContext | null {
  * time. Either way the toy should drop that sound rather than queue it: a
  * suspended context keeps its clock still, and everything queued would play at
  * once when it wakes. Also null while the user has the sound switched off, and
- * where there is no Web Audio at all, as under the tests.
+ * where there is no Web Audio at all, as under the tests, and for as long as a
+ * video is being made that could not have the sound (see `tapSound`).
  */
 export function audio(): AudioContext | null {
-  if (off) return null;
+  if (off || held > 0) return null;
   const ac = context();
   if (!ac) return null;
   if (ac.state === 'running') return ac;
@@ -122,7 +125,8 @@ export function setVolume(gain: GainNode, volume: number, last: number): number 
 
 /** What a video listens to, and how it stops listening. */
 export interface SoundTap {
-  track: MediaStreamTrack;
+  /** Null when the sound would not start: nothing plays until `close`, and there is nothing to record. */
+  track: MediaStreamTrack | null;
   close(): void;
 }
 
@@ -135,6 +139,11 @@ export interface SoundTap {
  * While it is open the context runs even with the sound switched off, silent:
  * a stopped context sends a recorder nothing at all, and an MP4 closes such a
  * gap up, so that whatever is heard after it comes early too.
+ *
+ * A context that will not start in a second is given up on, and the video is
+ * made without sound. Were the speakers to start later, the toy would be heard
+ * over a video that cannot hear it, so until `close` nothing plays at all:
+ * `audio()` answers null, and the video is silent because the toy was.
  */
 export async function tapSound(): Promise<SoundTap | null> {
   const ac = context();
@@ -172,7 +181,17 @@ export async function tapSound(): Promise<SoundTap | null> {
     ]);
     if (!running) {
       close();
-      return null;
+      // Stopped for good, or a slow start would come through after all.
+      void ac.suspend().catch(() => undefined);
+      held++;
+      let holding = true;
+      return {
+        track: null,
+        close: () => {
+          if (holding) held--;
+          holding = false;
+        },
+      };
     }
   }
   return { track, close };

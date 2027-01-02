@@ -15,7 +15,11 @@ All notable changes to this project are documented here. The format follows
   a second, with the toy's sound as it is heard: what the speaker in the bar
   silences is silent in the video too. A recording stops and saves itself after two
   minutes, when the toy changes size (the window, or Hide controls) and when
-  you go back to the shelf, and it waits while the window is hidden. The
+  you go back to the shelf, and it waits while the window is hidden. Reload
+  or close the page while it records and the browser asks first, since that
+  would lose the video. If the sound will not start within a second the
+  video is made without it, and the toy stays quiet until it is done, so
+  that the video is still what was heard. The
   Android app does not have the button yet, since it can keep a picture but
   not a video, and neither does an upright phone, whose bar has no room.
 - **`audioOut(ac)`** in the SDK: where a toy's sound goes. It is what the
