@@ -193,6 +193,40 @@ describe('poi in a hand', () => {
     expect(longest).toBeLessThan(1.0001);
   });
 
+  it('stay in the window when the pointer is out along the long way of it', () => {
+    // A wide window and a tall one, the pointer near an end of each.
+    for (const [wide, tall, px, py] of [
+      [0.917, 0.5, 0.8, 0],
+      [0.5, 0.917, 0, 0.8],
+      [0.917, 0.5, -0.85, 0.45],
+    ]) {
+      for (let count = 2; count <= MAX_POI; count++) {
+        const spin = createSpin(createRng(1), count);
+        const hand = restingHand();
+        Object.assign(hand, { here: true, wide, tall });
+        for (let tick = 0; tick < 240; tick++) {
+          hand.x = px + (tick % 2 ? 0.001 : 0);
+          hand.y = py;
+          spin.step(TICK, hand, count, 1, 1);
+          // Give the hands time to get there from where they opened.
+          if (tick < 120) continue;
+          for (let k = 0; k < count; k++) {
+            expect(Math.abs(spin.x[k])).toBeLessThan(wide + 1e-6);
+            expect(Math.abs(spin.y[k])).toBeLessThan(tall + 1e-6);
+          }
+        }
+      }
+    }
+  });
+
+  it('let a single hand go all the way to the end of the window', () => {
+    const spin = createSpin(createRng(1), 1);
+    const hand = restingHand();
+    Object.assign(hand, { here: true, x: 0.85, wide: 0.917, tall: 0.5 });
+    wait(spin, hand, 1);
+    expect(spin.hx[0]).toBeCloseTo(0.85, 3);
+  });
+
   it('are spun up by a hand going round, and go on a while after it stops', () => {
     const spin = createSpin(createRng(1), 1);
     const hand = restingHand();

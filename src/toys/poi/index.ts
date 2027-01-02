@@ -145,6 +145,8 @@ export default defineToy({
       hand.y = (stroke.toY - midY) / unit;
       hand.reel = !stroke.active ? 0 : stroke.primary ? -1 : stroke.secondary ? 1 : 0;
       hand.flare = pointer.pressed;
+      hand.wide = midX / unit;
+      hand.tall = midY / unit;
       spin.step(dt, hand, params.num('poi'), params.num('tether'), params.num('weight'));
     };
 

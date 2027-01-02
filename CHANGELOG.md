@@ -120,14 +120,15 @@ All notable changes to this project are documented here. The format follows
   the turning alone so that they come out true. Move the pointer and the
   handles are yours: the heads are weights on real tethers, a hand going round
   spins them up, and they go on turning a while after it stops. One pointer
-  swings up to four, their hands set evenly round the middle of the window. A
-  click throws sparks, the left button held reels the tethers in and the spin
-  quickens as a skater's does, the right lets them out, and the wheel adds a
-  poi or takes one away. Three looks: Prism, whose trails run through every
-  colour, Ember, which is fire, and Neon, a lamp of one colour to each. Six
-  seconds without moving and it takes the handles back. A click's flare swells
-  and fades slowly enough that fast clicking holds it up and cannot make it
-  blink.
+  swings up to four, their hands set evenly round the middle of the window and,
+  with more than one, a tether inside its edges, so that none is swung out of
+  sight. A click throws sparks, the left button held reels the tethers in and
+  the spin quickens as a skater's does, the right lets them out, and the wheel
+  adds a poi or takes one away. Three looks: Prism, whose trails run through
+  every colour, Ember, which is fire, and Neon, a lamp of one colour to each.
+  Six seconds without moving and it takes the handles back. A click's flare
+  swells and fades slowly enough that fast clicking holds it up and cannot make
+  it blink.
 - **Spinner**: the first toy built around a click and a throw instead of a
   simulation to stir. Click it and it spins, faster with every click. Flick it
   and a quick hand gets back more than it gave, wherever the flick ends, and a

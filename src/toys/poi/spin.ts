@@ -76,9 +76,20 @@ export interface Hand {
   reel: number;
   /** A click, this tick: the heads flare. */
   flare: boolean;
+  /** How far the window reaches from its middle, across and down. */
+  wide: number;
+  tall: number;
 }
 
-export const restingHand = (): Hand => ({ x: 0, y: 0, here: false, reel: 0, flare: false });
+export const restingHand = (): Hand => ({
+  x: 0,
+  y: 0,
+  here: false,
+  reel: 0,
+  flare: false,
+  wide: Infinity,
+  tall: Infinity,
+});
 
 export interface Spin {
   /** Where each head is, and the hand it hangs from. */
@@ -225,6 +236,28 @@ export function createSpin(rng: Rng, count: number, long = 1): Spin {
     if (Math.hypot(baseX, baseY) > 0.02) around = Math.atan2(baseY, baseX);
   };
 
+  /**
+   * How much of the pointer's way out from the middle the hands may take. The
+   * other hands are the pointer turned round the middle, so the long way of a
+   * window would carry them off the short way of it. Every one is kept a
+   * tether inside, where its head cannot leave. One hand is only ever where
+   * the pointer is, and goes all the way.
+   */
+  const within = (hand: Hand, wanted: number, length: number): number => {
+    let most = 1;
+    if (wanted < 2) return most;
+    for (let k = 0; k < wanted; k++) {
+      const cos = Math.cos((k * TAU) / wanted);
+      const sin = Math.sin((k * TAU) / wanted);
+      const across = Math.abs(hand.x * cos - hand.y * sin);
+      const down = Math.abs(hand.x * sin + hand.y * cos);
+      // Never below nothing: a tether longer than the window would turn the hands about.
+      if (across * most > hand.wide - length) most = Math.max(0, (hand.wide - length) / across);
+      if (down * most > hand.tall - length) most = Math.max(0, (hand.tall - length) / down);
+    }
+    return most;
+  };
+
   const one = (hand: Hand, wanted: number, tether: number, weight: number): void => {
     spin.time += h;
     clock += h;
@@ -238,8 +271,9 @@ export function createSpin(rng: Rng, count: number, long = 1): Spin {
     // Held to the flower: wholly, once the grip has closed.
     const hold = grip >= RATE ? 1 : 1 - Math.exp(-grip * h);
     if (held) {
-      baseVx += (FOLLOW * FOLLOW * (hand.x - baseX) - 2 * FOLLOW * baseVx) * h;
-      baseVy += (FOLLOW * FOLLOW * (hand.y - baseY) - 2 * FOLLOW * baseVy) * h;
+      const most = within(hand, wanted, length);
+      baseVx += (FOLLOW * FOLLOW * (hand.x * most - baseX) - 2 * FOLLOW * baseVx) * h;
+      baseVy += (FOLLOW * FOLLOW * (hand.y * most - baseY) - 2 * FOLLOW * baseVy) * h;
       baseX += baseVx * h;
       baseY += baseVy * h;
     } else {
