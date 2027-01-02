@@ -15,6 +15,7 @@ import {
   type FullscreenShader,
   type RenderTarget,
 } from '@sdk';
+import { createCleaner } from './cleaner';
 import { CHAIN, LAY, RAKE, createDragTools } from './drag';
 import * as passes from './passes';
 import { createSpray } from './spray';
@@ -162,6 +163,13 @@ export default defineToy({
       default: false,
       help: 'Turns the room lights off and a violet lamp on. Neon paint glows, white shows blue, and the rest goes dark.',
     },
+    {
+      id: 'cleaner',
+      type: 'toggle',
+      label: 'Cleaner',
+      default: false,
+      help: 'A small mop robot drives round the plate, cleans the splashes off the bench and parks when it is done.',
+    },
     { id: 'clear', type: 'action', label: 'Clean plate' },
   ],
   setup(ctx) {
@@ -190,6 +198,7 @@ export default defineToy({
     const torch = createTorch(ctx);
     const drag = createDragTools(ctx);
     const wiper = createWiper(ctx, spray.ground, spray.groundScale, carried);
+    const cleaner = createCleaner(ctx, spray.ground, spray.groundScale);
 
     const begin = (shader: FullscreenShader, target: RenderTarget): void => {
       target.bind();
@@ -257,6 +266,7 @@ export default defineToy({
       }
       radius = fit.scale * 0.468;
       spray.layout(fit, radius, wellX, wellY, across, down);
+      cleaner.layout(fit, radius, top);
     };
     layout();
 
@@ -589,6 +599,7 @@ export default defineToy({
       hasInk = false;
       marbling = false;
       spray.clear();
+      cleaner.clear();
       drag.clear();
       wiper.clear();
       torch.clear();
@@ -665,6 +676,7 @@ export default defineToy({
       if (dab) wiper.dab(film.from, fit, radius, angle);
       torch.update(film.from, dt, toolDown === TORCH, tip(), x0, y0, x1, y1);
       if (coated && (advanced || toolDown !== 0 || dab)) settleCoat(advanced, fresh);
+      cleaner.update(dt, params.bool('cleaner'));
       if (moving > 0) {
         moving -= dt;
         if (moving <= 0) still();
@@ -781,6 +793,7 @@ export default defineToy({
     const render = (alpha: number): void => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       draw(alpha, false);
+      cleaner.draw(alpha, params.bool('dark'));
       spray.draw(alpha);
       drag.draw(fit, radius, angle - (1 - alpha) * turn);
       if (
@@ -853,6 +866,7 @@ export default defineToy({
         torch,
         drag,
         wiper,
+        cleaner,
       ]) {
         resource.dispose();
       }

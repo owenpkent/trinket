@@ -1125,6 +1125,19 @@ a {
   height: 28px;
 }
 
+/* Two short switches side by side. */
+.panel-pair {
+  display: grid;
+  flex: none;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.panel-pair .panel-button {
+  padding: 0 2px;
+  white-space: nowrap;
+}
+
 .panel-dock .panel-row {
   flex-direction: column-reverse;
   align-items: center;
@@ -1370,6 +1383,8 @@ a {
   .panel-dock {
     right: 12px;
     bottom: 66px;
+    /* Rows a little closer, so that four of them fit an upright phone. */
+    row-gap: 6px;
     max-height: 32%;
   }
 

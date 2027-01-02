@@ -56,6 +56,9 @@ All notable changes to this project are documented here. The format follows
   default when it is let go, and is never remembered between launches.
 - **A dropdown beside its name.** In the side panel a select marked
   `dropdown` now sits on one line with its label, as a colour does.
+- **Two switches on a line.** In the side panel two short switches that
+  follow one another now share a line. On a phone the rows of the docked bar
+  sit 2 pixels closer.
 - **Spin Art** lets you pour ink on a spinning plate. Hold to grow a pool,
   sweep out a thread or use Ribbon for two colours. Pick Ink and Ribbon
   ink 2 in the panel, or left- and right-click the swatches with Ribbon
@@ -88,6 +91,9 @@ All notable changes to this project are documented here. The format follows
   neon pink can lie beside a metallic gold. Pour, Ribbon, Lay chain and a
   Sponge print lay the chosen paint. Black light turns the room lights off:
   neon glows, white shows blue, glitter still flashes and the rest goes dark.
+  Cleaner sets a small mop robot on the bench: it drives round the plate to
+  the nearest splash, scrubs it away and parks against the rim when the bench
+  is clean. Its pads take the colour of the paint they last mopped.
   Save picture keeps the painted disc at 1600 by 1600 pixels with transparent
   corners, under whichever light is on. The fluid simulation uses WebGL2 and
   floating-point textures.

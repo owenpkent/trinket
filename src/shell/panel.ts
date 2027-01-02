@@ -91,9 +91,18 @@ export function createPanel(params: ParamStore, options: PanelOptions): HTMLElem
   // params.set() from inside a toy keeps the UI honest.
   const sync = new Map<string, (value: ParamValue) => void>();
 
-  for (const control of params.controls) {
-    if (control.onCanvas) continue;
-    panel.appendChild(buildRow(control, params, style, sync));
+  const shown = params.controls.filter((control) => !control.onCanvas);
+  for (let i = 0; i < shown.length; i++) {
+    const row = buildRow(shown[i], params, style, sync);
+    // Two short switches that follow one another share a line in the column,
+    // where each would otherwise take a whole one.
+    if (style === 'column' && sharesLine(shown[i]) && sharesLine(shown[i + 1])) {
+      const pair = document.createElement('div');
+      pair.className = 'panel-pair';
+      pair.appendChild(row);
+      pair.appendChild(buildRow(shown[++i], params, style, sync));
+      panel.appendChild(pair);
+    } else panel.appendChild(row);
   }
 
   const unsubscribe = params.subscribe((id, value) => sync.get(id)?.(value));
@@ -107,6 +116,12 @@ export function createPanel(params: ParamStore, options: PanelOptions): HTMLElem
 
   return panel;
 }
+
+/** The longest name a switch can have and still say "name: Off" in half the column. */
+const HALF_LINE = 11;
+
+const sharesLine = (control: Control | undefined): boolean =>
+  control?.type === 'toggle' && control.label.length <= HALF_LINE;
 
 function makeButton(className: string, text: string, onClick: () => void): HTMLButtonElement {
   const button = document.createElement('button');

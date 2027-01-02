@@ -86,6 +86,49 @@ describe('a dropdown in the side column', () => {
   });
 });
 
+describe('switches in the side column', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const switches = (...labels: string[]) =>
+    createParamStore(
+      labels.map((label, i) => ({ id: `s${i}`, type: 'toggle' as const, label, default: false })),
+    );
+  const open = (params: ReturnType<typeof createParamStore>, style: 'column' | 'bar') =>
+    createPanel(params, { accent: '#fff', intro: '', style, onStyle: () => {} }) as unknown as Fake;
+  const pairs = (panel: Fake) =>
+    (panel.children ?? []).filter((child) => child.className === 'panel-pair');
+
+  it('puts two short ones on a line, and gives a long or odd one its own', () => {
+    stubPanel();
+    const panel = open(
+      switches('Marble', 'Black light', 'Cleaner', 'See-through pictures'),
+      'column',
+    );
+    const [pair, ...more] = pairs(panel);
+    expect(more).toEqual([]);
+    expect(pair.children).toHaveLength(2);
+    expect(find(pair, 'Marble')).toBeDefined();
+    expect(find(pair, 'Black light')).toBeDefined();
+    expect(find(pair, 'Cleaner')).toBeUndefined();
+    expect(find(panel, 'Cleaner')).toBeDefined();
+    expect(find(panel, 'See-through pictures')).toBeDefined();
+  });
+
+  it('still works each switch of a pair', () => {
+    stubPanel();
+    const params = switches('Marble', 'Black light');
+    const panel = open(params, 'column');
+    find(panel, 'Black light')!.listeners.get('click')!({});
+    expect(params.get('s1')).toBe(true);
+    expect(params.get('s0')).toBe(false);
+  });
+
+  it('keeps each to itself in the bar', () => {
+    stubPanel();
+    expect(pairs(open(switches('Marble', 'Black light'), 'bar'))).toEqual([]);
+  });
+});
+
 /** Open the panel as dials with Air set, and hand back its Air dial to work. */
 const openAir = (from: number) => {
   stubPanel();
