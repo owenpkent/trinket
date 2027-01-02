@@ -108,13 +108,16 @@ export async function startVideo({ canvas, toyId, onTime, onEnd }: VideoNeeds): 
   }
 
   const { width, height } = canvas;
-  const stream = canvas.captureStream(FRAMES);
+  let stream: MediaStream | null = null;
   const letGo = (): void => {
-    for (const track of stream.getTracks()) track.stop();
+    for (const track of stream?.getTracks() ?? []) track.stop();
     sound?.close();
   };
   let recorder: MediaRecorder;
   try {
+    // Inside, with the rest: the sound is held by now, and has to be let go
+    // of whichever of these fails.
+    stream = canvas.captureStream(FRAMES);
     if (sound?.track) stream.addTrack(sound.track);
     recorder = new MediaRecorder(stream, {
       mimeType: kind.type,

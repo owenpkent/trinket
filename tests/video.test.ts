@@ -410,6 +410,20 @@ describe('recording a video', () => {
     expect(fakes.trackStops).toHaveBeenCalledOnce();
   });
 
+  it('lets go of the sound when the canvas cannot be filmed', async () => {
+    const fakes = fakeBrowser(MP4);
+    const close = vi.fn();
+    // Sound that would not start: nothing plays anywhere until this is let go.
+    sound.tap = { track: null, close };
+    fakes.canvas.captureStream = () => {
+      throw new Error('no capture');
+    };
+    await expect(record(fakes)).rejects.toThrow('no capture');
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(fakes.recorders).toHaveLength(0);
+    expect(fakes.leaving()).toBe(false);
+  });
+
   it('never begins if it is stopped while the sound is starting', async () => {
     const fakes = fakeBrowser(MP4);
     const ends: boolean[] = [];
