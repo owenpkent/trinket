@@ -1,12 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Trinket runs entirely offline in its own window. The UI makes two kinds of native call: pinning that window on top, and holding its close button while a recording is unsaved (listening for the close request, and closing the window itself once it is not held).",
+  "description": "Trinket runs entirely offline in its own window. The only native call the UI makes is pinning that window on top.",
   "windows": ["main"],
-  "permissions": [
-    "core:window:allow-set-always-on-top",
-    "core:event:allow-listen",
-    "core:event:allow-unlisten",
-    "core:window:allow-destroy"
-  ]
+  "permissions": ["core:window:allow-set-always-on-top"]
 }

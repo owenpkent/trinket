@@ -27,18 +27,6 @@ vi.mock('../src/sdk/sound', async (original) => {
   };
 });
 
-/** The desktop window's close button: what it would call to save, and how often it was let go. */
-const closing = vi.hoisted(() => ({ save: null as (() => void) | null, letGo: 0 }));
-vi.mock('../src/shell/desktop', () => ({
-  holdClose: (save: () => void) => {
-    closing.save = save;
-    return () => {
-      closing.save = null;
-      closing.letGo++;
-    };
-  },
-}));
-
 /**
  * The browser's half of a recording, faked: a recorder that makes one part
  * when it stops, a canvas that can be filmed, and a page that can be hidden.
@@ -192,8 +180,6 @@ describe('recording a video', () => {
     stopVideo();
     sound.tap = null;
     sound.wait = null;
-    closing.save = null;
-    closing.letGo = 0;
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
@@ -248,6 +234,11 @@ describe('recording a video', () => {
     // The Android app, which keeps pictures only.
     fakeBrowser(MP4);
     vi.stubGlobal('window', { TrinketHost: {} });
+    expect(videoKind()).toBeNull();
+
+    // The desktop app, whose window closes without asking the page first.
+    fakeBrowser(MP4);
+    vi.stubGlobal('window', { __TAURI_INTERNALS__: {} });
     expect(videoKind()).toBeNull();
   });
 
@@ -380,18 +371,6 @@ describe('recording a video', () => {
     stopVideo();
     // Saved, so there is nothing left to lose.
     expect(fakes.leaving()).toBe(false);
-  });
-
-  it('holds the desktop window open until it is saved, and saves when that is asked', async () => {
-    const fakes = fakeBrowser(MP4);
-    expect(closing.save).toBeNull();
-    const told = await record(fakes);
-    expect(closing.letGo).toBe(0);
-    // The close button, in the desktop window.
-    closing.save!();
-    expect(told.ends).toEqual([true]);
-    expect(fakes.link.click).toHaveBeenCalledTimes(1);
-    expect(closing.letGo).toBe(1);
   });
 
   it('records the sound it is given, and lets go of it at the end', async () => {

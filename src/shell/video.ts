@@ -6,7 +6,7 @@
  * it goes out as an ordinary download when it stops.
  */
 import { clamp, tapSound, type SoundTap } from '@sdk';
-import { holdClose } from './desktop';
+import { isDesktop } from './desktop';
 import { download, saveName } from './picture';
 
 /** The longest one recording runs. All of it is held in memory until it is saved. */
@@ -45,6 +45,9 @@ export function videoKind(): VideoKind | null {
   // The Android app keeps a picture the page offers and nothing else: a video
   // would be turned away there with a note that the picture could not be saved.
   if (typeof window !== 'undefined' && 'TrinketHost' in window) return null;
+  // The desktop window closes without asking the page, where a browser asks
+  // first, and the recording would go with it. Not there until it can be kept.
+  if (isDesktop()) return null;
   return KINDS.find((kind) => MediaRecorder.isTypeSupported(kind.type)) ?? null;
 }
 
@@ -215,12 +218,9 @@ export async function startVideo({ canvas, toyId, onTime, onEnd }: VideoNeeds): 
   document.addEventListener('visibilitychange', onVisibility);
 
   // A page that is reloaded or closed is given no time to save anything, and
-  // the recording would go with it. So the browser asks first. The desktop
-  // window asks nothing, and there its close button saves the recording and
-  // only closes the window the next time.
+  // the recording would go with it. So the browser asks first.
   const onLeave = (event: Event): void => event.preventDefault();
   window.addEventListener('beforeunload', onLeave);
-  const letClose = holdClose(stop);
 
   // A video is one size from its first frame to its last, and players differ
   // in what they make of one that is not. So a toy that changes size, with the
@@ -244,7 +244,6 @@ export async function startVideo({ canvas, toyId, onTime, onEnd }: VideoNeeds): 
     clearInterval(clock);
     document.removeEventListener('visibilitychange', onVisibility);
     window.removeEventListener('beforeunload', onLeave);
-    letClose();
     sized.disconnect();
     letGo();
   };

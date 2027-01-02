@@ -3,9 +3,9 @@ use tauri::Manager;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        // No custom commands. Pinning the window above everything else, and
-        // holding its close button while a recording is unsaved, go through
-        // Tauri's own window API and the few permissions in capabilities/.
+        // No custom commands. Pinning the window above everything else, the one
+        // thing the desktop build offers that the web build cannot, goes through
+        // Tauri's own window API and the single permission in capabilities/.
         .setup(|app| {
             // The window is created hidden in tauri.conf.json and shown here, so
             // the first frame the user sees is the rendered shelf rather than a
