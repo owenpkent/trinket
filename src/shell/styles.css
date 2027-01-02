@@ -151,6 +151,16 @@ a {
   color: var(--text-dim);
 }
 
+/* The footer has this link. Where there is no footer, the header has it. */
+.shelf-privacy {
+  display: none;
+  margin-left: auto;
+  /* Room for a thumb, with the word itself kept small. */
+  padding: 12px 0 12px 16px;
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
 /* The held toy: its picture, and beside that what it is. Sized by the room
    the window leaves it, so nothing here needs scrolling to on a desktop. */
 .shelf-case {
@@ -650,6 +660,10 @@ a {
   .shelf-footer {
     display: none;
   }
+
+  .shelf-privacy {
+    display: block;
+  }
 }
 
 /*
@@ -681,6 +695,10 @@ a {
   .shelf-says,
   .shelf-footer {
     display: none;
+  }
+
+  .shelf-privacy {
+    display: block;
   }
 
   .shelf-case {
@@ -927,6 +945,37 @@ a {
 .chrome-button.is-active {
   border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
   color: color-mix(in srgb, var(--accent) 75%, var(--text));
+}
+
+/* Red whatever the toy's accent is: it is the one colour that says recording. */
+.record-video {
+  --record: #ff6b6b;
+  gap: 7px;
+  /* The clock counts up in place, and the bar does not shuffle along with it. */
+  font-variant-numeric: tabular-nums;
+}
+
+.record-video svg {
+  fill: var(--record);
+}
+
+.record-video .record-stop,
+.record-video.is-recording .record-dot {
+  display: none;
+}
+
+.record-video.is-recording .record-stop {
+  display: inline;
+}
+
+.record-video.is-recording {
+  border-color: color-mix(in srgb, var(--record) 70%, var(--line));
+  background: color-mix(in srgb, var(--record) 14%, transparent);
+}
+
+/* A recording is not to be forgotten, so the bar does not fade while one runs. */
+.chrome-bar:has(.is-recording) {
+  opacity: 1;
 }
 
 /*
@@ -1313,6 +1362,14 @@ a {
 
   .panel-open:is([data-panel='bar'], [data-panel='dials']) .toy-surface {
     bottom: calc(var(--dock-height) + 78px);
+  }
+
+  /*
+   * The bar of an upright phone is full without it: with Record in, Hide
+   * controls hangs off the end. Turned on its side the phone has the room.
+   */
+  .record-video {
+    display: none;
   }
 }
 

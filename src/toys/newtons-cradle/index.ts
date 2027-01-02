@@ -1,4 +1,14 @@
-import { TAU, audio, setVolume, clamp, damp, defineToy, lerp, type ToyInstance } from '@sdk';
+import {
+  TAU,
+  audio,
+  audioOut,
+  setVolume,
+  clamp,
+  damp,
+  defineToy,
+  lerp,
+  type ToyInstance,
+} from '@sdk';
 
 const BACKGROUND = '#0a0b0e';
 const ACCENT = '#9fc3e6';
@@ -236,7 +246,7 @@ export default defineToy({
         for (let i = 0; i < data.length; i++) data[i] = rng.range(-1, 1);
         master = ac.createGain();
         master.gain.value = volume * volume;
-        master.connect(ac.destination);
+        master.connect(audioOut(ac));
         heard = volume;
       }
 
