@@ -1,8 +1,8 @@
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { allToys } from '@sdk';
-import { heldAtFirst, isPointing, restedFor } from '../src/shell/shelf';
+import { heldAtFirst, isPointing, PRIVACY, restedFor } from '../src/shell/shelf';
 import '../src/toys';
 
 const toysDir = fileURLToPath(new URL('../src/toys/', import.meta.url));
@@ -101,5 +101,59 @@ describe('the shelf', () => {
       604 + (i % 2),
     ]);
     expect(isPointing(looksOver(stay).at(-1) ?? 0, true)).toBe(true);
+  });
+});
+
+const read = (path: string): string =>
+  readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
+
+/** Each top-level block of a stylesheet that starts with `@media`, whole. */
+function mediaBlocks(css: string): string[] {
+  const blocks: string[] = [];
+  let at = css.indexOf('@media');
+  while (at !== -1) {
+    let depth = 0;
+    let end = css.indexOf('{', at);
+    do {
+      if (css[end] === '{') depth += 1;
+      else if (css[end] === '}') depth -= 1;
+      end += 1;
+    } while (depth > 0 && end < css.length);
+    blocks.push(css.slice(at, end));
+    at = css.indexOf('@media', end);
+  }
+  return blocks;
+}
+
+// Google Play asks that the privacy page can be reached from inside the app,
+// and the app is the site.
+describe('the way to the privacy page', () => {
+  const page = read('../public/privacy.html');
+
+  it('leads to a page that goes out with the site', () => {
+    expect(PRIVACY).toBe('./privacy.html');
+    expect(page).toContain('Trinket and your privacy');
+  });
+
+  // The footer has the link, and a phone has no footer. This reads the
+  // stylesheet, which is as far as a test without a browser can go: the tap
+  // itself, and the way back, are in scripts/phone-check.mjs.
+  it('is in the header wherever the footer is put away', () => {
+    const css = read('../src/shell/styles.css');
+    const without = mediaBlocks(css).filter((block) =>
+      /\.shelf-footer\s*\{\s*display:\s*none/.test(block),
+    );
+    expect(without.length).toBeGreaterThan(0);
+    for (const block of without) {
+      expect(block).toMatch(/\.shelf-privacy\s*\{\s*display:\s*block/);
+    }
+  });
+
+  // The desktop window has no Back button, and the page says who to write to.
+  it('has a way back, and someone to ask', () => {
+    // With the hash: a plain address opens the toy last played, not the shelf.
+    expect(page).toContain('href="./index.html#/"');
+    expect(page).toContain('mailto:');
+    expect(page).toContain('Keeping and deleting');
   });
 });
