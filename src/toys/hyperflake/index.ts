@@ -286,10 +286,15 @@ export default defineToy({
         wanderTo(age);
         let toX: number;
         let toY: number;
-        if (p.inside) {
+        // A quick swipe of a finger has left the canvas by the tick that gets its
+        // stroke, so a stroke steers wherever the pointer is by then.
+        const held = stroke.active && stroke.primary;
+        if (held || p.inside) {
           const unit = REACH * fit.scale;
-          toX = (p.x - fit.x) / unit + SWAY * drift * Math.sin(0.83 * ctx.time);
-          toY = (p.y - fit.y) / unit + SWAY * drift * Math.cos(0.61 * ctx.time);
+          const x = held ? stroke.toX : p.x;
+          const y = held ? stroke.toY : p.y;
+          toX = (x - fit.x) / unit + SWAY * drift * Math.sin(0.83 * ctx.time);
+          toY = (y - fit.y) / unit + SWAY * drift * Math.cos(0.61 * ctx.time);
           steered = true;
         } else {
           if (steered) {

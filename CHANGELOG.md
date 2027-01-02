@@ -19,8 +19,9 @@ All notable changes to this project are documented here. The format follows
   six-sided flake from every view, which `tests/hyperflake.test.ts` checks.
   Each plane has a colour of its own, and what lies out of the screen is drawn
   fainter and softer. A click melts it and grows another, the wheel spins it
-  (never fast enough to flicker), and left alone it drifts. A press that moves
-  is not a click, so on a touch screen it can be steered and kept. It is the
+  (no faster than a turn in about four seconds), and left alone it drifts. A
+  press that moves is not a click, so on a touch screen it can be steered and
+  kept. It is the
   first toy to draw geometry of its own on the graphics chip: one strip for
   each of up to 41,000 segments, placed there for the view of the moment. It
   makes no sound.

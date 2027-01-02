@@ -312,6 +312,26 @@ describe('the Hyperflake toy', () => {
     expect(Math.hypot(ax, ay)).toBeLessThan(0.9);
   });
 
+  // A finger that lifts also leaves, and all of that can arrive before a tick.
+  it('is steered by a swipe that is over before the next tick', () => {
+    const swipe = (by: number): number[] => {
+      const run = runToy(hyperflake, { drift: 0 });
+      run.tick(200);
+      const [x, y] = middleOf(run);
+      run.event('down', x, y, 1);
+      run.tick(5);
+      run.event('move', x + by, y, 1);
+      run.event('up', x + by, y, 0);
+      run.event('leave', x + by, y, 0);
+      run.tick(3);
+      const view = given(run.drawing(), 'uView0');
+      vi.unstubAllGlobals();
+      return view;
+    };
+    // To the right there is more of the second plane than to the left.
+    expect(swipe(120)[2]).toBeGreaterThan(swipe(-120)[2] + 0.05);
+  });
+
   // A flake with six arms that spun as fast as a wheel can be turned would
   // flicker. However the wheel is turned, it stays a slow thing.
   it('never spins faster than its limit, and runs down when the wheel stops', () => {
