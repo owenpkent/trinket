@@ -94,6 +94,9 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
     <td width="50%"><img src="docs/media/spin-art.png" alt="Spin Art, with ribbons of wet ink folded into curls" /></td>
     <td width="50%"><a href="docs/media/spin-art.mp4">Watch Spin Art in motion</a> (MP4)</td>
   </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/hyperflake.png" alt="Hyperflake, a snow crystal in eight dimensions" /></td>
+  </tr>
 </table>
 
 ## What is on the shelf
@@ -116,6 +119,7 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
 | **Spin Art**        | Pour gloss, neon, metallic or glitter ink, pull a chain through it, and switch the black light on.       |
 | **Kaleidoscope**    | Woven ribbons between mirrors. Move to draw, hold for bolder, right-drag to turn it, wheel for points.   |
 | **Tessellation**    | Tiles that always fit. Bend one edge and they all bend, or sweep to turn them, melt them, split them.    |
+| **Hyperflake**      | A snow crystal in 4, 6 or 8 dimensions. Move to turn it through them, click for another, wheel to spin.  |
 | **Liquid Light**    | Dyed oil and water over a lamp, as at a 1960s concert. Stir it, pour from a bottle, press the glass.     |
 | **Ant Farm**        | A colony digs sand between two panes. Draw a tunnel and they dig it, click to feed, right-drag to pour.  |
 | **Aquarium**        | A planted tank of tropical fish. Click to feed them, right-click to tap the glass, wheel for the lamp.   |

@@ -8,6 +8,23 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Hyperflake**: a snow crystal that lies in four, six or eight dimensions,
+  and the shadow it casts on the screen. It has six arms in each of two, three
+  or four planes that are all at right angles to one another, and an arm
+  branches within its own plane and out into another. Moving the cursor turns
+  the whole crystal through the dimensions the screen does not have: the
+  middle of the window shows the first plane alone, further out the others
+  come in one after another, and going round the middle swings their branches
+  like vanes. Because every plane is turned together, the shadow is a
+  six-sided flake from every view, which `tests/hyperflake.test.ts` checks.
+  Each plane has a colour of its own, and what lies out of the screen is drawn
+  fainter and softer. A click melts it and grows another, the wheel spins it
+  (no faster than a turn in about four seconds), and left alone it drifts. A
+  press that moves is not a click, so on a touch screen it can be steered and
+  kept. It is the
+  first toy to draw geometry of its own on the graphics chip: one strip for
+  each of up to 41,000 segments, placed there for the view of the moment. It
+  makes no sound.
 - **Record**: a button in the bar of every toy films it. Click it, play,
   and click it again: the video is saved with your other downloads, as an
   MP4 where the browser can make one and a WebM where it cannot. It shows

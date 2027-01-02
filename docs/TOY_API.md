@@ -494,7 +494,9 @@ so there are no buffers or attributes to manage, and it caches uniform locations
 Shader compile errors throw with the driver's log attached, and the shell shows
 that message instead of a blank canvas. If you need your own vertex shader,
 `createProgram(gl, vertexSource, fragmentSource)` compiles and links with the same
-error reporting.
+error reporting. `hyperflake` is the worked example: it keeps its segments in one
+buffer, draws them all with a single `drawArraysInstanced`, and frees the buffer,
+the vertex array and the program in `dispose`.
 
 ### Simulating on the graphics chip
 
