@@ -94,12 +94,14 @@ export interface VideoNeeds {
 
 /** Stops the recording there is now. There is one stage, and so only ever one. */
 let stopNow: (() => void) | null = null;
-/** Counts the stops, so that a recording still on its way to starting knows of one. */
-let stops = 0;
+/** Ends a recording that is still on its way to starting, and lets go of what it holds. */
+let leaveStart: (() => void) | null = null;
+/** Milliseconds the picture is given to take an even size, before the start is given up. */
+const SIZES = 1000;
 
 /** Stop the recording, if there is one, and save what it has. One that has not begun never will. */
 export function stopVideo(): void {
-  stops++;
+  leaveStart?.();
   stopNow?.();
 }
 
@@ -114,37 +116,59 @@ export async function startVideo({ canvas, toyId, onTime, onEnd }: VideoNeeds): 
   const kind = videoKind();
   if (!kind) throw new Error('This browser cannot record a video.');
 
-  // The sound is a moment in coming, and the toy may be left in that moment.
-  const asked = stops;
-  let sound: SoundTap | null = null;
-  try {
-    sound = await tapSound();
-  } catch (error) {
-    // A video with no sound is better than no video.
-    console.error(error);
-  }
-  if (asked !== stops) {
-    sound?.close();
-    return false;
-  }
-
   const { width, height } = canvas;
   let stream: MediaStream | null = null;
+  let sound: SoundTap | null = null;
   const letGo = (): void => {
     for (const track of stream?.getTracks() ?? []) track.stop();
     sound?.close();
   };
+
+  // Starting takes a few moments: the sound has to be running and the picture
+  // sized. The toy may be left in any of them, and either may never answer.
+  // So leaving lets go of what is held at once, not when the step that was
+  // being waited on comes back.
+  let left = false;
+  let leave = (): void => {};
+  const leaving = new Promise<void>((done) => {
+    leave = done;
+  });
+  const quit = (): void => {
+    left = true;
+    letGo();
+    leave();
+  };
+  leaveStart = quit;
+
   let recorder: MediaRecorder;
   try {
-    // Inside, with the rest: the sound is held by now, and has to be let go
-    // of whichever of these fails.
-    stream = canvas.captureStream(FRAMES);
-    await evenSized(stream, width, height);
-    // That was one more moment in which the toy may have been left.
-    if (asked !== stops) {
-      letGo();
+    const tap = tapSound().catch((error: unknown) => {
+      // A video with no sound is better than no video.
+      console.error(error);
+      return null;
+    });
+    sound = (await Promise.race([tap, leaving])) ?? null;
+    if (left) {
+      // It may have come, or may yet, to nobody.
+      void tap.then((late) => late?.close());
       return false;
     }
+
+    stream = canvas.captureStream(FRAMES);
+    let slow: ReturnType<typeof setTimeout> | undefined;
+    const sized = await Promise.race([
+      evenSized(stream, width, height).then(() => true),
+      leaving.then(() => true),
+      new Promise<boolean>((done) => {
+        slow = setTimeout(() => done(false), SIZES);
+      }),
+    ]);
+    clearTimeout(slow);
+    if (left) return false;
+    // Recorded at the odd size its picture would run ahead of its sound, so
+    // it is not recorded: the button says so and can be clicked again.
+    if (!sized) throw new Error('The picture could not be sized for a video.');
+
     if (sound?.track) stream.addTrack(sound.track);
     recorder = new MediaRecorder(stream, {
       mimeType: kind.type,
@@ -154,6 +178,8 @@ export async function startVideo({ canvas, toyId, onTime, onEnd }: VideoNeeds): 
   } catch (error) {
     letGo();
     throw error;
+  } finally {
+    if (leaveStart === quit) leaveStart = null;
   }
 
   // The clock counts what is recorded. A hidden window is not: the toy stops

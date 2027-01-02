@@ -12,10 +12,19 @@ import type * as Sound from '../src/sdk/sound';
 /** The sound a recording is given. Null leaves it to the real one, which finds no Web Audio here. */
 const sound = vi.hoisted(() => ({
   tap: null as { track: unknown; close: () => void } | null,
+  /** Set to have the sound come only once this does. */
+  wait: null as Promise<void> | null,
 }));
 vi.mock('../src/sdk/sound', async (original) => {
   const real = await original<typeof Sound>();
-  return { ...real, tapSound: () => (sound.tap ? Promise.resolve(sound.tap) : real.tapSound()) };
+  return {
+    ...real,
+    tapSound: async () => {
+      if (!sound.tap) return real.tapSound();
+      await sound.wait;
+      return sound.tap;
+    },
+  };
 });
 
 /** The desktop window's close button: what it would call to save, and how often it was let go. */
@@ -182,6 +191,7 @@ describe('recording a video', () => {
   afterEach(() => {
     stopVideo();
     sound.tap = null;
+    sound.wait = null;
     closing.save = null;
     closing.letGo = 0;
     vi.useRealTimers();
@@ -471,13 +481,13 @@ describe('recording a video', () => {
     warned.mockRestore();
   });
 
-  it('never begins if it is stopped while the picture is being sized', async () => {
+  it('lets go at once if it is left while the picture is being sized, answered or not', async () => {
     const fakes = fakeBrowser(MP4);
     fakes.canvas.height = 721;
     let sized = (): void => {};
     fakes.constrained.mockImplementationOnce(() => new Promise<void>((done) => (sized = done)));
     const close = vi.fn();
-    sound.tap = { track: { kind: 'audio' }, close };
+    sound.tap = { track: null, close };
     const starting = startVideo({
       canvas: fakes.canvas,
       toyId: 'spinner',
@@ -486,13 +496,60 @@ describe('recording a video', () => {
     });
     await vi.advanceTimersByTimeAsync(0);
     expect(fakes.constrained).toHaveBeenCalledTimes(1);
+
+    // Back to the shelf. The sizing has still not answered, and may never.
     stopVideo();
-    sized();
-    expect(await starting).toBe(false);
-    expect(fakes.recorders).toHaveLength(0);
-    // The canvas and the sound are both let go of.
     expect(fakes.trackStops).toHaveBeenCalledTimes(1);
     expect(close).toHaveBeenCalledTimes(1);
+    expect(await starting).toBe(false);
+
+    // It answers long after, to nobody.
+    vi.advanceTimersByTime(180_000);
+    sized();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fakes.recorders).toHaveLength(0);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives a start up when the picture is not sized in a second, and can be started again', async () => {
+    const fakes = fakeBrowser(MP4);
+    fakes.canvas.width = 1101;
+    fakes.constrained.mockImplementationOnce(() => new Promise<void>(() => {}));
+    const close = vi.fn();
+    sound.tap = { track: null, close };
+    const starting = record(fakes);
+    const failed = expect(starting).rejects.toThrow('could not be sized');
+    await vi.advanceTimersByTimeAsync(1000);
+    await failed;
+    expect(fakes.recorders).toHaveLength(0);
+    expect(fakes.trackStops).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(fakes.leaving()).toBe(false);
+
+    const told = await record(fakes);
+    expect(told.started).toBe(true);
+    expect(fakes.recorders[0]!.state).toBe('recording');
+  });
+
+  it('lets go of a sound that comes after the toy was left', async () => {
+    const fakes = fakeBrowser(MP4);
+    const close = vi.fn();
+    let come = (): void => {};
+    sound.wait = new Promise<void>((done) => (come = done));
+    sound.tap = { track: { kind: 'audio' }, close };
+    const starting = startVideo({
+      canvas: fakes.canvas,
+      toyId: 'spinner',
+      onTime: () => {},
+      onEnd: () => {},
+    });
+    stopVideo();
+    expect(await starting).toBe(false);
+    expect(close).not.toHaveBeenCalled();
+    come();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(fakes.recorders).toHaveLength(0);
   });
 
   it('lets go of the sound when the canvas cannot be filmed', async () => {
