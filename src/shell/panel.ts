@@ -1,6 +1,16 @@
 import { clickOver, giveToward, knobClick } from '@sdk';
 import type { Control, PanelStyle, ParamStore, ParamValue, RangeControl } from '@sdk';
-import { marksOf, nudged, nudgeOf, placeOf, snapToStep, stepOf } from './range';
+import {
+  marksOf,
+  nudged,
+  nudgeOf,
+  placeOf,
+  snapToStep,
+  SPRING_BACK,
+  SPRING_HOLD,
+  springBack,
+  stepOf,
+} from './range';
 
 /**
  * Renders the control panel for a toy from its declared controls.
@@ -81,9 +91,18 @@ export function createPanel(params: ParamStore, options: PanelOptions): HTMLElem
   // params.set() from inside a toy keeps the UI honest.
   const sync = new Map<string, (value: ParamValue) => void>();
 
-  for (const control of params.controls) {
-    if (control.onCanvas) continue;
-    panel.appendChild(buildRow(control, params, style, sync));
+  const shown = params.controls.filter((control) => !control.onCanvas);
+  for (let i = 0; i < shown.length; i++) {
+    const row = buildRow(shown[i], params, style, sync);
+    // Two short switches that follow one another share a line in the column,
+    // where each would otherwise take a whole one.
+    if (style === 'column' && sharesLine(shown[i]) && sharesLine(shown[i + 1])) {
+      const pair = document.createElement('div');
+      pair.className = 'panel-pair';
+      pair.appendChild(row);
+      pair.appendChild(buildRow(shown[++i], params, style, sync));
+      panel.appendChild(pair);
+    } else panel.appendChild(row);
   }
 
   const unsubscribe = params.subscribe((id, value) => sync.get(id)?.(value));
@@ -97,6 +116,12 @@ export function createPanel(params: ParamStore, options: PanelOptions): HTMLElem
 
   return panel;
 }
+
+/** The longest name a switch can have and still say "name: Off" in half the column. */
+const HALF_LINE = 11;
+
+const sharesLine = (control: Control | undefined): boolean =>
+  control?.type === 'toggle' && control.label.length <= HALF_LINE;
 
 function makeButton(className: string, text: string, onClick: () => void): HTMLButtonElement {
   const button = document.createElement('button');
@@ -128,7 +153,8 @@ function buildRow(
   sync: Map<string, (value: ParamValue) => void>,
 ): HTMLElement {
   const row = document.createElement('div');
-  row.className = `panel-row panel-row-${control.type}`;
+  const beside = control.type === 'select' && control.dropdown ? ' panel-row-dropdown' : '';
+  row.className = `panel-row panel-row-${control.type}${beside}`;
   if (control.help) row.title = control.help;
 
   if (control.type === 'action') {
@@ -239,6 +265,48 @@ function readout(control: RangeControl, value: number): string {
 const shareOf = ({ min, max }: RangeControl, value: number): number =>
   max > min ? (value - min) / (max - min) : 0;
 
+/**
+ * The spring of a sprung range (see `springs` in the SDK). `hold` while a hand
+ * is on the control, `letGo` when it comes off, and `tap` for a push that has
+ * no letting go: a click, a key or a wheel notch. One that is not sprung has
+ * the same three, and they do nothing.
+ */
+function springOf(
+  control: RangeControl,
+  set: (value: number) => void,
+  get: () => number,
+): { hold: () => void; letGo: () => void; tap: () => void } {
+  if (!control.springs) return { hold() {}, letGo() {}, tap() {} };
+  let frame = 0;
+  let timer = 0;
+  const hold = (): void => {
+    cancelAnimationFrame(frame);
+    window.clearTimeout(timer);
+    frame = timer = 0;
+  };
+  const back = (): void => {
+    const from = get();
+    const started = performance.now();
+    const step = (): void => {
+      const share = (performance.now() - started) / SPRING_BACK;
+      set(springBack(control, from, share));
+      frame = share < 1 ? requestAnimationFrame(step) : 0;
+    };
+    frame = requestAnimationFrame(step);
+  };
+  return {
+    hold,
+    letGo() {
+      hold();
+      back();
+    },
+    tap() {
+      hold();
+      timer = window.setTimeout(back, SPRING_HOLD);
+    },
+  };
+}
+
 /** A bar to fill by clicking or dragging anywhere along it, with buttons either side if wanted. */
 function buildSlider(
   control: RangeControl,
@@ -255,6 +323,46 @@ function buildSlider(
   input.step = String(stepOf(control));
   input.setAttribute('aria-label', control.label);
   input.addEventListener('input', () => set(Number(input.value)));
+  const spring = springOf(control, set, get);
+  if (control.springs) {
+    // Held by the pointer or by a key, and when it was last let go.
+    let held = false;
+    let letGoAt = -Infinity;
+    // The finger or button on it. Another one lifting somewhere else is not a release.
+    let owner: number | undefined;
+    const lift = (event: PointerEvent): void => {
+      if (event.pointerId === owner) letGo();
+    };
+    const letGo = (): void => {
+      if (!held) return;
+      held = false;
+      owner = undefined;
+      window.removeEventListener('pointerup', lift);
+      window.removeEventListener('pointercancel', lift);
+      letGoAt = performance.now();
+      spring.letGo();
+    };
+    const hold = (): void => {
+      held = true;
+      spring.hold();
+    };
+    input.addEventListener('pointerdown', (event) => {
+      owner = event.pointerId;
+      hold();
+      // The button may come up anywhere, and only the window is sure to hear it.
+      window.addEventListener('pointerup', lift);
+      window.addEventListener('pointercancel', lift);
+    });
+    // A key held down pushes further with each repeat, and is let go like a hand.
+    input.addEventListener('keydown', hold);
+    input.addEventListener('keyup', letGo);
+    input.addEventListener('blur', letGo);
+    // Anything else that moves it has no letting go to hear of: it is a short
+    // push. A hand or a key that has just let go says so itself, a moment later.
+    input.addEventListener('change', () => {
+      if (!held && performance.now() - letGoAt > 100) spring.tap();
+    });
+  }
   const text = document.createElement('span');
   text.className = 'panel-readout';
   slider.appendChild(input);
@@ -267,8 +375,10 @@ function buildSlider(
   if (!withButtons) return { element: slider, text, show };
 
   // Finer than a dial's clicks: here is where a value between two of them is set.
-  const nudge = (way: number) => (): void =>
+  const nudge = (way: number) => (): void => {
     set(snapToStep(control, get() + way * nudgeOf(control)));
+    spring.tap();
+  };
   const less = makeButton('panel-button panel-nudge', '\u2212', nudge(-1));
   less.setAttribute('aria-label', `Less ${control.label}`);
   const more = makeButton('panel-button panel-nudge', '+', nudge(1));
@@ -340,14 +450,18 @@ function buildDial(control: RangeControl, set: (value: number) => void, get: () 
     const share = shareOf(control, get()) + give;
     if (mark) mark.style.transform = `rotate(${(share * 270 - 135).toFixed(2)}deg)`;
   };
+  const spring = springOf(control, set, get);
   const letGo = (): void => {
     held = -1;
     give = 0;
     point();
+    spring.letGo();
   };
 
   const nudge = (way: number): void => {
     const next = nudged(control, get(), way);
+    // A hand still on it is holding it there, and the spring waits for that.
+    if (held === -1) spring.tap();
     if (next === get()) return;
     set(next);
     knobClick(way > 0);
@@ -361,6 +475,7 @@ function buildDial(control: RangeControl, set: (value: number) => void, get: () 
     if (event.button !== 0) return;
     held = event.pointerId;
     element.setPointerCapture(held);
+    spring.hold();
     fromX = event.clientX;
     fromY = event.clientY;
     fromPlace = placeOf(marks, get());

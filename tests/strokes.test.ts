@@ -18,10 +18,12 @@ import marbleMaze from '../src/toys/marble-maze';
 import mazePage from '../src/toys/maze-page';
 import murmuration from '../src/toys/murmuration';
 import newtonsCradle from '../src/toys/newtons-cradle';
+import poi from '../src/toys/poi';
 import ripplePool from '../src/toys/ripple-pool';
 import sandTable from '../src/toys/sand-table';
 import spinArt from '../src/toys/spin-art';
 import spinner from '../src/toys/spinner';
+import splat from '../src/toys/splat';
 import swirl from '../src/toys/swirl';
 import tessellation from '../src/toys/tessellation';
 import zenGarden from '../src/toys/zen-garden';
@@ -109,6 +111,8 @@ const cases: Case[] = [
     way: [60, 30],
     buttons: tool === 'pour' ? [LEFT, RIGHT] : [LEFT],
   })),
+  // On the wall, clear of the pots down the side.
+  { name: 'Splat', toy: splat, at: [650, 260], way: [60, 30], buttons: [LEFT] },
   { name: 'Bubble Wrap', toy: bubbleWrap, at: [500, 300], way: [200, 0], buttons: [LEFT] },
   {
     name: 'Kaleidoscope',
@@ -146,6 +150,7 @@ const cases: Case[] = [
     buttons: [LEFT, RIGHT],
   },
   { name: 'Marble Maze', toy: marbleMaze, at: [550, 300], way: [60, 40], buttons: [LEFT] },
+  { name: 'Poi', toy: poi, at: [500, 300], way: [60, 0], buttons: [LEFT, RIGHT] },
   { name: 'Maze Page', toy: mazePage, at: [550, 300], way: [60, 40], buttons: [LEFT] },
   // The right button irons a wire for as long as it is held, wherever it goes.
   {

@@ -327,3 +327,55 @@ void main() {
   result = vec4(colour * h, h);
 }
 `;
+
+// What kind of paint is where: metallic, glitter and neon, each as the
+// thickness of paint of that kind, with the whole thickness beside them.
+// It is a layer of its own that the film never reads, so a plate of plain
+// paint does none of this work. It is carried by the same current as the
+// film, laid by the same stream, and then brought into line with the film,
+// which the tools have been at since: paint a tool took away takes its share
+// of each kind with it, and paint a tool brought is of the kind already
+// there, or of the chosen kind if the tool prints fresh ink.
+export const finish =
+  header +
+  `
+uniform sampler2D coat;
+uniform sampler2D carriedCoat;
+uniform bool moved;
+uniform bool fresh;
+uniform vec3 kind;
+
+vec4 transport(vec2 p) {
+  vec2 v = -travel(p, -1.);
+  vec4 old = texture(coat, p);
+  if (dot(v, v) < 1e-10) return old;
+  if (length(p - v - .5) >= .5) return vec4(0.);
+  // The same correction and the same limits as the film has, or the two
+  // would drift apart along every fine thread.
+  vec4 back = texture(carriedCoat, p) + .5 * (old - texture(carriedCoat, p + travel(p, 1.)));
+  ivec2 q = clamp(ivec2(floor((p - v) * size - .5)), ivec2(0), ivec2(int(size) - 2));
+  vec4 a = texelFetch(coat, q, 0);
+  vec4 b = texelFetch(coat, q + ivec2(1, 0), 0);
+  vec4 c = texelFetch(coat, q + ivec2(0, 1), 0);
+  vec4 d = texelFetch(coat, q + ivec2(1), 0);
+  return clamp(back, min(min(a,b),min(c,d)), max(max(a,b),max(c,d)));
+}
+
+void main() {
+  vec2 p = gl_FragCoord.xy / size;
+  if (length(p - .5) > .5) { result = vec4(0); return; }
+  vec4 g = moved ? transport(p) : texture(coat, p);
+  if (moved && tool == 1) {
+    float d = length(p - along(p)) / brush;
+    float amount = 1. - smoothstep(.72, 1.05, d);
+    float depth = max(g.a, .62 + .36 * (1. - smoothstep(0., 1., d)));
+    g = mix(g, vec4(kind * depth, depth), amount);
+  }
+  float height = texture(film, p).a;
+  float more = height - g.a;
+  if (more > 0.) g.rgb += (fresh ? kind : (g.a > .02 ? g.rgb / g.a : vec3(0.))) * more;
+  else g.rgb *= height / max(g.a, 1e-4);
+  g.a = height;
+  result = round(clamp(g, 0., 1.) * 1024.) / 1024.;
+}
+`;

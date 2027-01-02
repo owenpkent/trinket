@@ -1112,6 +1112,32 @@ a {
   justify-content: space-between;
 }
 
+/* A long list kept to one dropdown sits beside its name, as a colour does,
+   so that a toy with two of them still fits the column without scrolling. */
+.panel-column .panel-row-dropdown {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.panel-column .panel-row-dropdown .panel-select {
+  height: 28px;
+}
+
+/* Two short switches side by side. */
+.panel-pair {
+  display: grid;
+  flex: none;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.panel-pair .panel-button {
+  padding: 0 2px;
+  white-space: nowrap;
+}
+
 .panel-dock .panel-row {
   flex-direction: column-reverse;
   align-items: center;
@@ -1357,6 +1383,8 @@ a {
   .panel-dock {
     right: 12px;
     bottom: 66px;
+    /* Rows a little closer, so that four of them fit an upright phone. */
+    row-gap: 6px;
     max-height: 32%;
   }
 
@@ -1394,6 +1422,7 @@ a {
 
   .panel-button,
   .panel-select,
+  .panel-column .panel-row-dropdown .panel-select,
   .panel-slider,
   .panel-column .panel-button:not(.panel-switch > *),
   .panel-column .panel-slider {

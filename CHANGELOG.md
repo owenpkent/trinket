@@ -36,6 +36,23 @@ All notable changes to this project are documented here. The format follows
   the page and is never kept, sent or played back. A toy may listen only when
   the user asks it to, by a button of its own. `createHearing` and `bandPower`
   are the same maths without a microphone. See Hearing in docs/TOY_API.md.
+- **Hyperflake**: a snow crystal that lies in four, six or eight dimensions,
+  and the shadow it casts on the screen. It has six arms in each of two, three
+  or four planes that are all at right angles to one another, and an arm
+  branches within its own plane and out into another. Moving the cursor turns
+  the whole crystal through the dimensions the screen does not have: the
+  middle of the window shows the first plane alone, further out the others
+  come in one after another, and going round the middle swings their branches
+  like vanes. Because every plane is turned together, the shadow is a
+  six-sided flake from every view, which `tests/hyperflake.test.ts` checks.
+  Each plane has a colour of its own, and what lies out of the screen is drawn
+  fainter and softer. A click melts it and grows another, the wheel spins it
+  (no faster than a turn in about four seconds), and left alone it drifts. A
+  press that moves is not a click, so on a touch screen it can be steered and
+  kept. It is the
+  first toy to draw geometry of its own on the graphics chip: one strip for
+  each of up to 41,000 segments, placed there for the view of the moment. It
+  makes no sound.
 - **Record**: a button in the bar of every toy films it. Click it, play,
   and click it again: the video is saved with your other downloads, as an
   MP4 where the browser can make one and a WebM where it cannot. It shows
@@ -63,14 +80,22 @@ All notable changes to this project are documented here. The format follows
   page now says who to write to and how to erase what Trinket remembers on
   Android, on the website and in the desktop app on Windows. Its link back
   goes to the shelf, and leaves nothing extra for Back to go through.
+- **Sprung ranges.** A range control marked `springs: true` goes back to its
+  default when it is let go, and is never remembered between launches.
+- **A dropdown beside its name.** In the side panel a select marked
+  `dropdown` now sits on one line with its label, as a colour does.
+- **Two switches on a line.** In the side panel two short switches that
+  follow one another now share a line. On a phone the rows of the docked bar
+  sit 2 pixels closer.
 - **Spin Art** lets you pour ink on a spinning plate. Hold to grow a pool,
   sweep out a thread or use Ribbon for two colours. Pick Ink and Ribbon
   ink 2 in the panel, or left- and right-click the swatches with Ribbon
   selected. Roll the wheel to change the first ink without switching
-  tools, or roll it over the rim to change speed. The controls start
-  along the bottom. The plate coasts to a stop and builds speed when
-  restarted. A cyan arc shows its speed. Grab the rim to brake or flick
-  it to throw paint.
+  tools, or roll it over the rim to give the plate a shove. The controls
+  start along the bottom. Speed is a sprung lever: push it to drive the
+  plate, and let go to let it run down like a flywheel, for about twenty
+  seconds from full speed. A cyan arc shows its speed. Grab the rim to
+  brake or flick it to throw paint.
   Loose chain picks up colour from the plate. Lay chain pauses the plate
   and dips up to 64 beads in the selected ink. Draw an S, release and
   move the middle beads to reshape the loop. Changing the ink dips a
@@ -89,8 +114,35 @@ All notable changes to this project are documented here. The format follows
   Pass Torch over a finished pour to open cells of nearby colour. A quick
   sweep makes tiny cells. Pause to grow larger ones. They stay in the wet
   paint and move with it. Clean plate clears both surfaces at once.
+  Paint chooses what the ink is made of: Gloss, Neon, Metallic or Glitter.
+  Each paint keeps its own look as the colours run and fold together, so a
+  neon pink can lie beside a metallic gold. Pour, Ribbon, Lay chain and a
+  Sponge print lay the chosen paint. Black light turns the room lights off:
+  neon glows, white shows blue, glitter still flashes and the rest goes dark.
+  Cleaner sets a small mop robot on the bench: it drives round the plate to
+  the nearest splash, scrubs it away and parks against the rim when the bench
+  is clean. Its pads take the colour of the paint they last mopped.
   Save picture keeps the painted disc at 1600 by 1600 pixels with transparent
-  corners. The fluid simulation uses WebGL2 and floating-point textures.
+  corners, under whichever light is on. The fluid simulation uses WebGL2 and
+  floating-point textures.
+- **Splat** is a wall to throw paint at, with something standing in front
+  of it. Click to throw a glob straight in, hold for a bigger one, or flick
+  and let go to fling it on past the cursor, smeared the way it went. Swing
+  the hand while holding and specks fly off it. Throw picks a glob, a
+  balloon that bursts every way at once, a bucket that lands as a sheet, or
+  a spatter of drops. The paint lands as a splat with fingers and loose
+  drops, squeezed to the shape of whatever it hit, and then runs: down the
+  wall, round the side of the target, and never across the flat of the
+  table. Drips sets how far, and at zero it stays where it lands. Eight
+  pots of paint stand down the side; click one or roll the wheel. Finish
+  makes the next throw gloss, matte, metallic or glitter, and each throw
+  keeps the finish it was thrown with. Move the pointer to tip the light.
+  Target stands a ball, a vase, a bust, blocks or a duck on the table, or
+  nothing, and Wall is canvas, brick, concrete, planks or tile: paint runs
+  farthest on tile, and a change of wall keeps the paint. Landings are
+  heard, with a volume that goes to zero. Save picture keeps the whole
+  scene at 1680 by 1176 pixels, without the pots or the hand. It uses
+  WebGL2 and floating-point textures.
 - **An Android app.** The site, carried inside the package and shown in a web
   view, for Android 10 and later. It asks for no permissions and never goes to
   the network. Back goes from a toy to the shelf, **Save picture** puts the
@@ -143,6 +195,20 @@ All notable changes to this project are documented here. The format follows
   bands are put away, and they fade back once it is still. `tests/swirl.test.ts`
   measures each of them from what the toy draws. docs/VISUAL_HYPNOSIS.md is the research
   behind it, including why it claims to do nothing.
+- **Poi**: lights on tethers, already spinning a flower when it opens. Left
+  alone it goes through four of the flowers a spinner learns first, drawn from
+  the turning alone so that they come out true. Move the pointer and the
+  handles are yours: the heads are weights on real tethers, a hand going round
+  spins them up, and they go on turning a while after it stops. One pointer
+  swings up to four, their hands set evenly round the middle of the window and,
+  with more than one, a tether inside its edges, so that none is swung out of
+  sight. A click throws sparks, the left button held reels the tethers in and
+  the spin quickens as a skater's does, the right lets them out, and the wheel
+  adds a poi or takes one away. Three looks: Prism, whose trails run through
+  every colour, Ember, which is fire, and Neon, a lamp of one colour to each.
+  Six seconds without moving and it takes the handles back. A click's flare
+  swells and fades slowly enough that fast clicking holds it up and cannot make
+  it blink.
 - **Spinner**: the first toy built around a click and a throw instead of a
   simulation to stir. Click it and it spins, faster with every click. Flick it
   and a quick hand gets back more than it gave, wherever the flick ends, and a
