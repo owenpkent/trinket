@@ -510,6 +510,27 @@ describe('recording a video', () => {
     expect(fakes.recorders[0]!.state).toBe('recording');
   });
 
+  it('records at the size the canvas is once the sound has started, not at the click', async () => {
+    const fakes = fakeBrowser(MP4);
+    fakes.canvas.width = 1101;
+    fakes.canvas.height = 721;
+    let come = (): void => {};
+    sound.wait = new Promise<void>((done) => (come = done));
+    sound.tap = { track: { kind: 'audio' }, close: vi.fn() };
+    const starting = record(fakes);
+    // The window is resized while the sound is still starting.
+    fakes.canvas.width = 1201;
+    fakes.canvas.height = 801;
+    come();
+    const told = await starting;
+    expect(fakes.constrained).toHaveBeenCalledTimes(1);
+    expect(fakes.constrained).toHaveBeenCalledWith({ width: 1200, height: 800 });
+    // Whoever watches the canvas is told its size once at the start. It is the size recorded.
+    fakes.resized();
+    expect(fakes.recorders[0]!.state).toBe('recording');
+    expect(told.ends).toEqual([]);
+  });
+
   it('lets go of a sound that comes after the toy was left', async () => {
     const fakes = fakeBrowser(MP4);
     const close = vi.fn();
