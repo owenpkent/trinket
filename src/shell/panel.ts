@@ -181,7 +181,7 @@ function buildWidget(
     }
 
     case 'select': {
-      if (style !== 'column') return buildSelect(control, set);
+      if (style !== 'column' || control.dropdown) return buildSelect(control, set);
       // Every choice in view, one click away.
       const grid = document.createElement('div');
       const long = control.options.some((option) => option.label.length > 8);

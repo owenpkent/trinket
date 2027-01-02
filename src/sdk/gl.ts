@@ -179,6 +179,9 @@ export function createRenderTarget(
     return texture;
   });
   const all = formats.map((_, i) => gl.COLOR_ATTACHMENT0 + i);
+  // A blit writes the selected read buffer to every enabled attachment.
+  // Reuse these masks when a tool copies a patch on every tick.
+  const masks = all.map((point) => all.map((other) => (other === point ? point : gl.NONE)));
   gl.drawBuffers(all);
   const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -193,10 +196,10 @@ export function createRenderTarget(
       const source = other as typeof target;
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, source.framebuffer);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, framebuffer);
-      for (const point of all) {
-        gl.readBuffer(point);
-        gl.drawBuffers(all.map((other) => (other === point ? point : gl.NONE)));
-        const [w, h] = [source.width, source.height];
+      const { width: w, height: h } = source;
+      for (let i = 0; i < all.length; i++) {
+        gl.readBuffer(all[i]);
+        gl.drawBuffers(masks[i]);
         gl.blitFramebuffer(0, 0, w, h, 0, 0, width, height, gl.COLOR_BUFFER_BIT, between);
       }
       gl.drawBuffers(all);
@@ -236,7 +239,9 @@ export function createRenderPair(gl: WebGL2RenderingContext, options: TargetOpti
       return to;
     },
     swap() {
-      [from, to] = [to, from];
+      const previous = from;
+      from = to;
+      to = previous;
     },
     resize(width, height) {
       const next = makeBoth({ ...options, width, height });

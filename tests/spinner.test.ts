@@ -2,6 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import spinner from '../src/toys/spinner';
 import { runToy, type ToyRun } from './toy-harness';
 
+// One of these flicks nine hundred spinners, which takes a busy CI machine several
+// times as long as it takes here: over five seconds, now and then.
+vi.setConfig({ testTimeout: 60_000 });
+
 type Point = [x: number, y: number];
 
 const LEFT = 1;

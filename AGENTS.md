@@ -36,6 +36,7 @@ src/shell/    the shelf, the toy host, the generated control panel
 src/toys/     one directory per toy, with the picture of it that stands on the
               shelf (shelf.webp), plus index.ts which registers them
 src-tauri/    the desktop window
+android/      the Android app: the built site in a web view (docs/ANDROID.md)
 tests/        runs under Node with no DOM. toy-harness.ts runs a real toy in the
               real host with the browser faked. test_run.py covers run.py
 scripts/      icon and social preview generation (see docs/BRAND.md), and the

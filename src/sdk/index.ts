@@ -49,7 +49,7 @@ export { createFullscreenShader, createProgram, createRenderPair, createRenderTa
 export type { FullscreenShader, RenderPair, RenderTarget, TargetFormat, TargetOptions } from './gl';
 export { buildRampLut, hexToRgb, mixRgb, packRgba, rgbToHex } from './color';
 export { TAU, clamp, damp, lerp, remap, smoothstep, wrap } from './math';
-export { audio, setSound, setVolume } from './sound';
+export { audio, audioOut, setSound, setVolume, tapSound, type SoundTap } from './sound';
 export { bandPower, createHearing, listen } from './listen';
 export type { Ear, EarState, Hearing } from './listen';
 export {

@@ -9,6 +9,13 @@ Thumbs.db
 .idea/
 src-tauri/target/
 src-tauri/gen/schemas/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+# The key that signs an upload to Google Play is never kept here.
+*.jks
+*.keystore
 _scratch/
 
 # Generated from assets/icon.svg by `npm run icon`.

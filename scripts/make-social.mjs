@@ -3,7 +3,11 @@
 // is reproducible from source like the icon. GitHub shows it when the repo is
 // linked; the built site points its og:image at it.
 //
-// Usage: node scripts/make-social.mjs
+// With --play it renders the same card at 1024x500, with words for a phone, as
+// the feature graphic for the Google Play listing
+// (android/store/feature-graphic.png).
+//
+// Usage: node scripts/make-social.mjs [--play]
 import {
   copyFileSync,
   existsSync,
@@ -19,8 +23,14 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
-const W = 1280;
-const H = 640;
+const play = process.argv.includes('--play');
+const W = play ? 1024 : 1280;
+const H = play ? 500 : 640;
+// The card is laid out at 640 high and scaled to fit.
+const K = H / 640;
+const words = play
+  ? 'A shelf of <b>fidget toys</b> to pick up, play with and put back.'
+  : 'A desktop shelf of <b>mouse-driven fidget toys</b>, and a small SDK for building your own.';
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const svg = readFileSync(path.join(root, 'assets', 'icon.svg'), 'utf8');
 // Absolute file URLs, because the page is written to a temporary directory.
@@ -30,7 +40,8 @@ const toys = ['sand-table', 'lava-lamp', 'newtons-cradle', 'spinner'];
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   html,body{margin:0;width:${W}px;height:${H}px;overflow:hidden}
   body{background:radial-gradient(900px 600px at 20% 30%,#18202e,#0b0d12 70%);
-    font-family:'Inter','Segoe UI',system-ui,sans-serif;color:#e6e9f0;display:flex;align-items:center}
+    font-family:'Inter','Segoe UI',system-ui,sans-serif;color:#e6e9f0}
+  .card{zoom:${K};width:${W / K}px;height:640px;display:flex;align-items:center}
   .left{width:590px;padding-left:84px;box-sizing:border-box}
   .mark svg{width:132px;height:132px;display:block}
   h1{margin:28px 0 0;font-size:88px;font-weight:700;letter-spacing:-0.03em;line-height:1}
@@ -39,14 +50,14 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   .grid{display:grid;grid-template-columns:300px 300px;gap:18px;margin-left:6px}
   .grid div{width:300px;height:220px;border-radius:16px;background-size:cover;background-position:center;
     border:1px solid #232936;box-shadow:0 18px 40px rgba(0,0,0,.45)}
-</style></head><body>
+</style></head><body><div class="card">
   <div class="left">
     <div class="mark">${svg}</div>
     <h1>Trinket</h1>
-    <p>A desktop shelf of <b>mouse-driven fidget toys</b>, and a small SDK for building your own.</p>
+    <p>${words}</p>
   </div>
   <div class="grid">${toys.map((t) => `<div style="background-image:url('${shot(t)}')"></div>`).join('')}</div>
-</body></html>`;
+</div></body></html>`;
 
 const browsers = [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -62,7 +73,9 @@ if (!browser) {
   process.exit(1);
 }
 
-const out = path.join(root, 'public', 'social-preview.png');
+const out = play
+  ? path.join(root, 'android', 'store', 'feature-graphic.png')
+  : path.join(root, 'public', 'social-preview.png');
 // Everything is written to a directory of our own, so nothing that was already
 // in the repository can be overwritten or deleted, and the previous card is
 // replaced only once a new one has been rendered.
