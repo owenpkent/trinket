@@ -53,6 +53,20 @@ export const patch = (index: number): Place => ({
   reach: NEAR + ((Math.floor(index / SECTORS) + 0.5) * (FAR - NEAR)) / RINGS,
 });
 
+// No part of a patch is farther than this from its middle. A patch is wider
+// round the plate than it is deep, and widest in the outermost ring.
+const SPAN = Math.hypot((FAR - NEAR) / RINGS / 2, (FAR * Math.PI) / SECTORS);
+
+/** Whether any of the patch with its middle here may be between these edges. */
+export const inSight = (
+  x: number,
+  y: number,
+  left: number,
+  right: number,
+  top: number,
+  bottom: number,
+): boolean => x + SPAN >= left && x - SPAN <= right && y + SPAN >= top && y - SPAN <= bottom;
+
 /** The shorter way round from one bearing to another, signed. */
 const round = (from: number, to: number): number => wrap(to - from + Math.PI, TAU) - Math.PI;
 
@@ -274,10 +288,8 @@ export function createCleaner(ctx: ToyGLContext, ground: RenderTarget, groundSca
   // Where the bar across the top of the window ends. Splashes show through
   // it, so the robot cleans under it, but it does not park there.
   let clear = -FAR;
-  const half = (FAR - NEAR) / RINGS / 2;
-  /** Whether any of the patch round this place is on the canvas. */
-  const inSight = (x: number, y: number): boolean =>
-    x + half >= left && x - half <= right && y + half >= top && y - half <= bottom;
+  /** Whether any of the patch round this place may be on the canvas. */
+  const onCanvas = (x: number, y: number): boolean => inSight(x, y, left, right, top, bottom);
   /** Whether the whole robot can be seen here. */
   const inView = (x: number, y: number): boolean =>
     x - BODY >= left && x + BODY <= right && y - BODY >= clear && y + BODY <= bottom;
@@ -413,7 +425,7 @@ export function createCleaner(ctx: ToyGLContext, ground: RenderTarget, groundSca
 
       // Someone else may have wiped the patch it was heading for.
       if (goal >= 0 && !scrubbing && !(mess[4 * goal + 3] > SPECK)) goal = -1;
-      if (goal < 0) goal = nearestMess(mess, at, inSight);
+      if (goal < 0) goal = nearestMess(mess, at, onCanvas);
 
       let to: Place;
       if (goal >= 0) {

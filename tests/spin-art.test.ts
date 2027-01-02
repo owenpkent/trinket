@@ -4,6 +4,7 @@ import {
   driveBetween,
   driveTowards,
   INSIDE,
+  inSight,
   nearestMess,
   patch,
   RINGS,
@@ -1078,6 +1079,19 @@ describe('the mop robot on the Spin Art bench', () => {
     const from = { bearing: patch(20).bearing, reach: 1.2 };
     expect(nearestMess(mess, from, everywhere)).toBe(10);
     expect(nearestMess(mess, from, () => false)).toBe(-1);
+  });
+
+  it('goes for a patch that only its width round the plate brings onto the canvas', () => {
+    // A 1056 by 1000 canvas with the plate at (528, 530).
+    const radius = 424.944;
+    const onCanvas = (x: number, y: number): boolean =>
+      inSight(x, y, -528 / radius, 528 / radius, -530 / radius, 470 / radius);
+    const from = { bearing: 0.5, reach: 1.2 };
+    // Its middle is past the right edge by more than half its depth.
+    const edge = 3 * SECTORS + 57;
+    expect(nearestMess(survey(edge), from, onCanvas)).toBe(edge);
+    // The outermost patch on that side is nowhere near the canvas.
+    expect(nearestMess(survey(7 * SECTORS), from, onCanvas)).toBe(-1);
   });
 
   it('drives the short way round and never onto the plate', () => {
