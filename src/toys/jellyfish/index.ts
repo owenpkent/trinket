@@ -37,6 +37,7 @@ const SAYS = {
   on: 'Listening',
   refused: 'The microphone was refused',
   none: 'No microphone to listen with',
+  unavailable: 'Listening is not available in this app',
   stopped: 'No longer listening',
 };
 const SAID_FOR = 4;
@@ -125,7 +126,7 @@ export default defineToy({
       id: 'listen',
       type: 'action',
       label: 'Listen',
-      help: 'Asks for the microphone. They squeeze on the beat of what it hears, and glow with it. Press again to stop.',
+      help: 'Asks for the microphone. They squeeze on the beat of what it hears, and glow with it. It stays on, even with the window hidden, until you press again or leave. Not in the Android app.',
     },
   ],
   setup(ctx) {
@@ -232,7 +233,7 @@ export default defineToy({
           earWas = ear.state;
           say(SAYS[ear.state]);
         }
-        if (ear.state === 'refused' || ear.state === 'none') {
+        if (ear.state !== 'asking' && ear.state !== 'on') {
           ear.stop();
           ear = null;
         } else {

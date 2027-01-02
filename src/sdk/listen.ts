@@ -11,10 +11,11 @@ import { clamp, damp } from './math';
  */
 
 /**
- * Where an ear has got to: waiting for the user's answer, hearing, refused, or
- * with nothing to hear with (no microphone, no Web Audio, or stopped).
+ * Where an ear has got to: waiting for the user's answer, hearing, refused,
+ * with nothing to hear with (no microphone, no Web Audio, or stopped), or in an
+ * app that does not listen.
  */
-export type EarState = 'asking' | 'on' | 'refused' | 'none';
+export type EarState = 'asking' | 'on' | 'refused' | 'none' | 'unavailable';
 
 /** What is heard, as a toy wants it: each 0 to 1, against how loud it has been lately. */
 export interface Hearing {
@@ -167,7 +168,11 @@ export function listen(): Ear {
   };
 
   const media = typeof navigator === 'undefined' ? undefined : navigator.mediaDevices;
-  if (!media?.getUserMedia || typeof AudioContext === 'undefined') {
+  // The Android app has no microphone permission, so its web view would refuse,
+  // and the user would be told of a refusal they never made.
+  if (typeof window !== 'undefined' && 'TrinketHost' in window) {
+    state = 'unavailable';
+  } else if (!media?.getUserMedia || typeof AudioContext === 'undefined') {
     state = 'none';
   } else {
     media

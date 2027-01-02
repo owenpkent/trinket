@@ -129,6 +129,15 @@ describe('an ear', () => {
     ear.stop();
   });
 
+  it('asks for nothing in the Android app, and says it is unavailable', () => {
+    const mic = fakeMicrophone();
+    vi.stubGlobal('window', { TrinketHost: {} });
+    const ear = listen();
+    expect(ear.state).toBe('unavailable');
+    expect(mic.asked).toEqual([]);
+    ear.stop();
+  });
+
   it('asks, then hears what the microphone does', async () => {
     const mic = fakeMicrophone();
     const ear = listen();

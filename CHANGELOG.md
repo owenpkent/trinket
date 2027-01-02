@@ -26,7 +26,9 @@ All notable changes to this project are documented here. The format follows
   moment before the far ones, glows with the loudness and glints its motes
   with the high notes. A light in the corner shows what it hears, and a line
   there says when the microphone is refused or missing. Listen is a button and
-  not a setting, so the toy never opens the microphone by itself.
+  not a setting, so the toy never opens the microphone by itself. Once on, it
+  stays on, even with the window hidden, until Listen is pressed again, the toy
+  is reset or you leave it. The Android app cannot listen, and says so.
 - **Hearing in the SDK**: `listen()` gives a toy an ear, which asks for the
   microphone and reports how loud it is, the same for the low, middle and high
   part of the sound, and each beat. Levels are measured against the last few

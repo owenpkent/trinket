@@ -456,7 +456,9 @@ prompt is not quiet, so the rules are stricter than for making a sound:
   own that says what it does, never in `setup`. Make it an `action` control and
   not a `toggle`: a toggle is remembered, and the toy would open the microphone
   by itself the next time it is opened.
-- **Stop in `dispose`,** and when the user presses the button again.
+- **Stop in `dispose`,** and when the user presses the button again. Until then
+  the microphone stays open, even while the window is hidden and the toy is
+  paused, so say so in the button's `help`.
 - **Say what happened.** A refusal looks like nothing at all unless the toy says
   so, and so does a quiet room. Show that it is listening, and that it hears.
 
@@ -471,7 +473,7 @@ ctx.params.onAction('listen', () => {
 
 // in update:
 ear?.read(dt);
-ear?.state; // 'asking', then 'on', 'refused', or 'none' with nothing to hear with
+ear?.state; // 'asking', then 'on', 'refused', 'none' (nothing to hear with) or 'unavailable'
 ear?.level; // how loud it is, 0 to 1 (also .bass, .mid and .treble)
 ear?.beat; // a beat fell since the last read
 
@@ -481,7 +483,9 @@ ear?.stop();
 
 `listen()` returns at once, and the user's answer arrives later: watch `state`.
 Until it is `on` an ear hears silence, and so it does wherever there is no
-microphone or no Web Audio, as under the tests. Call `read(dt)` once a tick,
+microphone or no Web Audio, as under the tests. In the Android app, which has no
+microphone permission, nothing is asked and the state is `unavailable` at once.
+Call `read(dt)` once a tick,
 with the real `dt` and not one scaled by a speed control.
 
 The four levels are each measured against how loud that part of the sound has

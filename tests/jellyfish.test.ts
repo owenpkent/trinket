@@ -326,6 +326,29 @@ describe('the bloom', () => {
     expect(mean()).toBeGreaterThan(before * 0.8);
   });
 
+  it('keeps every bell inside the glass, with a light held at any edge', () => {
+    for (const [x, y] of [
+      [0.005, HIGH / 2],
+      [WIDE - 0.005, HIGH / 2],
+      [WIDE / 2, 0.005],
+      [WIDE / 2, HIGH - 0.005],
+    ]) {
+      const bloom = bloomOf(MAX_JELLIES);
+      const hand = { light: 1, x, y };
+      // The furthest any bell gets past the glass, at any tick.
+      let out = 0;
+      for (let n = 0; n < 60 * 30; n++) {
+        bloom.step(DT, hand, 1, 1);
+        for (let i = 0; i < MAX_JELLIES; i++) {
+          const r = bloom.size[i];
+          out = Math.max(out, r - bloom.x[i], bloom.x[i] - (WIDE - r));
+          out = Math.max(out, r - bloom.y[i], bloom.y[i] - (HIGH - r));
+        }
+      }
+      expect(out).toBeLessThan(1e-5);
+    }
+  });
+
   it('takes more jellies and fewer, each new one swimming up from below', () => {
     const bloom = bloomOf(3);
     swim(bloom, 1);
@@ -606,6 +629,16 @@ describe('the jellyfish under a hand', () => {
     const later = toy.drawing();
     expect(later).not.toContain('fillText(');
     expect(later).toContain('bezierCurveTo');
+  });
+
+  it('says listening is not available in the Android app, and asks for nothing', () => {
+    const mic = fakeMicrophone();
+    const toy = runToy(jellyfish);
+    Object.assign(window, { TrinketHost: {} });
+    toy.host.params.trigger('listen');
+    toy.tick();
+    expect(toy.drawing()).toContain('fillText(Listening is not available in this app,');
+    expect(mic.asked).toEqual([]);
   });
 
   it('asks for the microphone only when Listen is pressed, and keeps time with it', async () => {

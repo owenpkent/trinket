@@ -27,6 +27,9 @@ a web view. It lives in `android/`, and it is one small class:
   takes a download only as a PNG small enough to pass over in one piece, and a
   video is neither: it needs a way across in parts, and a place in
   `Movies/Trinket`.
+- **No listening.** The app has no microphone permission, so `listen()` asks
+  for nothing there and reports `unavailable` (`src/sdk/listen.ts` looks for
+  the app). Jellyfish's Listen button says so.
 - **Android 10 and later** (`minSdk` 29), built for Android 16 (`targetSdk` 36),
   which Google Play requires of a new app.
 - **One version.** The app takes its version from `package.json`.

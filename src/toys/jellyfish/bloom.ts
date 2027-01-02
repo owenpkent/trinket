@@ -193,6 +193,8 @@ export function createBloom(
   const due = each();
   const tint = new Uint8Array(MAX_JELLIES);
   const parked = new Uint8Array(MAX_JELLIES).fill(1);
+  /** Put in under the bottom and not yet up through it. The glass lets these in. */
+  const rising = new Uint8Array(MAX_JELLIES);
   const order = new Int32Array(MAX_JELLIES);
   const tentacleLength = new Float32Array(MAX_JELLIES * TENTACLES);
   const armLength = new Float32Array(MAX_JELLIES * ARMS);
@@ -331,6 +333,7 @@ export function createBloom(
     since[i] = 99;
     shown[i] = below ? 0 : 1;
     parked[i] = 0;
+    rising[i] = below ? 1 : 0;
     // Collapsed on to the rim, and then let out behind it at their lengths.
     nx.fill(x[i], i * NODES, (i + 1) * NODES);
     ny.fill(y[i], i * NODES, (i + 1) * NODES);
@@ -398,6 +401,22 @@ export function createBloom(
     py[i] = y[i];
     x[i] += vx[i] * dt;
     y[i] += vy[i] * dt;
+    // A light held at the glass out-pulls the turn away from it, so the glass
+    // itself stops the bell. One still coming up from below is let through,
+    // until it is wholly in.
+    if (rising[i] && y[i] <= H - r) rising[i] = 0;
+    const inside = clamp(x[i], r, W - r);
+    if (inside !== x[i]) {
+      x[i] = inside;
+      vx[i] = 0;
+    }
+    if (y[i] < r) {
+      y[i] = r;
+      vy[i] = Math.max(0, vy[i]);
+    } else if (y[i] > H - r && !rising[i]) {
+      y[i] = H - r;
+      vy[i] = Math.min(0, vy[i]);
+    }
 
     // What it throws out behind, which is what streams its own tentacles.
     if (beat > 0 && shown[i] > 0.5) {
