@@ -30,6 +30,13 @@ const PHOTO = 1600;
 const MAX_RPM = 48;
 // The fluid model uses multiples of 18 rpm. The controls use signed rpm.
 const BASE_RPM = 18;
+// The plate is a flywheel. With nothing pushing, its bearing takes this share
+// of the speed each second, and a steady rub on top that brings it to rest
+// and not to a crawl: from full speed it turns for about twenty seconds.
+const COAST = 0.15;
+const RUB = 0.4 / BASE_RPM;
+// One notch of the wheel at the rim.
+const SHOVE = 6 / BASE_RPM;
 const POUR = 1;
 const STIR = 2;
 const WIPE = 3;
@@ -60,7 +67,6 @@ export default defineToy({
   shelfShape: 'round',
   surface: 'webgl',
   controls: [
-    { id: 'spin', type: 'toggle', label: 'Spin', default: true },
     {
       id: 'speed',
       type: 'range',
@@ -68,9 +74,10 @@ export default defineToy({
       min: -MAX_RPM,
       max: MAX_RPM,
       step: 1,
-      default: 10,
+      default: 0,
       unit: ' rpm',
-      help: 'Roll the wheel over the rim to adjust speed. The cyan arc shows actual speed. Left of centre reverses.',
+      springs: true,
+      help: 'A sprung lever. Push it to drive the plate and let go to let it run down. Left of centre turns it the other way. Roll the wheel over the rim for a shove, or grab the rim to brake. The cyan arc shows actual speed.',
     },
     {
       id: 'tool',
@@ -108,6 +115,20 @@ export default defineToy({
       help: 'Second stripe. In Ribbon, you can also right-click a swatch.',
     },
     {
+      id: 'paint',
+      type: 'select',
+      dropdown: true,
+      label: 'Paint',
+      default: 'gloss',
+      help: 'What the ink you pour or print is made of. Each paint keeps its own look as the colours run together. Neon glows under the black light.',
+      options: [
+        { value: 'gloss', label: 'Gloss' },
+        { value: 'neon', label: 'Neon' },
+        { value: 'metal', label: 'Metallic' },
+        { value: 'glitter', label: 'Glitter' },
+      ],
+    },
+    {
       id: 'size',
       type: 'range',
       label: 'Tip size',
@@ -134,12 +155,26 @@ export default defineToy({
       default: true,
       help: 'Slow currents fold the colours as the plate spins. Switch off for precise work.',
     },
+    {
+      id: 'dark',
+      type: 'toggle',
+      label: 'Black light',
+      default: false,
+      help: 'Turns the room lights off and a violet lamp on. Neon paint glows, white shows blue, and the rest goes dark.',
+    },
     { id: 'clear', type: 'action', label: 'Clean plate' },
   ],
   setup(ctx) {
     const { gl, params, pointer } = ctx;
     const film = createRenderPair(gl, { width: FILM, height: FILM, formats: ['rgba16f'] });
     const carried = createRenderTarget(gl, { width: FILM, height: FILM, formats: ['rgba16f'] });
+    // The kind of paint, beside the film and moved the same way. See passes.finish.
+    const coat = createRenderPair(gl, { width: FILM, height: FILM, formats: ['rgba16f'] });
+    const carriedCoat = createRenderTarget(gl, {
+      width: FILM,
+      height: FILM,
+      formats: ['rgba16f'],
+    });
     const velocity = createRenderPair(gl, { width: FLOW, height: FLOW, formats: ['rgba16f'] });
     const div = createRenderTarget(gl, { width: FLOW, height: FLOW, formats: ['r16f'] });
     const pressure = createRenderPair(gl, { width: FLOW, height: FLOW, formats: ['r16f'] });
@@ -149,6 +184,7 @@ export default defineToy({
     const project = createFullscreenShader(gl, passes.project);
     const carry = createFullscreenShader(gl, passes.carry);
     const paint = createFullscreenShader(gl, passes.paint);
+    const settle = createFullscreenShader(gl, passes.finish);
     const show = createFullscreenShader(gl, surface);
     const spray = createSpray(ctx);
     const torch = createTorch(ctx);
@@ -233,7 +269,10 @@ export default defineToy({
       return -1;
     };
 
-    const spin = (): number => (params.bool('spin') ? params.num('speed') / BASE_RPM : 0);
+    // The lever is a push and not a setting. The motor drives the plate up to
+    // the speed the lever asks for and never holds it back: a plate already
+    // turning faster that way runs on, and with the lever let go it runs down.
+    const lever = (): number => params.num('speed') / BASE_RPM;
     const tool = (): number => {
       switch (params.str('tool')) {
         case 'lay':
@@ -258,11 +297,13 @@ export default defineToy({
       }
     };
     const tip = (): number => params.num('size') / 400;
-    let previousSpin = spin();
-    let powered = params.bool('spin');
-    let target = previousSpin;
+    let target = lever();
     let motor = target;
     let shaft = target;
+    let previousSpin = shaft;
+    // The speed a laid chain took from the plate when it held it still. The
+    // plate is given it back once the chain is pulled out.
+    let parked = 0;
     let response = 0;
     let gripping = false;
     let strokeSize = tip();
@@ -271,6 +312,21 @@ export default defineToy({
     let marbling = false;
     let phase = 0;
     let hasInk = true;
+    // Whether any paint on the plate is other than gloss. Until one is, the
+    // layer that says so is neither moved nor read.
+    let coated = false;
+    const kind = (): [number, number, number] => {
+      switch (params.str('paint')) {
+        case 'metal':
+          return [1, 0, 0];
+        case 'glitter':
+          return [0, 1, 0];
+        case 'neon':
+          return [0, 0, 1];
+        default:
+          return [0, 0, 0];
+      }
+    };
 
     // The metal band is outside the paint, so even a pour right at the
     // edge can fly off. Once caught, the hand owns the rim until release.
@@ -280,19 +336,14 @@ export default defineToy({
     };
 
     const drive = (dt: number): number => {
-      const requested = spin();
-      const on = params.bool('spin');
+      const requested = lever();
       const step = (BASE_RPM * TAU * dt) / 60;
-      if (target !== requested || on !== powered) {
-        // Power off lets the heavy plate run down. Small slider nudges
-        // should track the hand much faster than a full reversal.
+      if (target !== requested) {
+        // Small nudges of the lever should track the hand much faster
+        // than a full reversal.
         const distance = Math.abs(requested - shaft);
-        response = !on ? 4.6 : !powered ? 7.5 : Math.max(6, 34 / (1 + 2 * distance));
+        response = Math.max(6, 34 / (1 + 2 * distance));
         target = requested;
-        powered = on;
-        // A new command can arrive mid-ramp. Keep the current plate speed
-        // but drop any remaining push that would carry it past the target.
-        motor = clamp(motor, Math.min(shaft, target), Math.max(shaft, target));
       }
       if (pointer.pressed) {
         gripping =
@@ -316,7 +367,7 @@ export default defineToy({
         turn = arc;
         const rate = clamp(arc / step, -6, 6);
         motor = shaft = damp(shaft, rate, 27, dt);
-        response = powered ? 3.4 : 1.7;
+        parked = 0;
         return rate;
       }
       // Keep the laid loop within reach until a hand pulls it out.
@@ -325,16 +376,37 @@ export default defineToy({
         (drag.count > 0 ||
           (pointer.pressed && Math.hypot(pointer.pressX - fit.x, pointer.pressY - fit.y) < radius))
       ) {
+        if (shaft !== 0) parked = shaft;
         motor = shaft = turn = 0;
         response = 7.5;
         return 0;
       }
-      // The plate follows the motor, which itself takes time to respond.
-      // Two stages ease into the change as well as out of it, without
-      // restarting a timer on every sample of a slider drag.
-      motor = damp(motor, target, response, dt);
-      shaft = damp(shaft, motor, response, dt);
-      if (Math.abs(shaft - target) < 0.002) shaft = motor = target;
+      // The lever, or with nobody at it the speed a laid chain is owed.
+      if (target !== 0) parked = 0;
+      const ask = target || parked;
+      const pushing = ask !== 0 && (ask * shaft < 0 || Math.abs(ask) >= Math.abs(shaft));
+      if (pushing) {
+        // The plate follows the motor, which itself takes time to respond.
+        // Two stages ease into the change as well as out of it, without
+        // restarting a timer on every sample of a lever drag. A command
+        // can arrive mid-ramp: keep the plate's speed, and drop any push
+        // left over that would carry it past the target.
+        motor = clamp(motor, Math.min(shaft, ask), Math.max(shaft, ask));
+        motor = damp(motor, ask, response, dt);
+        shaft = damp(shaft, motor, response, dt);
+        if (Math.abs(shaft - ask) < 0.002) {
+          shaft = motor = ask;
+          parked = 0;
+        }
+      } else {
+        // Nothing is pushing, so the plate runs down. This is also where
+        // the lever is on its way back to the middle: it asks for less
+        // than the plate has, and a motor that obeyed would brake.
+        shaft = damp(shaft, 0, COAST, dt);
+        shaft -= Math.sign(shaft) * Math.min(Math.abs(shaft), RUB * dt);
+        motor = shaft;
+        parked = 0;
+      }
       turn = shaft * step;
       return shaft;
     };
@@ -353,11 +425,14 @@ export default defineToy({
     const wheel = (): void => {
       if (!pointer.notches) return;
       if (pointer.inside && !pointer.down && onRim(pointer.x, pointer.y)) {
-        const speed = params.num('speed');
-        const next = clamp(speed - pointer.notches, -MAX_RPM, MAX_RPM);
-        if (next !== speed) {
-          params.set('speed', next);
-          knobClick(next > speed);
+        // A shove on the rim itself, for a hand that is busy with the
+        // paint and cannot be at the lever as well.
+        const most = MAX_RPM / BASE_RPM;
+        const next = clamp(shaft - pointer.notches * SHOVE, -most, most);
+        if (next !== shaft) {
+          knobClick(next > shaft);
+          motor = shaft = next;
+          parked = 0;
         }
         return;
       }
@@ -509,6 +584,8 @@ export default defineToy({
     params.onAction('clear', () => {
       still();
       clear(film.from);
+      clear(coat.from);
+      coated = false;
       hasInk = false;
       marbling = false;
       spray.clear();
@@ -570,14 +647,24 @@ export default defineToy({
       if (toolDown === TILT || tiltX || tiltY) incline(flow, dt);
       if (moving > 0 || marbling) drift(speed, flow, speed === 0 && !gripping ? 0 : slip);
       spray.update(film.from, velocity.from, before, turn, moving > 0 && flow > 0, tiltX, tiltY);
-      if (moving > 0 || marbling || (toolDown && toolDown !== WIPE && toolDown !== TORCH))
-        advanceFilm(flow);
+      // Fresh ink comes from the spout, from a laid chain and from the sponge.
+      const fresh = Boolean(dab) || toolDown === LAY;
+      if (!coated && (toolDown === POUR || fresh) && params.str('paint') !== 'gloss') {
+        coated = true;
+        // Measure the paint already down before any more is added, or the
+        // sponge and the chain would take all of it for their own.
+        settleCoat(false, false);
+      }
+      const advanced =
+        moving > 0 || marbling || (toolDown !== 0 && toolDown !== WIPE && toolDown !== TORCH);
+      if (advanced) advanceFilm(flow);
       if (toolDown === LAY || toolDown === CHAIN) drag.transfer(film.from);
       if (toolDown === WIPE) {
         wiper.sweep(film.from, fit, radius, before, turn, x0, y0, x1, y1);
       }
       if (dab) wiper.dab(film.from, fit, radius, angle);
       torch.update(film.from, dt, toolDown === TORCH, tip(), x0, y0, x1, y1);
+      if (coated && (advanced || toolDown !== 0 || dab)) settleCoat(advanced, fresh);
       if (moving > 0) {
         moving -= dt;
         if (moving <= 0) still();
@@ -607,12 +694,39 @@ export default defineToy({
       film.swap();
     };
 
+    // After the film has moved and the tools have been at it, so that the
+    // kinds are brought into line with the paint as it now lies.
+    const settleCoat = (advanced: boolean, fresh: boolean): void => {
+      if (advanced) {
+        begin(carry, carriedCoat);
+        read(carry, 'film', 0, coat.from);
+        read(carry, 'velocity', 1, velocity.from);
+        gl.uniform2f(carry.uniform('tilt'), tiltX, tiltY);
+        carry.draw();
+      }
+      begin(settle, coat.to);
+      read(settle, 'coat', 0, coat.from);
+      read(settle, 'velocity', 1, velocity.from);
+      read(settle, 'carriedCoat', 2, carriedCoat);
+      read(settle, 'film', 3, film.from);
+      hand(settle);
+      gl.uniform2f(settle.uniform('tilt'), tiltX, tiltY);
+      gl.uniform1i(settle.uniform('moved'), Number(advanced));
+      gl.uniform1i(settle.uniform('fresh'), Number(fresh));
+      gl.uniform3f(settle.uniform('kind'), ...kind());
+      settle.draw();
+      coat.swap();
+    };
+
     const draw = (alpha: number, photo: boolean): void => {
       const w = photo ? PHOTO : ctx.width;
       const h = photo ? PHOTO : ctx.height;
       const a = angle - (1 - alpha) * turn;
       show.use(w, h);
       read(show, 'film', 0, film.from);
+      read(show, 'coat', 2, coat.from);
+      gl.uniform1i(show.uniform('coated'), Number(coated));
+      gl.uniform1i(show.uniform('dark'), Number(params.bool('dark')));
       gl.uniform1i(show.uniform('picture'), Number(photo));
       gl.uniform2f(show.uniform('resolution'), w, h);
       gl.uniform2f(show.uniform('turn'), Math.cos(a), Math.sin(a));
@@ -722,6 +836,9 @@ export default defineToy({
       for (const resource of [
         film,
         carried,
+        coat,
+        carriedCoat,
+        settle,
         velocity,
         pressure,
         div,

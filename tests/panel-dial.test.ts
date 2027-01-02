@@ -168,3 +168,39 @@ describe('the wheel over a panel dial that is being held', () => {
     expect(value()).toBe(0.25);
   });
 });
+
+describe('a sprung slider under two fingers', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('springs back only when the finger that holds it lifts', () => {
+    stubPanel();
+    const heard = new Map<string, (event: unknown) => void>();
+    let frames = 0;
+    vi.stubGlobal('window', {
+      addEventListener: (type: string, handler: (event: unknown) => void) =>
+        heard.set(type, handler),
+      removeEventListener: (type: string) => heard.delete(type),
+      setTimeout: () => 0,
+      clearTimeout: () => {},
+    });
+    vi.stubGlobal('requestAnimationFrame', () => ++frames);
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    const params = createParamStore([
+      { id: 'speed', type: 'range', label: 'Speed', min: -10, max: 10, default: 0, springs: true },
+    ]);
+    const panel = createPanel(params, {
+      accent: '#fff',
+      intro: '',
+      style: 'column',
+      onStyle: () => {},
+    });
+    const lever = find(panel as unknown as Fake, 'Speed')!;
+    lever.listeners.get('pointerdown')!({ pointerId: 1 });
+    heard.get('pointerup')!({ pointerId: 2 });
+    heard.get('pointercancel')!({ pointerId: 2 });
+    expect(frames).toBe(0);
+    heard.get('pointerup')!({ pointerId: 1 });
+    expect(frames).toBe(1);
+    expect(heard.size).toBe(0);
+  });
+});

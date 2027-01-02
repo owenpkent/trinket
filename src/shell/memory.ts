@@ -96,6 +96,8 @@ export function forgetToy(toyId: string): void {
 function accept(control: Control, value: unknown): ParamValue | undefined {
   switch (control.type) {
     case 'range':
+      // A sprung range is wherever it is being held, and nobody is holding it yet.
+      if (control.springs) return undefined;
       if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
       return snapToStep(control, value);
     case 'toggle':
@@ -140,6 +142,7 @@ export function rememberSettings(toyId: string, params: ParamStore): void {
   params.subscribe((id, value) => {
     const control = params.controls.find((each) => each.id === id);
     if (!control || control.type === 'action') return;
+    if (control.type === 'range' && control.springs) return;
     write(settingsOf(toyId) + id, value === control.default ? '' : JSON.stringify(value));
   });
 }
