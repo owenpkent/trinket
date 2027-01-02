@@ -1,4 +1,4 @@
-import { audio, setVolume } from '@sdk';
+import { audio, audioOut, setVolume } from '@sdk';
 
 /**
  * The slap of paint on a wall: noise through a filter that closes, over a
@@ -27,7 +27,7 @@ export function createSplatSound(): SplatSound {
       out = ac.createGain();
       out.gain.value = volume * volume;
       last = volume;
-      out.connect(ac.destination);
+      out.connect(audioOut(ac));
       noise = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.5), ac.sampleRate);
       const data = noise.getChannelData(0);
       // The same hiss every time, so that a throw sounds as it did the last time.

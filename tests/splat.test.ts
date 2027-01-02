@@ -13,8 +13,10 @@ import {
   fall,
   frame,
   makeSplat,
+  onThingAt,
   smear,
   squash,
+  thingMask,
   type ThrowKind,
 } from '../src/toys/splat/throw';
 import { runToy } from './toy-harness';
@@ -35,6 +37,24 @@ describe('the shape a throw leaves', () => {
           expect(r).toBeGreaterThanOrEqual(1.5);
           expect(Math.hypot(x, y) + r * REACH).toBeLessThanOrEqual(shape.reach + 1e-3);
         }
+      }
+    }
+  });
+
+  it('sends the fingers of a balloon every way, however large it is', () => {
+    // The two sizes the toy throws: a tap, and a full charge at the largest Size.
+    for (const r of [71.7, 211.68]) {
+      for (let seed = 1; seed <= 200; seed++) {
+        const shape = createSplat();
+        makeSplat(createRng(seed), shape, 'balloon', r, 1, 0, 0);
+        const eighths = new Set<number>();
+        for (let i = 0; i < shape.count; i++) {
+          const [x, y, , free] = shape.blobs.subarray(i * 4, i * 4 + 4);
+          // Loose drops scatter all round on their own and would hide a missing arm.
+          if (free || Math.hypot(x, y) < r * 1.1) continue;
+          eighths.add(Math.floor((Math.atan2(y, x) / (Math.PI * 2) + 1) * 8) % 8);
+        }
+        expect(eighths.size).toBe(8);
       }
     }
   });
@@ -87,6 +107,21 @@ describe('a throw', () => {
     // However hard, it lands in the scene if it was let go in the middle of it.
     expect(carry(1e6)).toBeLessThan(Math.min(SCENE_W, SCENE_H) / 2);
     expect(smear(1e6)).toBe(1);
+  });
+});
+
+describe('what a throw hit', () => {
+  it('is told apart on the two sides of an outline, however close', () => {
+    // The top of the ball at x 840 is near row 435: wall above it, thing below.
+    const matter = new Float32Array(SCENE_W * SCENE_H * 4);
+    for (let y = 435; y < SCENE_H; y++) matter[(y * SCENE_W + 840) * 4 + 1] = 1;
+    const mask = new Uint8Array(SCENE_W * SCENE_H);
+    thingMask(matter, mask);
+    expect(onThingAt(mask, 840, 433)).toBe(false);
+    expect(onThingAt(mask, 840, 437)).toBe(true);
+    // A throw may be centred off the scene.
+    expect(onThingAt(mask, 840, SCENE_H + 50)).toBe(true);
+    expect(onThingAt(mask, -50, -50)).toBe(false);
   });
 });
 

@@ -51,6 +51,21 @@ export const createSplat = (): Splat => ({
   body: 0,
 });
 
+/**
+ * Which scene pixels are the thing, from the matter texture read back at full
+ * size. The coarse field the runs use cannot say: one of its cells can lie
+ * across an outline, and a splat has to pick the side it was thrown at.
+ */
+export function thingMask(matter: Float32Array, mask: Uint8Array): void {
+  for (let i = 0; i < mask.length; i++) mask[i] = matter[i * 4 + 1] > 0.75 ? 1 : 0;
+}
+
+/** Whether the thing is at this place in the scene. A place off the edge reads as the edge. */
+export function onThingAt(mask: Uint8Array, x: number, y: number): boolean {
+  const column = clamp(Math.floor(x), 0, SCENE_W - 1);
+  return mask[clamp(Math.floor(y), 0, SCENE_H - 1) * SCENE_W + column] === 1;
+}
+
 /** Seconds from the hand to the wall. */
 export const FLIGHT = 0.24;
 
@@ -113,21 +128,46 @@ export function makeSplat(
   };
   /**
    * A finger of paint from the body outward. `loose` above 0 opens gaps
-   * towards the tip, until it is a line of drops.
+   * towards the tip, until it is a line of drops. It takes no more than
+   * `slots` blobs: one that would need more has fewer, set farther apart, so
+   * that the fingers after it still get theirs.
    */
-  const finger = (angle: number, length: number, thick: number, loose: number): void => {
+  const finger = (
+    angle: number,
+    length: number,
+    thick: number,
+    loose: number,
+    slots: number,
+  ): void => {
     const from = r * 0.7;
     const to = r + length;
+    const step = (distance: number, radius: number): number => {
+      const along = (distance - from) / (to - from);
+      return Math.max(1.5, radius) * (1.15 + loose * along * along);
+    };
+    let need = 1; // the tip
+    for (let d = from, size = thick; d < to; d += step(d, size), size *= 0.87) need++;
     let distance = from;
     let radius = thick;
-    while (distance < to) {
-      polar(angle, distance, radius, false);
-      const along = (distance - from) / (to - from);
-      distance += Math.max(1.5, radius) * (1.15 + loose * along * along);
-      radius *= 0.87;
+    if (need <= slots) {
+      while (distance < to) {
+        polar(angle, distance, radius, false);
+        distance += step(distance, radius);
+        radius *= 0.87;
+      }
+    } else {
+      const gap = (to - from) / (slots - 1);
+      // Fat enough to stay joined across the wider gap, within reason.
+      const wide = clamp(gap / 2, thick, thick * 1.5);
+      for (let i = 0; i < slots - 1; i++) {
+        radius = wide * (1 - (0.4 * Math.min(1, loose) * i) / (slots - 1));
+        polar(angle, from + gap * i, radius, false);
+      }
     }
     polar(angle, to + radius * 0.4, thick * rng.range(0.7, 1.15), false);
   };
+  /** An even part of the blobs not yet used, for each of the fingers still to come. */
+  const share = (left: number): number => Math.floor((MAX_BLOBS - splat.count) / left);
 
   if (kind === 'spatter') {
     splat.body = 0;
@@ -157,7 +197,7 @@ export function makeSplat(
     for (let i = 0; i < 8; i++) {
       const angle = aim();
       const length = r * (0.3 + 0.9 * rng.next() ** 2) * (1 + 1.4 * stretch * ahead(angle));
-      finger(angle, length + r * 0.4, r * rng.range(0.14, 0.22), 0);
+      finger(angle, length + r * 0.4, r * rng.range(0.14, 0.22), 0, share(8 - i));
     }
     return;
   }
@@ -185,7 +225,7 @@ export function makeSplat(
     const reach = burst ? 0.5 + 1.5 * rng.next() : 0.25 + rng.next() ** 2;
     const length = r * reach * (1 + 1.8 * stretch * ahead(angle));
     const thick = r * (burst ? rng.range(0.09, 0.15) : rng.range(0.13, 0.22));
-    finger(angle, length, thick, burst ? 2.4 : 0);
+    finger(angle, length, thick, burst ? 2.4 : 0, share(fingers - i));
   }
 }
 

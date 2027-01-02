@@ -23,8 +23,10 @@ import {
   fall,
   frame,
   makeSplat,
+  onThingAt,
   smear,
   squash,
+  thingMask,
   type ThrowKind,
 } from './throw';
 import dabVertex from './dab.vert?raw';
@@ -230,7 +232,9 @@ export default defineToy({
       (clamp(Math.floor(y / CELL), 0, GRID_H - 1) * GRID_W +
         clamp(Math.floor(x / CELL), 0, GRID_W - 1)) *
       4;
-    const onThing = (at: number): boolean => field[at + 2] > 0.75;
+    /** The same question of the thing, to the pixel. */
+    const mask = new Uint8Array(SCENE_W * SCENE_H);
+    const onThing = (x: number, y: number): boolean => onThingAt(mask, x, y);
     const onTable = (at: number): boolean => field[at + 2] > 0.25;
 
     const shots = new Float32Array(MAX_SHOTS * SHOT);
@@ -261,6 +265,12 @@ export default defineToy({
       gl.uniform1i(sceneShader.uniform('uThing'), Math.max(0, THINGS.indexOf(thing)));
       gl.uniform1i(sceneShader.uniform('uWall'), Math.max(0, WALLS.indexOf(wall)));
       sceneShader.draw();
+      // Large, and wanted only here: made when the scene is, and let go.
+      const matter = new Float32Array(SCENE_W * SCENE_H * 4);
+      gl.readBuffer(gl.COLOR_ATTACHMENT2);
+      gl.readPixels(0, 0, SCENE_W, SCENE_H, gl.RGBA, gl.FLOAT, matter);
+      gl.readBuffer(gl.COLOR_ATTACHMENT0);
+      thingMask(matter, mask);
       // A small window shows the scene smaller than it was drawn.
       for (let i = 0; i < scene.textures.length; i++) {
         bindTexture(0, scene.textures[i]);
@@ -379,7 +389,7 @@ export default defineToy({
       gl.uniform1i(splatShader.uniform('uCount'), splat.count);
       gl.uniform2f(splatShader.uniform('uCentre'), x, y);
       gl.uniform3fv(splatShader.uniform('uSquash'), squashed);
-      gl.uniform1f(splatShader.uniform('uOnThing'), Number(onThing(at)));
+      gl.uniform1f(splatShader.uniform('uOnThing'), Number(onThing(x, y)));
       gl.uniform3f(splatShader.uniform('uInk'), red, green, blue);
       gl.uniform3f(
         splatShader.uniform('uFinish'),
@@ -459,8 +469,7 @@ export default defineToy({
         const width = clamp(r * rng.range(0.035, 0.075), 1.8, 7);
         const wait = rng.range(0.05, 1.7);
         const wander = rng.next() * 6.283;
-        const from = cell(fromX, fromY);
-        if (onThing(from) !== onThing(at)) continue;
+        if (onThing(fromX, fromY) !== onThing(x, y)) continue;
         const o = runCount++ * RUN;
         runs[o] = fromX;
         runs[o + 1] = fromY;
@@ -472,7 +481,7 @@ export default defineToy({
         runs[o + 7] = green;
         runs[o + 8] = blue;
         runs[o + 9] = finish;
-        runs[o + 10] = Number(onThing(at));
+        runs[o + 10] = Number(onThing(x, y));
         runs[o + 11] = wander;
       }
     };
@@ -567,7 +576,7 @@ export default defineToy({
           if (toX < 0 || toX >= SCENE_W || toY < 0 || toY >= SCENE_H) {
             done = true;
             bead = false;
-          } else if (onThing(next) !== runs[o + 10] > 0.5 || onTable(next) !== onTable(at)) {
+          } else if (onThing(toX, toY) !== runs[o + 10] > 0.5 || onTable(next) !== onTable(at)) {
             // The edge of what it was on, or the foot of the wall: it goes no farther.
             done = true;
           } else {
