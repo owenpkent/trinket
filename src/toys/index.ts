@@ -2,6 +2,7 @@ import { registerToy } from '@sdk';
 
 import antFarm from './ant-farm';
 import aquarium from './aquarium';
+import bonsai from './bonsai';
 import bubbleWrap from './bubble-wrap';
 import clouds from './clouds';
 import drawingGears from './drawing-gears';
@@ -18,6 +19,7 @@ import murmuration from './murmuration';
 import newtonsCradle from './newtons-cradle';
 import poi from './poi';
 import ripplePool from './ripple-pool';
+import spinArt from './spin-art';
 import spinner from './spinner';
 import swirl from './swirl';
 import sandTable from './sand-table';
@@ -44,11 +46,13 @@ for (const toy of [
   sandTable,
   hourglasses,
   drawingGears,
+  spinArt,
   kaleidoscope,
   tessellation,
   liquidLight,
   antFarm,
   aquarium,
+  bonsai,
   clouds,
   murmuration,
   growingMaze,

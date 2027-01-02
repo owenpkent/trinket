@@ -40,6 +40,7 @@
     "test:watch": "vitest",
     "tauri": "tauri",
     "icon": "node scripts/make-icon.mjs && tauri icon assets/icon.png",
+    "android:icon": "node scripts/make-android-icon.mjs && node scripts/make-social.mjs --play",
     "social": "node scripts/make-social.mjs",
     "desktop": "tauri dev",
     "desktop:build": "tauri build",
@@ -55,11 +56,11 @@
     "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
-    "globals": "^17.15.0",
+    "globals": "^17.15.1",
     "prettier": "^3.10.3",
     "typescript": "^5.9.3",
-    "typescript-eslint": "^8.76.0",
-    "vite": "^8.4.4",
+    "typescript-eslint": "^8.79.0",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   },
   "dependencies": {
