@@ -969,6 +969,25 @@ describe('Spin Art', () => {
     });
   }
 
+  // The layer of kinds starts empty. It has to learn how thick the paint
+  // already is before fresh ink lands, or all of it passes for the fresh kind.
+  it('measures the paint already on the plate before the first special print', () => {
+    const run = runToy(spinArt, { tool: 'sponge', paint: 'neon', marble: false });
+    run.event('down', 700, 390, 1);
+    run.tick(2);
+    run.event('up', 700, 390, 0);
+    let printed = '';
+    for (let i = 0; i < 40 && !printed; i++) {
+      const frame = run.drawing();
+      if (frame.includes('uniform1i(fresh,1.0000)')) printed = frame;
+    }
+    const measured = printed.indexOf('uniform1i(fresh,0.0000)');
+    const dab = printed.indexOf('uniform1f(soak,');
+    expect(measured).toBeGreaterThanOrEqual(0);
+    expect(dab).toBeGreaterThan(measured);
+    expect(printed.indexOf('uniform1i(fresh,1.0000)')).toBeGreaterThan(dab);
+  });
+
   it('shows the plate under the black light, in the saved picture too', () => {
     const run = runToy(spinArt);
     expect(run.drawing()).toContain('uniform1i(dark,0.0000)');
