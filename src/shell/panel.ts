@@ -328,11 +328,17 @@ function buildSlider(
     // Held by the pointer or by a key, and when it was last let go.
     let held = false;
     let letGoAt = -Infinity;
+    // The finger or button on it. Another one lifting somewhere else is not a release.
+    let owner: number | undefined;
+    const lift = (event: PointerEvent): void => {
+      if (event.pointerId === owner) letGo();
+    };
     const letGo = (): void => {
       if (!held) return;
       held = false;
-      window.removeEventListener('pointerup', letGo);
-      window.removeEventListener('pointercancel', letGo);
+      owner = undefined;
+      window.removeEventListener('pointerup', lift);
+      window.removeEventListener('pointercancel', lift);
       letGoAt = performance.now();
       spring.letGo();
     };
@@ -340,11 +346,12 @@ function buildSlider(
       held = true;
       spring.hold();
     };
-    input.addEventListener('pointerdown', () => {
+    input.addEventListener('pointerdown', (event) => {
+      owner = event.pointerId;
       hold();
       // The button may come up anywhere, and only the window is sure to hear it.
-      window.addEventListener('pointerup', letGo);
-      window.addEventListener('pointercancel', letGo);
+      window.addEventListener('pointerup', lift);
+      window.addEventListener('pointercancel', lift);
     });
     // A key held down pushes further with each repeat, and is let go like a hand.
     input.addEventListener('keydown', hold);

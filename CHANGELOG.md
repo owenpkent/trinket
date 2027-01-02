@@ -8,6 +8,33 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Record**: a button in the bar of every toy films it. Click it, play,
+  and click it again: the video is saved with your other downloads, as an
+  MP4 where the browser can make one and a WebM where it cannot. It shows
+  the toy alone, without the bar, the controls or the buttons, at 30 frames
+  a second, with the toy's sound as it is heard: what the speaker in the bar
+  silences is silent in the video too. A recording stops and saves itself after two
+  minutes, when the toy changes size (the window, or Hide controls) and when
+  you go back to the shelf, and it waits while the window is hidden. Reload
+  or close the page while it records and the browser asks first, since that
+  would lose the video. A canvas of an odd width or height is recorded
+  one pixel smaller, at an even size: given an odd one, a graphics card's
+  encoder drops the first frames, up to 0.8 seconds of them, and the picture
+  then runs that far ahead of the sound. If the sound will not start within a second the
+  video is made without it, and the toy stays quiet until it is done, so
+  that the video is still what was heard. The
+  Android app does not have the button yet, since it can keep a picture but
+  not a video. Neither does the desktop app, whose window closes without
+  asking and would take a recording with it, nor an upright phone, whose bar
+  has no room.
+- **`audioOut(ac)`** in the SDK: where a toy's sound goes. It is what the
+  speaker in the bar silences and what a video listens to.
+- **A way to the privacy page from the shelf.** The footer has a **Privacy**
+  link, and on a phone, where there is no footer, the header has it. In the
+  Android app it opens the copy inside the package, as Google Play asks. The
+  page now says who to write to and how to erase what Trinket remembers on
+  Android, on the website and in the desktop app on Windows. Its link back
+  goes to the shelf, and leaves nothing extra for Back to go through.
 - **Sprung ranges.** A range control marked `springs: true` goes back to its
   default when it is let go, and is never remembered between launches.
 - **A dropdown beside its name.** In the side panel a select marked
@@ -348,6 +375,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- A toy connects its sound to `audioOut(ac)` and no longer to
+  `ac.destination`, which a video cannot hear. Bubble Wrap, Newton's Cradle,
+  Marble Maze and the click of a knob have been moved over, and a test fails
+  if a toy goes straight to the speakers.
 - **License**: Trinket is now under the Apache License 2.0 instead of MIT. It is
   as free to use as before. The new `NOTICE` file carries the credit, and anyone
   passing on Trinket or something built from it has to keep that credit with it.

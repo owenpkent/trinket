@@ -3,5 +3,5 @@
     <string name="app_name">Trinket</string>
     <string name="picture_saved">Saved to Pictures/Trinket</string>
     <string name="picture_failed">The picture could not be saved</string>
-    <string name="link_failed">There is no browser to open that in</string>
+    <string name="link_failed">Nothing on this phone can open that</string>
 </resources>

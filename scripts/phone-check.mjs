@@ -238,6 +238,21 @@ async function openPhone(toy, [width, height], storage = 'works') {
       await to('Page.reload');
       await sleep(1500);
     },
+    /** An address typed in: nothing sent the reader there. */
+    async visit(address) {
+      await to('Page.navigate', { url: `${SITE}/${address}` });
+      await sleep(1500);
+    },
+    /** The page and the hash, without the site. */
+    where: () => evaluate("location.pathname.split('/').pop() + location.hash"),
+    /** How many pages Back has behind it in this tab. */
+    behind: async () => (await to('Page.getNavigationHistory')).currentIndex,
+    /** The system's Back. */
+    async back() {
+      const { currentIndex, entries } = await to('Page.getNavigationHistory');
+      await to('Page.navigateToHistoryEntry', { entryId: entries[currentIndex - 1].id });
+      await sleep(1500);
+    },
     close: () => send('Target.closeTarget', { targetId }),
   };
 }
@@ -490,6 +505,72 @@ const checks = {
       expect(`storage ${storage}: turned over and back`, await phone.panel(), 'bar');
       await phone.close();
     }
+  },
+
+  // Google Play asks that the privacy page can be reached from inside the app,
+  // and the app is this site. On a phone Back is a button: a visit to the page
+  // must not leave it anything extra to go through.
+  async 'the privacy page is a tap from the shelf, and a tap back to it'() {
+    for (const screen of [UPRIGHT, SIDEWAYS]) {
+      const phone = await openPhone('', screen);
+      const name = `${screen[0]} wide`;
+      const behind = await phone.behind();
+      for (const trip of ['first', 'second']) {
+        await phone.tapOn('.shelf-privacy');
+        await sleep(1000);
+        expect(
+          `${name}, ${trip} visit: Privacy opens the page`,
+          await phone.where(),
+          'privacy.html',
+        );
+        await phone.tapOn('a.back');
+        await sleep(1000);
+        expect(
+          `${name}, ${trip} visit: Back to Trinket is the shelf`,
+          [await phone.where(), await phone.evaluate("!!document.querySelector('.shelf-header')")],
+          ['#/', true],
+        );
+      }
+      expect(`${name}: and Back has no more behind it than before`, await phone.behind(), behind);
+      await phone.back();
+      expect(
+        `${name}: so one Back leaves Trinket`,
+        await phone.evaluate('location.href'),
+        'about:blank',
+      );
+      await phone.close();
+    }
+  },
+
+  // A launch with no hash opens the toy last played. Back to Trinket says the
+  // shelf, and means it.
+  async 'the privacy page goes back to the shelf, whatever toy is remembered'() {
+    const typed = await openPhone('bubble-wrap', UPRIGHT);
+    await typed.visit('privacy.html');
+    await typed.tapOn('a.back');
+    await sleep(1000);
+    expect(
+      'typed in, with a toy remembered',
+      [await typed.where(), await typed.evaluate("!!document.querySelector('.shelf-header')")],
+      ['index.html#/', true],
+    );
+    await typed.close();
+
+    // The shelf at an address with no hash, as a first launch has it, and a
+    // toy opened in another tab while the page is being read.
+    const phone = await openPhone('', UPRIGHT);
+    await phone.evaluate("history.replaceState(null, '', location.pathname)");
+    await phone.tapOn('.shelf-privacy');
+    await sleep(1000);
+    await phone.evaluate("localStorage.setItem('trinket:last-toy', 'bubble-wrap')");
+    await phone.tapOn('a.back');
+    await sleep(1000);
+    expect(
+      'from a shelf with no hash, and a toy opened elsewhere since',
+      [await phone.where(), await phone.evaluate("!!document.querySelector('.shelf-header')")],
+      ['#/', true],
+    );
+    await phone.close();
   },
 };
 

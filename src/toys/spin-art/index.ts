@@ -658,6 +658,14 @@ export default defineToy({
       if (toolDown === TILT || tiltX || tiltY) incline(flow, dt);
       if (moving > 0 || marbling) drift(speed, flow, speed === 0 && !gripping ? 0 : slip);
       spray.update(film.from, velocity.from, before, turn, moving > 0 && flow > 0, tiltX, tiltY);
+      // Fresh ink comes from the spout, from a laid chain and from the sponge.
+      const fresh = Boolean(dab) || toolDown === LAY;
+      if (!coated && (toolDown === POUR || fresh) && params.str('paint') !== 'gloss') {
+        coated = true;
+        // Measure the paint already down before any more is added, or the
+        // sponge and the chain would take all of it for their own.
+        settleCoat(false, false);
+      }
       const advanced =
         moving > 0 || marbling || (toolDown !== 0 && toolDown !== WIPE && toolDown !== TORCH);
       if (advanced) advanceFilm(flow);
@@ -667,9 +675,6 @@ export default defineToy({
       }
       if (dab) wiper.dab(film.from, fit, radius, angle);
       torch.update(film.from, dt, toolDown === TORCH, tip(), x0, y0, x1, y1);
-      // Fresh ink comes from the spout, from a laid chain and from the sponge.
-      const fresh = Boolean(dab) || toolDown === LAY;
-      if ((toolDown === POUR || fresh) && params.str('paint') !== 'gloss') coated = true;
       if (coated && (advanced || toolDown !== 0 || dab)) settleCoat(advanced, fresh);
       cleaner.update(dt, params.bool('cleaner'));
       if (moving > 0) {
