@@ -119,7 +119,8 @@ export async function startVideo({ canvas, toyId, onTime, onEnd }: VideoNeeds): 
   const kind = videoKind();
   if (!kind) throw new Error('This browser cannot record a video.');
 
-  const { width, height } = canvas;
+  let width = 0;
+  let height = 0;
   let stream: MediaStream | null = null;
   let sound: SoundTap | null = null;
   const letGo = (): void => {
@@ -157,6 +158,9 @@ export async function startVideo({ canvas, toyId, onTime, onEnd }: VideoNeeds): 
       return false;
     }
 
+    // Read now and not at the click: the window may have been resized while
+    // the sound was starting, and this is the size the video will be.
+    ({ width, height } = canvas);
     stream = canvas.captureStream(FRAMES);
     let slow: ReturnType<typeof setTimeout> | undefined;
     const sized = await Promise.race([
