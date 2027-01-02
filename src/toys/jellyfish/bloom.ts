@@ -90,6 +90,10 @@ export const silence = (): Heard => ({ level: 0, treble: 0, beat: false });
 const SILENCE: Heard = silence();
 /** How long a beat takes to cross the bloom, front to back, in seconds. */
 const BEAT_CROSSES = 0.14;
+/** Seconds in which the bottom of the glass comes up under a jelly put in below it. */
+export const RISE = 2;
+/** How far under the bottom one is put in, in bell radii from where the glass holds it. */
+const UNDER = 1.8;
 
 const shortest = (angle: number): number => angle - TAU * Math.round(angle / TAU);
 
@@ -193,8 +197,8 @@ export function createBloom(
   const due = each();
   const tint = new Uint8Array(MAX_JELLIES);
   const parked = new Uint8Array(MAX_JELLIES).fill(1);
-  /** Put in under the bottom and not yet up through it. The glass lets these in. */
-  const rising = new Uint8Array(MAX_JELLIES);
+  /** Seconds since each was put in, up to `RISE`. See `swim`. */
+  const inFor = new Float32Array(MAX_JELLIES).fill(RISE);
   const order = new Int32Array(MAX_JELLIES);
   const tentacleLength = new Float32Array(MAX_JELLIES * TENTACLES);
   const armLength = new Float32Array(MAX_JELLIES * ARMS);
@@ -315,7 +319,7 @@ export function createBloom(
   const place = (i: number, below: boolean): void => {
     size[i] = sizeOf(i);
     x[i] = homeX[i] * W + (below ? 0 : rng.range(-0.04, 0.04));
-    y[i] = below ? H + size[i] * 0.8 : homeY[i] * H + rng.range(-0.08, 0.08);
+    y[i] = below ? H + size[i] * (UNDER - 1) : homeY[i] * H + rng.range(-0.08, 0.08);
     px[i] = x[i];
     py[i] = y[i];
     vx[i] = 0;
@@ -333,7 +337,7 @@ export function createBloom(
     since[i] = 99;
     shown[i] = below ? 0 : 1;
     parked[i] = 0;
-    rising[i] = below ? 1 : 0;
+    inFor[i] = below ? 0 : RISE;
     // Collapsed on to the rim, and then let out behind it at their lengths.
     nx.fill(x[i], i * NODES, (i + 1) * NODES);
     ny.fill(y[i], i * NODES, (i + 1) * NODES);
@@ -402,9 +406,11 @@ export function createBloom(
     x[i] += vx[i] * dt;
     y[i] += vy[i] * dt;
     // A light held at the glass out-pulls the turn away from it, so the glass
-    // itself stops the bell. One still coming up from below is let through,
-    // until it is wholly in.
-    if (rising[i] && y[i] <= H - r) rising[i] = 0;
+    // itself stops the bell. One put in under the bottom is brought up by the
+    // glass too: its floor starts where the bell does and is in place after
+    // `RISE`, whatever the bell would sooner do, so none is ever left outside.
+    inFor[i] = Math.min(RISE, inFor[i] + dt);
+    const floor = H - r + UNDER * r * (1 - smoothstep(0, RISE, inFor[i]));
     const inside = clamp(x[i], r, W - r);
     if (inside !== x[i]) {
       x[i] = inside;
@@ -413,8 +419,8 @@ export function createBloom(
     if (y[i] < r) {
       y[i] = r;
       vy[i] = Math.max(0, vy[i]);
-    } else if (y[i] > H - r && !rising[i]) {
-      y[i] = H - r;
+    } else if (y[i] > floor) {
+      y[i] = floor;
       vy[i] = Math.min(0, vy[i]);
     }
 

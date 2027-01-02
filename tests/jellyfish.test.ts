@@ -7,6 +7,7 @@ import {
   MAX_JELLIES,
   MOTES,
   NODES,
+  RISE,
   SQUEEZE,
   TENTACLES,
   TENTACLE_NODES,
@@ -347,6 +348,24 @@ describe('the bloom', () => {
       }
       expect(out).toBeLessThan(1e-5);
     }
+  });
+
+  // A light at the bottom calls a new jelly down as hard as it swims up, so
+  // the glass brings it in: coming in is not left to the swimming.
+  it('brings a new jelly into the tank in two seconds, with a light held at the bottom', () => {
+    const bloom = bloomOf(7);
+    const hand = { light: 1, x: WIDE / 2, y: HIGH - 0.005 };
+    for (let n = 0; n < 60; n++) bloom.step(DT, hand, 1, 1);
+    bloom.setCount(8);
+    bloom.step(DT, hand, 1, 1);
+    expect(bloom.y[7]).toBeGreaterThan(HIGH);
+    for (let n = 0; n < RISE * 60 + 1; n++) bloom.step(DT, hand, 1, 1);
+    // In, and it stays in for as long as the light is held there.
+    for (let n = 0; n < 60 * 30; n++) {
+      bloom.step(DT, hand, 1, 1);
+      expect(bloom.y[7]).toBeLessThanOrEqual(HIGH - bloom.size[7] + 1e-5);
+    }
+    expect(bloom.shown[7]).toBeGreaterThan(0.99);
   });
 
   it('takes more jellies and fewer, each new one swimming up from below', () => {
