@@ -38,6 +38,12 @@ export interface RangeControl extends ControlBase {
   default: number;
   /** Optional unit suffix shown beside the readout, such as x or %. */
   unit?: string;
+  /**
+   * A lever held against a spring: it goes back to its default as soon as it
+   * is let go, and is never remembered anywhere else. The toy reads it as how
+   * hard it is being pushed now, not as a setting.
+   */
+  springs?: boolean;
 }
 
 export interface ToggleControl extends ControlBase {

@@ -10,6 +10,7 @@ import fallingSand from './falling-sand';
 import ferrofluid from './ferrofluid';
 import growingMaze from './growing-maze';
 import hourglasses from './hourglasses';
+import hyperflake from './hyperflake';
 import kaleidoscope from './kaleidoscope';
 import lavaLamp from './lava-lamp';
 import liquidLight from './liquid-light';
@@ -17,6 +18,7 @@ import marbleMaze from './marble-maze';
 import mazePage from './maze-page';
 import murmuration from './murmuration';
 import newtonsCradle from './newtons-cradle';
+import poi from './poi';
 import ripplePool from './ripple-pool';
 import spinArt from './spin-art';
 import splat from './splat';
@@ -41,6 +43,7 @@ for (const toy of [
   swirl,
   bubbleWrap,
   newtonsCradle,
+  poi,
   zenGarden,
   sandTable,
   hourglasses,
@@ -49,6 +52,7 @@ for (const toy of [
   splat,
   kaleidoscope,
   tessellation,
+  hyperflake,
   liquidLight,
   antFarm,
   aquarium,

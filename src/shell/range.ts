@@ -32,6 +32,27 @@ export function snapToStep(control: RangeControl, value: number): number {
   return Number((min + steps * step).toFixed(places));
 }
 
+/** How long a sprung range takes to go back, in milliseconds. Quick, and still seen to move. */
+export const SPRING_BACK = 220;
+/**
+ * How long one stays where a click, a key or a wheel notch put it before it
+ * starts back. Those have no letting go to wait for, and a push that was over
+ * in a frame would be no push at all.
+ */
+export const SPRING_HOLD = 260;
+
+/**
+ * Where a sprung range is on its way back to its default from `from`, `share`
+ * of the way through the return, 0 to 1. Fast off the mark and slow to land,
+ * and always on a step.
+ */
+export function springBack(control: RangeControl, from: number, share: number): number {
+  const home = snapToStep(control, control.default);
+  if (!(share < 1)) return home;
+  const eased = 1 - (1 - Math.max(0, share)) ** 3;
+  return snapToStep(control, from + (home - from) * eased);
+}
+
 /** The most positions a dial has, unless it counts things. More is a rattle, and not a choice. */
 const MOST_MARKS = 11;
 /** The most it has when it does count things, one by one: none of those can be left out. */

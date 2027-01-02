@@ -308,6 +308,13 @@ value that no longer fits is dropped, or for a range moved to the nearest step
 between `min` and `max`. Renaming a control's `id` loses what people had set.
 State you keep outside `controls` is not remembered.
 
+Give a range `springs: true` to make it a lever held against a spring. It goes
+back to its `default` as soon as it is let go, and the shell never remembers
+it. A click, a key or a wheel notch on it is a short push that lets itself go.
+Read it in `update` as how hard the toy is being pushed now, and keep what the
+push has done (a speed, a position) in the toy. `spin-art` drives its plate
+this way: the lever is the motor, and the plate is a flywheel that runs down.
+
 ### Where the panel goes
 
 The panel sits beside the toy and never over it, in one of three styles: a column
@@ -316,6 +323,7 @@ for each toy with the switch on the panel, and the shell remembers it. Say which
 start with by `panel: 'column'`, `'bar'` or `'dials'` in the definition. The column
 is the default. It shows each option of a `select` as a button for one-click access.
 Set `dropdown: true` on a long `select` to keep the other controls within reach.
+In the side panel it then sits on one line with its label.
 Both docks always use a dropdown and suit a wide toy with few controls.
 
 Where there is no room for the style a toy starts with, the shell starts with
@@ -486,7 +494,9 @@ so there are no buffers or attributes to manage, and it caches uniform locations
 Shader compile errors throw with the driver's log attached, and the shell shows
 that message instead of a blank canvas. If you need your own vertex shader,
 `createProgram(gl, vertexSource, fragmentSource)` compiles and links with the same
-error reporting.
+error reporting. `hyperflake` is the worked example: it keeps its segments in one
+buffer, draws them all with a single `drawArraysInstanced`, and frees the buffer,
+the vertex array and the program in `dispose`.
 
 ### Simulating on the graphics chip
 

@@ -1112,6 +1112,19 @@ a {
   justify-content: space-between;
 }
 
+/* A long list kept to one dropdown sits beside its name, as a colour does,
+   so that a toy with two of them still fits the column without scrolling. */
+.panel-column .panel-row-dropdown {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.panel-column .panel-row-dropdown .panel-select {
+  height: 28px;
+}
+
 .panel-dock .panel-row {
   flex-direction: column-reverse;
   align-items: center;
@@ -1394,6 +1407,7 @@ a {
 
   .panel-button,
   .panel-select,
+  .panel-column .panel-row-dropdown .panel-select,
   .panel-slider,
   .panel-column .panel-button:not(.panel-switch > *),
   .panel-column .panel-slider {

@@ -16,6 +16,12 @@ function atSpeed(speed: number, flow: number): ToyRun {
   return runToy(spinArt, { flow }, undefined, new Map([['speed', speed]]));
 }
 
+// The plate as it turns with the lever held a little way over. The lever
+// springs back in the panel, and there is no panel here to let go of it.
+function turning(settings: Record<string, number | string | boolean> = {}): ToyRun {
+  return runToy(spinArt, settings, undefined, new Map([['speed', 10]]));
+}
+
 function draw(run: ToyRun): void {
   run.event('down', 700, 390, 1);
   run.tick(12);
@@ -96,7 +102,7 @@ describe('Spin Art', () => {
   });
 
   it('keeps pulling through a second button and a swatch click during lift', () => {
-    const run = runToy(spinArt, { tool: 'lay' });
+    const run = turning({ tool: 'lay' });
     run.event('down', 410, 390, 1);
     run.tick();
     run.event('up', 680, 390, 0);
@@ -146,7 +152,7 @@ describe('Spin Art', () => {
   }
 
   it('feeds the pool on a stopped plate and keeps it spreading after release', () => {
-    const run = runToy(spinArt, { flow: 10 }, undefined, new Map([['spin', false]]));
+    const run = runToy(spinArt, { flow: 10 });
     run.host.params.trigger('clear');
     run.event('down', 550, 390, 1);
     const first = run.drawing();
@@ -165,7 +171,7 @@ describe('Spin Art', () => {
   });
 
   it('a tilt moves the film towards the held edge without pouring', () => {
-    const run = runToy(spinArt, { spin: false, tool: 'tilt' });
+    const run = runToy(spinArt, { tool: 'tilt' });
     run.event('down', 700, 390, 1);
     const tilt = run.drawing();
     expect(tilt).toContain('uniform1i(tool,4.0000)');
@@ -227,8 +233,6 @@ describe('Spin Art', () => {
     draw(run);
     run.tick(300);
     expect(run.drawing()).not.toContain('uniform1i(carried,');
-    run.host.params.set('spin', false);
-    run.tick(150);
     run.host.params.set('tool', 'stir');
     run.resize(420, 140);
     run.resize(1100, 720);
@@ -247,49 +251,82 @@ describe('Spin Art', () => {
     expect(run.drawing()).not.toContain('uniform1i(carried,');
   });
 
-  it('coasts to rest and starts up without losing the selected speed', () => {
+  // The lever is a push. Held, the motor brings the plate up to it. Let go,
+  // nothing holds the plate back or keeps it going: it runs down by itself.
+  it('runs down when the lever is let go, and is driven again when it is pushed', () => {
     const run = atSpeed(36, 0);
     const rpm = () => 48 * Number(run.drawing().match(/uniform2f\(drive,([^,]+),/)?.[1]);
-    const runRamp = (from: number, to: number): void => {
+    const ramp = (from: number, to: number, frames: number): number => {
       let previous = from;
-      for (let i = 0; i < 150; i++) {
+      for (let i = 0; i < frames; i++) {
         const current = rpm();
         expect(current).toBeGreaterThanOrEqual(Math.min(previous, to));
         expect(current).toBeLessThanOrEqual(Math.max(previous, to));
         expect(Math.abs(current - previous)).toBeLessThan(2);
         previous = current;
       }
-      expect(previous).toBe(to);
+      return previous;
     };
-    run.host.params.set('spin', false);
-    runRamp(36, 0);
-    expect(run.host.params.get('speed')).toBe(36);
+    expect(rpm()).toBe(36);
+    run.host.params.set('speed', 0);
+    // Three seconds on it has lost speed, and still has most of it.
+    const after = ramp(36, 0, 180);
+    expect(after).toBeLessThan(30);
+    expect(after).toBeGreaterThan(18);
+    // It does come to rest, and not to a crawl.
+    expect(ramp(after, 0, 1500)).toBe(0);
     run.host.params.set('speed', -24);
-    expect(rpm()).toBe(0);
-    run.host.params.set('spin', true);
-    runRamp(0, -24);
+    expect(ramp(0, -24, 150)).toBe(-24);
   });
 
-  it('changes speed under the wheel at the rim without changing ink or tool', () => {
-    const run = runToy(spinArt, { tool: 'chain', speed: 47 });
+  // On its way back to the middle the lever asks for less than the plate
+  // has. A motor that obeyed would brake the plate the moment it was let go.
+  it('does not brake while the lever is on its way back to the middle', () => {
+    const run = atSpeed(40, 0);
+    const rpm = () => 48 * Number(run.drawing().match(/uniform2f\(drive,([^,]+),/)?.[1]);
+    expect(rpm()).toBeCloseTo(40, 1);
+    for (const lever of [30, 18, 8, 2, 0]) {
+      run.host.params.set('speed', lever);
+      run.tick(3);
+    }
+    expect(rpm()).toBeGreaterThan(38);
+    // The other way is a push against the plate, and that does slow it.
+    run.host.params.set('speed', -10);
+    run.tick(30);
+    expect(rpm()).toBeLessThan(25);
+  });
+
+  it('shoves the plate under the wheel at the rim without changing ink, tool or lever', () => {
+    const run = runToy(spinArt, { tool: 'chain' });
+    const rpm = () => 48 * Number(run.drawing().match(/uniform2f\(drive,([^,]+),/)?.[1]);
     const ink = run.host.params.get('ink');
     run.event('move', 854, 390, 0);
     run.tick();
+    expect(rpm()).toBe(0);
     run.wheel(-1);
-    run.tick();
-    expect(run.host.params.get('speed')).toBe(48);
+    const once = rpm();
+    expect(once).toBeGreaterThan(5);
+    expect(once).toBeLessThanOrEqual(6);
     run.wheel(-1);
-    run.tick();
-    expect(run.host.params.get('speed')).toBe(48);
-    run.wheel(1);
-    run.tick();
-    expect(run.host.params.get('speed')).toBe(47);
+    expect(rpm()).toBeGreaterThan(once + 5);
+    // It is a shove and no more: the plate runs down from it.
+    const twice = rpm();
+    run.tick(60);
+    expect(rpm()).toBeLessThan(twice);
+    expect(rpm()).toBeGreaterThan(0);
+    // The other way brakes it, and then turns it back.
+    for (let i = 0; i < 4; i++) run.wheel(1);
+    expect(rpm()).toBeLessThan(0);
+    // Never past what the lever itself can ask for.
+    for (let i = 0; i < 20; i++) run.wheel(1);
+    expect(rpm()).toBeGreaterThanOrEqual(-48);
+    expect(run.host.params.get('speed')).toBe(0);
     expect(run.host.params.get('ink')).toBe(ink);
     expect(run.host.params.get('tool')).toBe('chain');
   });
 
   it('reversing the motor sets settled ink moving again', () => {
-    const run = runToy(spinArt, { marble: false });
+    const run = turning({ marble: false });
     draw(run);
     run.tick(300);
     run.host.params.set('speed', -18);
@@ -320,7 +357,7 @@ describe('Spin Art', () => {
   });
 
   it('keeps the worktop after the last drops land and the flight history expires', () => {
-    const run = runToy(spinArt, { spin: false, flow: 0 });
+    const run = runToy(spinArt, { flow: 0 });
     draw(run);
     expect(run.drawing()).not.toContain('drawArrays(POINTS,');
     run.host.params.set('flow', 8);
@@ -508,7 +545,7 @@ describe('Spin Art', () => {
   });
 
   it('brakes on the rim without painting and coasts in the direction of a flick', () => {
-    const run = runToy(spinArt, { spin: false });
+    const run = runToy(spinArt);
     run.event('down', 854, 390, 1);
     expect(run.drawing()).toContain('uniform1f(grip,1.0000)');
     run.event('move', 850, 436, 1);
@@ -526,7 +563,7 @@ describe('Spin Art', () => {
   });
 
   it('marbles a spinning pool automatically until switched off or cleared', () => {
-    const run = runToy(spinArt);
+    const run = turning();
     const phase = () => Number(run.drawing().match(/uniform1f\(marble,([^)]+)\)/)?.[1]);
     const first = phase();
     expect(phase()).toBeGreaterThan(first);
@@ -638,7 +675,7 @@ describe('Spin Art', () => {
   });
 
   it('keeps the split stream through colour changes and pulls it thin on a sweep', () => {
-    const run = runToy(spinArt, { spin: false, tool: 'ribbon' });
+    const run = runToy(spinArt, { tool: 'ribbon' });
     const width = (frame: string) => Number(frame.match(/uniform1f\(brush,([^)]+)\)/)?.[1]);
     run.event('down', 470, 390, 1);
     const bead = run.drawing();
@@ -654,7 +691,7 @@ describe('Spin Art', () => {
     ['rake', 7],
   ] as const) {
     it(`drags ${tool} contacts through old ink without adding a colour`, () => {
-      const run = runToy(spinArt, { spin: false, tool });
+      const run = runToy(spinArt, { tool });
       run.event('down', 430, 350, 1);
       run.tick(2);
       run.event('move', 540, 390, 1);
@@ -681,7 +718,7 @@ describe('Spin Art', () => {
   }
 
   it('keeps both halves linked when a parked chain is adjusted by a middle bead twice', () => {
-    const run = runToy(spinArt, { spin: false, tool: 'lay' });
+    const run = runToy(spinArt, { tool: 'lay' });
     run.event('down', 390, 390, 1);
     run.tick();
     run.event('up', 701, 390, 0);
@@ -720,7 +757,7 @@ describe('Spin Art', () => {
   });
 
   it('keeps a long curl when changing ink and samples a fast pull in short strokes', () => {
-    const run = runToy(spinArt, { tool: 'lay', size: 2 });
+    const run = turning({ tool: 'lay', size: 2 });
     run.event('down', 372, 240, 1);
     run.tick();
     run.event('move', 706, 240, 1);
@@ -751,7 +788,7 @@ describe('Spin Art', () => {
   });
 
   it('preserves a slack bend and lets a small endpoint adjustment stay on the plate', () => {
-    const run = runToy(spinArt, { tool: 'lay' });
+    const run = turning({ tool: 'lay' });
     run.host.params.trigger('clear');
     run.event('down', 430, 300, 1);
     run.tick();
@@ -794,7 +831,7 @@ describe('Spin Art', () => {
 
   for (const end of [410, 680]) {
     it(`lays a chain on a moving plate and pulls it from the end at ${end}`, () => {
-      const run = runToy(spinArt, { tool: 'lay' });
+      const run = turning({ tool: 'lay' });
       run.event('down', 410, 390, 1);
       run.tick();
       run.event('move', 550, 280, 1);
@@ -830,8 +867,137 @@ describe('Spin Art', () => {
     });
   }
 
-  it('picks the ink at the press without drawing on a sweep off the well', () => {
+  // A laid chain holds the plate still, and the plate is a flywheel now: with
+  // nobody at the lever, what the hold took from it has to be given back.
+  it('gives a coasting plate its speed back once a laid chain is pulled out', () => {
+    const run = runToy(spinArt, { tool: 'lay' });
+    const rpm = () => 48 * Number(run.drawing().match(/uniform2f\(drive,([^,]+),/)?.[1]);
+    run.event('move', 854, 390, 0);
+    run.tick();
+    for (let i = 0; i < 3; i++) run.wheel(-1);
+    const before = rpm();
+    expect(before).toBeGreaterThan(15);
+    run.event('down', 410, 390, 1);
+    run.tick();
+    run.event('move', 550, 280, 1);
+    run.tick();
+    run.event('up', 680, 390, 0);
+    run.tick(40);
+    expect(rpm()).toBe(0);
+    run.event('down', 680, 390, 1);
+    run.tick();
+    run.event('move', 680, 550, 1);
+    run.tick();
+    run.event('up', 680, 550, 0);
+    run.tick(120);
+    expect(run.drawing()).not.toContain('drawArrays(LINE_STRIP,');
+    // Back near what it had, less what the bearing took in the meantime.
+    expect(rpm()).toBeGreaterThan(before - 6);
+    expect(rpm()).toBeLessThanOrEqual(before);
+    expect(run.host.params.get('speed')).toBe(0);
+    // And it is a flywheel again, not a motor holding that speed.
+    const then = rpm();
+    run.tick(120);
+    expect(rpm()).toBeLessThan(then);
+  });
+
+  // The kinds of paint are a layer beside the film. A plate of plain paint
+  // must not pay for it: not a pass to move it, and nothing read to show it.
+  it('leaves the layer of kinds alone while every paint is gloss', () => {
+    const run = turning({ flow: 7 });
+    run.event('down', 700, 390, 1);
+    for (let i = 0; i < 20; i++) {
+      const frame = run.drawing();
+      expect(frame).toContain('uniform1i(carried,');
+      expect(frame).not.toContain('uniform1i(moved,');
+      expect(frame).not.toContain('uniform1i(carriedCoat,');
+      expect(frame).toContain('uniform1i(coated,0.0000)');
+    }
+  });
+
+  it('lays a neon pour as neon, carries it with the film and stops when the film does', () => {
+    const run = runToy(spinArt, { paint: 'neon', marble: false });
+    run.event('down', 700, 390, 1);
+    const pouring = run.drawing();
+    expect(pouring).toContain('uniform3f(kind,0.0000,0.0000,1.0000)');
+    expect(pouring).toContain('uniform1i(moved,1.0000)');
+    expect(pouring).toContain('uniform1i(fresh,0.0000)');
+    expect(pouring).toContain('uniform1i(carriedCoat,');
+    expect(pouring).toContain('uniform1i(coated,1.0000)');
+    // The stream that lays the film lays the kind, from the same place.
+    const strokes = pouring.match(/uniform4f\(stroke,[^)]+\)/g)!;
+    expect(new Set(strokes).size).toBe(1);
+    run.event('up', 700, 390, 0);
+    run.event('leave', 0, 0, 0);
+    // A later pour of gloss over it is still moved with it, as gloss.
+    run.host.params.set('paint', 'gloss');
+    run.tick(2);
+    const after = run.drawing();
+    expect(after).toContain('uniform1i(moved,1.0000)');
+    expect(after).toContain('uniform3f(kind,0.0000,0.0000,0.0000)');
+    run.tick(900);
+    const settled = run.drawing();
+    expect(settled).not.toContain('uniform1i(carried,');
+    expect(settled).not.toContain('uniform1i(moved,');
+    // Still there to be seen, and gone with the paint.
+    expect(settled).toContain('uniform1i(coated,1.0000)');
+    run.host.params.trigger('clear');
+    expect(run.drawing()).toContain('uniform1i(coated,0.0000)');
+  });
+
+  for (const [paint, kind] of [
+    ['metal', '1.0000,0.0000,0.0000'],
+    ['glitter', '0.0000,1.0000,0.0000'],
+  ] as const) {
+    // The sponge prints fresh ink through a tool that knows nothing of kinds.
+    // The layer finds the new paint afterwards and takes it for the chosen kind.
+    it(`prints a ${paint} dab with the sponge on a still plate`, () => {
+      const run = runToy(spinArt, { tool: 'sponge', paint, marble: false });
+      run.host.params.trigger('clear');
+      run.event('down', 700, 390, 1);
+      run.tick(2);
+      run.event('up', 700, 390, 0);
+      let printed = '';
+      for (let i = 0; i < 40 && !printed; i++) {
+        const frame = run.drawing();
+        if (frame.includes('uniform1i(fresh,1.0000)')) printed = frame;
+      }
+      expect(printed).toContain(`uniform3f(kind,${kind})`);
+      // Nothing carried the film, so nothing carries the kinds either.
+      expect(printed).toContain('uniform1i(moved,0.0000)');
+      expect(run.drawing()).toContain('uniform1i(coated,1.0000)');
+    });
+  }
+
+  // The layer of kinds starts empty. It has to learn how thick the paint
+  // already is before fresh ink lands, or all of it passes for the fresh kind.
+  it('measures the paint already on the plate before the first special print', () => {
+    const run = runToy(spinArt, { tool: 'sponge', paint: 'neon', marble: false });
+    run.event('down', 700, 390, 1);
+    run.tick(2);
+    run.event('up', 700, 390, 0);
+    let printed = '';
+    for (let i = 0; i < 40 && !printed; i++) {
+      const frame = run.drawing();
+      if (frame.includes('uniform1i(fresh,1.0000)')) printed = frame;
+    }
+    const measured = printed.indexOf('uniform1i(fresh,0.0000)');
+    const dab = printed.indexOf('uniform1f(soak,');
+    expect(measured).toBeGreaterThanOrEqual(0);
+    expect(dab).toBeGreaterThan(measured);
+    expect(printed.indexOf('uniform1i(fresh,1.0000)')).toBeGreaterThan(dab);
+  });
+
+  it('shows the plate under the black light, in the saved picture too', () => {
     const run = runToy(spinArt);
+    expect(run.drawing()).toContain('uniform1i(dark,0.0000)');
+    run.host.params.set('dark', true);
+    expect(run.drawing()).toContain('uniform1i(dark,1.0000)');
+    expect(run.saved()).toContain('uniform1i(dark,1.0000)');
+  });
+
+  it('picks the ink at the press without drawing on a sweep off the well', () => {
+    const run = turning();
     const ink = () => run.host.params.get('ink');
     const first = ink();
     run.wheel(1);
