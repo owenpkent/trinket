@@ -100,7 +100,9 @@ video is made without it and `audio()` answers null until the recording is over:
 toy heard over a video that could not hear it would make the video wrong. A toy
 already drops a sound when `audio()` is null, so this asks nothing new of it. A
 recording ends when the canvas changes size, so a toy must not change
-the size of its canvas itself (none does: the host sizes it).
+the size of its canvas itself (none does: the host sizes it). A canvas an odd number
+of pixels wide or high is recorded at the even size below it, since an odd one sets
+the picture ahead of the sound.
 
 ### Why the split matters
 

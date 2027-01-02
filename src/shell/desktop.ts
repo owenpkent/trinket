@@ -21,8 +21,8 @@ export async function toggleAlwaysOnTop(): Promise<boolean> {
   if (!isDesktop()) return false;
   const next = !alwaysOnTop;
   try {
-    // The built-in window API, so the webview needs only the one permission
-    // granted in src-tauri/capabilities/default.json.
+    // The built-in window API, so the webview needs only the permission for
+    // it that src-tauri/capabilities/default.json grants.
     const { getCurrentWindow } = await import('@tauri-apps/api/window');
     await getCurrentWindow().setAlwaysOnTop(next);
     alwaysOnTop = next;
@@ -35,4 +35,49 @@ export async function toggleAlwaysOnTop(): Promise<boolean> {
 
 export function isAlwaysOnTop(): boolean {
   return alwaysOnTop;
+}
+
+/** Milliseconds a save is given once the close button has asked for it. */
+const SAVES = 3000;
+
+/**
+ * Hold the window's close button while closing would lose something. Held, a
+ * click on it calls `save` and the window stays open. Let go with what this
+ * returns, once it is saved, and the next click closes the window as ever.
+ *
+ * A browser asks a page before it is closed (`beforeunload`). The desktop
+ * window asks nothing, so there it is done this way. Does nothing in a browser.
+ */
+export function holdClose(save: () => void): () => void {
+  if (!isDesktop()) return () => {};
+  let held = true;
+  let askedAt: number | null = null;
+  let unlisten: (() => void) | null = null;
+  void import('@tauri-apps/api/window')
+    .then(({ getCurrentWindow }) =>
+      // Not prevented, a close request is carried out by the API itself.
+      getCurrentWindow().onCloseRequested((event) => {
+        if (!held) return;
+        // A save that has had its time and still is not done will not be: a
+        // lost video is better than a window that cannot be shut.
+        if (askedAt !== null && performance.now() - askedAt > SAVES) return;
+        event.preventDefault();
+        if (askedAt === null) {
+          askedAt = performance.now();
+          save();
+        }
+      }),
+    )
+    .then((stop) => {
+      if (held) unlisten = stop;
+      else stop();
+    })
+    .catch((error: unknown) => {
+      console.warn('Trinket: could not hold the close button.', error);
+    });
+  return () => {
+    held = false;
+    unlisten?.();
+    unlisten = null;
+  };
 }

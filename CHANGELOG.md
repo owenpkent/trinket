@@ -17,7 +17,14 @@ All notable changes to this project are documented here. The format follows
   minutes, when the toy changes size (the window, or Hide controls) and when
   you go back to the shelf, and it waits while the window is hidden. Reload
   or close the page while it records and the browser asks first, since that
-  would lose the video. If the sound will not start within a second the
+  would lose the video. The desktop window cannot ask, so there the close
+  button saves the recording and leaves the window open, and closes it the
+  next time. For that the desktop webview is granted three more of Tauri's
+  own permissions: to listen for the close request, to stop listening, and
+  to close the window itself. A canvas of an odd width or height is recorded
+  one pixel smaller, at an even size: given an odd one, a graphics card's
+  encoder drops the first frames, up to 0.8 seconds of them, and the picture
+  then runs that far ahead of the sound. If the sound will not start within a second the
   video is made without it, and the toy stays quiet until it is done, so
   that the video is still what was heard. The
   Android app does not have the button yet, since it can keep a picture but

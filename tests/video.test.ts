@@ -18,6 +18,18 @@ vi.mock('../src/sdk/sound', async (original) => {
   return { ...real, tapSound: () => (sound.tap ? Promise.resolve(sound.tap) : real.tapSound()) };
 });
 
+/** The desktop window's close button: what it would call to save, and how often it was let go. */
+const closing = vi.hoisted(() => ({ save: null as (() => void) | null, letGo: 0 }));
+vi.mock('../src/shell/desktop', () => ({
+  holdClose: (save: () => void) => {
+    closing.save = save;
+    return () => {
+      closing.save = null;
+      closing.letGo++;
+    };
+  },
+}));
+
 /**
  * The browser's half of a recording, faked: a recorder that makes one part
  * when it stops, a canvas that can be filmed, and a page that can be hidden.
@@ -39,6 +51,8 @@ interface Fakes {
   leaving(): boolean;
   /** Tell whoever watches the canvas that its size may have changed. */
   resized(): void;
+  /** What the picture was asked to be, when the canvas was not an even size. */
+  constrained: ReturnType<typeof vi.fn>;
 }
 
 class FakeRecorder {
@@ -78,11 +92,13 @@ function fakeBrowser(supported: string[]): Fakes {
   const recorders: FakeRecorder[] = [];
   const trackStops = vi.fn();
   const added: unknown[] = [];
+  const constrained = vi.fn(() => Promise.resolve());
   const canvas = {
     width: 1100,
     height: 720,
     captureStream: () => ({
       getTracks: () => [{ stop: trackStops }],
+      getVideoTracks: () => [{ applyConstraints: constrained }],
       addTrack: (track: unknown) => added.push(track),
     }),
   };
@@ -147,6 +163,7 @@ function fakeBrowser(supported: string[]): Fakes {
       onVisibility();
     },
     resized: () => onResize(),
+    constrained,
     page,
     leaving: () => {
       let asked = false;
@@ -165,6 +182,8 @@ describe('recording a video', () => {
   afterEach(() => {
     stopVideo();
     sound.tap = null;
+    closing.save = null;
+    closing.letGo = 0;
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
@@ -353,6 +372,18 @@ describe('recording a video', () => {
     expect(fakes.leaving()).toBe(false);
   });
 
+  it('holds the desktop window open until it is saved, and saves when that is asked', async () => {
+    const fakes = fakeBrowser(MP4);
+    expect(closing.save).toBeNull();
+    const told = await record(fakes);
+    expect(closing.letGo).toBe(0);
+    // The close button, in the desktop window.
+    closing.save!();
+    expect(told.ends).toEqual([true]);
+    expect(fakes.link.click).toHaveBeenCalledTimes(1);
+    expect(closing.letGo).toBe(1);
+  });
+
   it('records the sound it is given, and lets go of it at the end', async () => {
     const fakes = fakeBrowser(MP4);
     const close = vi.fn();
@@ -408,6 +439,60 @@ describe('recording a video', () => {
     );
     await expect(record(fakes)).rejects.toThrow('no encoder');
     expect(fakes.trackStops).toHaveBeenCalledOnce();
+  });
+
+  it('records an odd-sized canvas at the even size below it, and an even one as it is', async () => {
+    const fakes = fakeBrowser(MP4);
+    await record(fakes);
+    expect(fakes.constrained).not.toHaveBeenCalled();
+    stopVideo();
+
+    // Odd is what sets the picture ahead of the sound: see evenSized.
+    fakes.canvas.width = 1101;
+    fakes.canvas.height = 720;
+    await record(fakes);
+    expect(fakes.constrained).toHaveBeenCalledWith({ width: 1100, height: 720 });
+    stopVideo();
+
+    fakes.canvas.height = 903;
+    await record(fakes);
+    expect(fakes.constrained).toHaveBeenLastCalledWith({ width: 1100, height: 902 });
+    expect(fakes.recorders.at(-1)!.state).toBe('recording');
+  });
+
+  it('records an odd-sized canvas as it is where no other size can be asked for', async () => {
+    const fakes = fakeBrowser(MP4);
+    fakes.canvas.width = 1101;
+    fakes.constrained.mockRejectedValueOnce(new Error('cannot'));
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const told = await record(fakes);
+    expect(told.started).toBe(true);
+    expect(fakes.recorders[0]!.state).toBe('recording');
+    warned.mockRestore();
+  });
+
+  it('never begins if it is stopped while the picture is being sized', async () => {
+    const fakes = fakeBrowser(MP4);
+    fakes.canvas.height = 721;
+    let sized = (): void => {};
+    fakes.constrained.mockImplementationOnce(() => new Promise<void>((done) => (sized = done)));
+    const close = vi.fn();
+    sound.tap = { track: { kind: 'audio' }, close };
+    const starting = startVideo({
+      canvas: fakes.canvas,
+      toyId: 'spinner',
+      onTime: () => {},
+      onEnd: () => {},
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fakes.constrained).toHaveBeenCalledTimes(1);
+    stopVideo();
+    sized();
+    expect(await starting).toBe(false);
+    expect(fakes.recorders).toHaveLength(0);
+    // The canvas and the sound are both let go of.
+    expect(fakes.trackStops).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1);
   });
 
   it('lets go of the sound when the canvas cannot be filmed', async () => {

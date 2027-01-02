@@ -6,6 +6,7 @@
  * it goes out as an ordinary download when it stops.
  */
 import { clamp, tapSound, type SoundTap } from '@sdk';
+import { holdClose } from './desktop';
 import { download, saveName } from './picture';
 
 /** The longest one recording runs. All of it is held in memory until it is saved. */
@@ -60,6 +61,26 @@ export function videoBitrate(width: number, height: number): number {
 export function videoClock(ms: number): string {
   const seconds = Math.floor(ms / 1000);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+/**
+ * Give the recorder a picture whose width and height are both even. Measured
+ * in the desktop window, whose encoder is the graphics card's: handed an odd
+ * size it starts over, and the frames drawn meanwhile are dropped, 0.8 s of
+ * them in the first recording and 0.1 s in each one after. An MP4 closes that
+ * gap up, so the picture ran that far ahead of the sound. A canvas is an odd
+ * size more often than not.
+ */
+async function evenSized(stream: MediaStream, width: number, height: number): Promise<void> {
+  if (width % 2 === 0 && height % 2 === 0) return;
+  try {
+    await stream
+      .getVideoTracks()[0]
+      ?.applyConstraints({ width: width - (width % 2), height: height - (height % 2) });
+  } catch (error) {
+    // Where it cannot be asked for, the recorder takes the canvas as it is.
+    console.warn(error);
+  }
 }
 
 export interface VideoNeeds {
@@ -118,6 +139,12 @@ export async function startVideo({ canvas, toyId, onTime, onEnd }: VideoNeeds): 
     // Inside, with the rest: the sound is held by now, and has to be let go
     // of whichever of these fails.
     stream = canvas.captureStream(FRAMES);
+    await evenSized(stream, width, height);
+    // That was one more moment in which the toy may have been left.
+    if (asked !== stops) {
+      letGo();
+      return false;
+    }
     if (sound?.track) stream.addTrack(sound.track);
     recorder = new MediaRecorder(stream, {
       mimeType: kind.type,
@@ -162,9 +189,12 @@ export async function startVideo({ canvas, toyId, onTime, onEnd }: VideoNeeds): 
   document.addEventListener('visibilitychange', onVisibility);
 
   // A page that is reloaded or closed is given no time to save anything, and
-  // the recording would go with it. So the browser asks first.
+  // the recording would go with it. So the browser asks first. The desktop
+  // window asks nothing, and there its close button saves the recording and
+  // only closes the window the next time.
   const onLeave = (event: Event): void => event.preventDefault();
   window.addEventListener('beforeunload', onLeave);
+  const letClose = holdClose(stop);
 
   // A video is one size from its first frame to its last, and players differ
   // in what they make of one that is not. So a toy that changes size, with the
@@ -188,6 +218,7 @@ export async function startVideo({ canvas, toyId, onTime, onEnd }: VideoNeeds): 
     clearInterval(clock);
     document.removeEventListener('visibilitychange', onVisibility);
     window.removeEventListener('beforeunload', onLeave);
+    letClose();
     sized.disconnect();
     letGo();
   };

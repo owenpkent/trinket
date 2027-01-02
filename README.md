@@ -186,7 +186,9 @@ downloads. Record, in the bar along the top, films the toy for up to two minutes
 and saves that beside it as a video when you click it again. The video is of the
 toy alone, with no bar and no controls, and with its sound as you hear it: switch
 the speaker off and the video is silent too. Reload or close the page while it is
-recording and the browser asks first, since the video would be lost. The Android
+recording and the browser asks first, since the video would be lost. In the
+desktop app, closing the window while it is recording saves the video and leaves
+the window open: close it again and it goes. The Android
 app and an upright phone do not have Record yet.
 
 If Trinket does not start and the error names a missing file or module, delete
