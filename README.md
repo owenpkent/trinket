@@ -95,6 +95,10 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
     <td width="50%"><a href="docs/media/spin-art.mp4">Watch Spin Art in motion</a> (MP4)</td>
   </tr>
   <tr>
+    <td width="50%"><img src="docs/media/splat.png" alt="Splat: a white duck in front of a brick wall, both under thrown paint that has run" /></td>
+    <td width="50%"><img src="docs/media/splat-blocks.png" alt="Splat: blocks in front of a tiled wall, with metallic and glitter paint" /></td>
+  </tr>
+  <tr>
     <td width="50%"><img src="docs/media/hyperflake.png" alt="Hyperflake, a snow crystal in eight dimensions" /></td>
   </tr>
 </table>
@@ -117,6 +121,7 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
 | **Hourglasses**     | Brass hourglasses that turn themselves over. Set the time on a dial, click to flip, drag to turn it.     |
 | **Spiro Gears**     | Toothed gears of any shape roll round a ring and draw. Drag one in, pick a pen, click a line to edit it. |
 | **Spin Art**        | Pour gloss, neon, metallic or glitter ink, pull a chain through it, and switch the black light on.       |
+| **Splat**           | Throw paint at a wall and at the duck in front of it. Click, hold for more, or flick to fling it.        |
 | **Kaleidoscope**    | Woven ribbons between mirrors. Move to draw, hold for bolder, right-drag to turn it, wheel for points.   |
 | **Tessellation**    | Tiles that always fit. Bend one edge and they all bend, or sweep to turn them, melt them, split them.    |
 | **Hyperflake**      | A snow crystal in 4, 6 or 8 dimensions. Move to turn it through them, click for another, wheel to spin.  |

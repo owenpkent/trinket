@@ -22,6 +22,7 @@ import ripplePool from '../src/toys/ripple-pool';
 import sandTable from '../src/toys/sand-table';
 import spinArt from '../src/toys/spin-art';
 import spinner from '../src/toys/spinner';
+import splat from '../src/toys/splat';
 import swirl from '../src/toys/swirl';
 import tessellation from '../src/toys/tessellation';
 import zenGarden from '../src/toys/zen-garden';
@@ -109,6 +110,8 @@ const cases: Case[] = [
     way: [60, 30],
     buttons: tool === 'pour' ? [LEFT, RIGHT] : [LEFT],
   })),
+  // On the wall, clear of the pots down the side.
+  { name: 'Splat', toy: splat, at: [650, 260], way: [60, 30], buttons: [LEFT] },
   { name: 'Bubble Wrap', toy: bubbleWrap, at: [500, 300], way: [200, 0], buttons: [LEFT] },
   {
     name: 'Kaleidoscope',

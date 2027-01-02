@@ -97,6 +97,24 @@ All notable changes to this project are documented here. The format follows
   Save picture keeps the painted disc at 1600 by 1600 pixels with transparent
   corners, under whichever light is on. The fluid simulation uses WebGL2 and
   floating-point textures.
+- **Splat** is a wall to throw paint at, with something standing in front
+  of it. Click to throw a glob straight in, hold for a bigger one, or flick
+  and let go to fling it on past the cursor, smeared the way it went. Swing
+  the hand while holding and specks fly off it. Throw picks a glob, a
+  balloon that bursts every way at once, a bucket that lands as a sheet, or
+  a spatter of drops. The paint lands as a splat with fingers and loose
+  drops, squeezed to the shape of whatever it hit, and then runs: down the
+  wall, round the side of the target, and never across the flat of the
+  table. Drips sets how far, and at zero it stays where it lands. Eight
+  pots of paint stand down the side; click one or roll the wheel. Finish
+  makes the next throw gloss, matte, metallic or glitter, and each throw
+  keeps the finish it was thrown with. Move the pointer to tip the light.
+  Target stands a ball, a vase, a bust, blocks or a duck on the table, or
+  nothing, and Wall is canvas, brick, concrete, planks or tile: paint runs
+  farthest on tile, and a change of wall keeps the paint. Landings are
+  heard, with a volume that goes to zero. Save picture keeps the whole
+  scene at 1680 by 1176 pixels, without the pots or the hand. It uses
+  WebGL2 and floating-point textures.
 - **An Android app.** The site, carried inside the package and shown in a web
   view, for Android 10 and later. It asks for no permissions and never goes to
   the network. Back goes from a toy to the shelf, **Save picture** puts the

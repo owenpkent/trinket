@@ -21,6 +21,7 @@ import newtonsCradle from './newtons-cradle';
 import poi from './poi';
 import ripplePool from './ripple-pool';
 import spinArt from './spin-art';
+import splat from './splat';
 import spinner from './spinner';
 import swirl from './swirl';
 import sandTable from './sand-table';
@@ -48,6 +49,7 @@ for (const toy of [
   hourglasses,
   drawingGears,
   spinArt,
+  splat,
   kaleidoscope,
   tessellation,
   hyperflake,
