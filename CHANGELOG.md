@@ -8,6 +8,34 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Jellyfish**: a bloom of moon jellies in dark water, already swimming when
+  it opens. Each bell squeezes, throws water out behind and glides, and has to
+  keep doing it to hold its own depth, so the bloom bobs. Tentacles and arms are
+  threads that never stretch and go where the water goes. The water is a coarse
+  grid of currents: move the cursor and it drags one through the tank, which
+  tips the bells, streams the threads and sets the motes in its wake alight, as
+  stirred sea water does at night. Click and the touch spreads as a ring:
+  whatever it reaches lights up, the light runs down the tentacles, and the
+  jelly starts away. The light comes on over several frames and a fast hand
+  holds it up instead of blinking it. Hold the button and they come to the
+  light in the hand. The wheel adds a jelly, which swims up from below, or
+  takes one away. Three looks: deep blue, a black abyss with brighter colours,
+  and a lagoon in daylight. Jellies (1 to 14), size, tentacle length, glow and
+  pace. It makes no sound, and it can listen: press Listen and it asks for the
+  microphone, then squeezes on the beat of what it hears, the near ones a
+  moment before the far ones, glows with the loudness and glints its motes
+  with the high notes. A light in the corner shows what it hears, and a line
+  there says when the microphone is refused or missing. Listen is a button and
+  not a setting, so the toy never opens the microphone by itself. Once on, it
+  stays on, even with the window hidden, until Listen is pressed again, the toy
+  is reset or you leave it. The Android app cannot listen, and says so.
+- **Hearing in the SDK**: `listen()` gives a toy an ear, which asks for the
+  microphone and reports how loud it is, the same for the low, middle and high
+  part of the sound, and each beat. Levels are measured against the last few
+  seconds, so quiet music counts as much as loud. What is heard is measured in
+  the page and is never kept, sent or played back. A toy may listen only when
+  the user asks it to, by a button of its own. `createHearing` and `bandPower`
+  are the same maths without a microphone. See Hearing in docs/TOY_API.md.
 - **Hyperflake**: a snow crystal that lies in four, six or eight dimensions,
   and the shadow it casts on the screen. It has six arms in each of two, three
   or four planes that are all at right angles to one another, and an arm

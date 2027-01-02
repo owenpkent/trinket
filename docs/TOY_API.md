@@ -457,6 +457,65 @@ two things worth copying: one sound a tick for the hardest of many collisions,
 timed to the substep it landed on, and silence through the motion a toy opens
 with, until the user first touches it.
 
+## Hearing
+
+A toy can keep time with a sound in the room. It asks for the microphone, and a
+prompt is not quiet, so the rules are stricter than for making a sound:
+
+- **Listen only when asked.** Call `listen()` in answer to a button of the toy's
+  own that says what it does, never in `setup`. Make it an `action` control and
+  not a `toggle`: a toggle is remembered, and the toy would open the microphone
+  by itself the next time it is opened.
+- **Stop in `dispose`,** and when the user presses the button again. Until then
+  the microphone stays open, even while the window is hidden and the toy is
+  paused, so say so in the button's `help`.
+- **Say what happened.** A refusal looks like nothing at all unless the toy says
+  so, and so does a quiet room. Show that it is listening, and that it hears.
+
+```ts
+import { listen, type Ear } from '@sdk';
+
+let ear: Ear | null = null;
+ctx.params.onAction('listen', () => {
+  if (ear) ear.stop();
+  ear = ear ? null : listen();
+});
+
+// in update:
+ear?.read(dt);
+ear?.state; // 'asking', then 'on', 'refused', 'none' (nothing to hear with) or 'unavailable'
+ear?.level; // how loud it is, 0 to 1 (also .bass, .mid and .treble)
+ear?.beat; // a beat fell since the last read
+
+// in dispose:
+ear?.stop();
+```
+
+`listen()` returns at once, and the user's answer arrives later: watch `state`.
+Until it is `on` an ear hears silence, and so it does wherever there is no
+microphone or no Web Audio, as under the tests. In the Android app, which has no
+microphone permission, nothing is asked and the state is `unavailable` at once.
+Call `read(dt)` once a tick,
+with the real `dt` and not one scaled by a speed control.
+
+The four levels are each measured against how loud that part of the sound has
+been in the last few seconds, so quiet music fills the range as well as loud,
+and what is quieter than a room's hum counts as nothing. `beat` is true for the
+one read in which a beat fell, at most five a second. Give a beat something slow
+to drive: Jellyfish lets it start a squeeze, and its glow comes on over several
+frames, so no sound however fast can make the picture flash.
+
+What is heard is measured in the page and nowhere else. It is not recorded, not
+sent anywhere, and never played back, so a microphone beside a speaker cannot
+howl. The browser's own echo, noise and gain processing is asked off, since it
+is tuned for a voice and takes the music out. An ear has a context of its own,
+so the speaker in the bar does not stop it.
+
+The maths is separate from the microphone, for tests: `createHearing()` takes
+the power in three parts of a sound and gives the same levels and beats, and
+`bandPower` reads one part out of an analyser's spectrum. `tests/fake-microphone.ts`
+is a microphone that hears whatever a test plays into it.
+
 ## 2D toys
 
 You get a `CanvasRenderingContext2D` with `alpha: false`. Clear it yourself.

@@ -72,7 +72,10 @@ assets/       the source mark, icon.svg, that every icon is generated from
    goes down to zero. Use `audio()` from the SDK and see Sound in
    `docs/TOY_API.md`. The SDK's `knobClick` is the exception: it needs no control,
    and the speaker in the bar silences it with everything else.
-8. **No em dashes** anywhere, including code comments and commit messages. Use a
+8. **A toy listens only when it is asked to,** by a button of its own, and stops
+   in `dispose`. Use `listen()` from the SDK and see Hearing in `docs/TOY_API.md`.
+   What it hears is never kept, sent or played back.
+9. **No em dashes** anywhere, including code comments and commit messages. Use a
    comma, a colon, parentheses, or a full stop. CI fails on them.
 
 ## Adding a toy

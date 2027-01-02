@@ -11,6 +11,7 @@ import ferrofluid from './ferrofluid';
 import growingMaze from './growing-maze';
 import hourglasses from './hourglasses';
 import hyperflake from './hyperflake';
+import jellyfish from './jellyfish';
 import kaleidoscope from './kaleidoscope';
 import lavaLamp from './lava-lamp';
 import liquidLight from './liquid-light';
@@ -56,6 +57,7 @@ for (const toy of [
   liquidLight,
   antFarm,
   aquarium,
+  jellyfish,
   bonsai,
   clouds,
   murmuration,

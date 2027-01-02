@@ -77,7 +77,8 @@ mouse only, no goal, instant, quiet. Beyond that:
 
 Things that will get sent back: keyboard-only interactions, anything with a score
 or a time limit, sound that plays on its own or cannot be turned down to silence (see
-Sound in the API doc), a toy that takes more than a frame to become playable, and
+Sound in the API doc), a microphone opened without being asked for (see Hearing
+there), a toy that takes more than a frame to become playable, and
 anything that reaches into `src/shell` instead of `@sdk`.
 
 ## Changing the SDK
