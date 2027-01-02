@@ -1,4 +1,4 @@
-import { audio } from './sound';
+import { audio, audioOut } from './sound';
 
 /** Soft: there to be felt more than heard. */
 const LEVEL = 0.16;
@@ -35,7 +35,7 @@ export function knobClick(up: boolean): void {
     }
     output = ac.createGain();
     output.gain.value = LEVEL;
-    output.connect(ac.destination);
+    output.connect(audioOut(ac));
   }
   const pitch = up ? 1.06 : 0.94;
 

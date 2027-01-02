@@ -947,6 +947,37 @@ a {
   color: color-mix(in srgb, var(--accent) 75%, var(--text));
 }
 
+/* Red whatever the toy's accent is: it is the one colour that says recording. */
+.record-video {
+  --record: #ff6b6b;
+  gap: 7px;
+  /* The clock counts up in place, and the bar does not shuffle along with it. */
+  font-variant-numeric: tabular-nums;
+}
+
+.record-video svg {
+  fill: var(--record);
+}
+
+.record-video .record-stop,
+.record-video.is-recording .record-dot {
+  display: none;
+}
+
+.record-video.is-recording .record-stop {
+  display: inline;
+}
+
+.record-video.is-recording {
+  border-color: color-mix(in srgb, var(--record) 70%, var(--line));
+  background: color-mix(in srgb, var(--record) 14%, transparent);
+}
+
+/* A recording is not to be forgotten, so the bar does not fade while one runs. */
+.chrome-bar:has(.is-recording) {
+  opacity: 1;
+}
+
 /*
  * Solid, and never faded like the bar: it has to be found. With its margin it
  * fits in SAVE_CORNER in src/sdk/canvas.ts, which toys keep clear.
@@ -1331,6 +1362,14 @@ a {
 
   .panel-open:is([data-panel='bar'], [data-panel='dials']) .toy-surface {
     bottom: calc(var(--dock-height) + 78px);
+  }
+
+  /*
+   * The bar of an upright phone is full without it: with Record in, Hide
+   * controls hangs off the end. Turned on its side the phone has the room.
+   */
+  .record-video {
+    display: none;
   }
 }
 

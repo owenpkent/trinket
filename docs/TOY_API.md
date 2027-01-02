@@ -87,6 +87,23 @@ there is nothing to save yet. Spiro Gears leaves out its
 gears and its tray. Sand Table draws itself without its dials, takes a copy with the
 SDK's `copyCanvas(ctx.canvas)`, and draws the dials back at once.
 
+### Videos
+
+Record, in the bar, films the canvas as it is drawn, 30 times a second, until it is
+clicked again. A toy does nothing for it and cannot tell that it is happening. Unlike
+a picture, a video has whatever the toy draws on its canvas in it, its own dials and
+trays included: there is no hook to leave them out. The shell's bar, panel and buttons
+are not on the canvas and so are never in it. What the toy plays through
+`audioOut(ac)` is in it, as loud as it is heard, and silent while the speaker in the
+bar is off. If the browser will not start the sound within a second of the click, the
+video is made without it and `audio()` answers null until the recording is over: a
+toy heard over a video that could not hear it would make the video wrong. A toy
+already drops a sound when `audio()` is null, so this asks nothing new of it. A
+recording ends when the canvas changes size, so a toy must not change
+the size of its canvas itself (none does: the host sizes it). A canvas an odd number
+of pixels wide or high is recorded at the even size below it, since an odd one sets
+the picture ahead of the sound.
+
 ### Why the split matters
 
 `update` is called with a fixed `dt`, as many times as needed to catch up, and
@@ -402,11 +419,11 @@ The speaker in the bar over every toy switches all sound off and on. While it is
 `audio()` returns null, so a toy that drops its sounds then has nothing more to do.
 
 ```ts
-import { audio } from '@sdk';
+import { audio, audioOut } from '@sdk';
 
 const ac = audio(); // the shared AudioContext, or null
 if (ac) {
-  /* build a few nodes and start them at ac.currentTime */
+  /* build a few nodes, end them in audioOut(ac), and start them at ac.currentTime */
 }
 ```
 
@@ -416,8 +433,11 @@ has clicked the page; before that it creates nothing, and after it, it asks a
 stalled context to resume once at a time) and where there is no Web Audio, as
 under the tests. Drop a sound when it returns null rather than queueing it, or
 everything queued plays at once when the context wakes. Connect through a
-`GainNode` of your own and disconnect that in `dispose`; never close the shared
-context. Call `setVolume(gain, volume, last)` from `update` every tick, so
+`GainNode` of your own, connect that to `audioOut(ac)` and disconnect it in
+`dispose`; never close the shared context. `audioOut(ac)` is where every toy's
+sound comes together, and it takes the place of `ac.destination`: Record takes
+a video's sound from it, so a toy that goes straight to `ac.destination` is
+heard and not recorded, and a test fails for it. Call `setVolume(gain, volume, last)` from `update` every tick, so
 that turning the volume down also quiets sounds already ringing; it glides
 over a few milliseconds, so the change does not click. `volume` is 0 to 1, and it
 returns the value to pass as `last` on the next tick.

@@ -1,4 +1,4 @@
-import { audio, clamp, setVolume, type Rng } from '@sdk';
+import { audio, audioOut, clamp, setVolume, type Rng } from '@sdk';
 
 /** Impact, in corridors per second, that knocks at full volume. */
 const CLACK_FULL = 5;
@@ -29,7 +29,7 @@ export function createBoardSound(rng: Rng): BoardSound {
     for (let i = 0; i < data.length; i++) data[i] = rng.range(-1, 1);
     master = ac.createGain();
     master.gain.value = volume * volume;
-    master.connect(ac.destination);
+    master.connect(audioOut(ac));
     heard = volume;
 
     // The rumble is one loop that always plays, silent until something rolls.
