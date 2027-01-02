@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **A way to the privacy page from the shelf.** The footer has a **Privacy**
+  link, and on a phone, where there is no footer, the header has it. In the
+  Android app it opens the copy inside the package, as Google Play asks. The
+  page now says who to write to and how to erase what Trinket remembers on
+  Android, on the website and in the desktop app on Windows. Its link back
+  goes to the shelf, and leaves nothing extra for Back to go through.
 - **Spin Art** lets you pour ink on a spinning plate. Hold to grow a pool,
   sweep out a thread or use Ribbon for two colours. Pick Ink and Ribbon
   ink 2 in the panel, or left- and right-click the swatches with Ribbon

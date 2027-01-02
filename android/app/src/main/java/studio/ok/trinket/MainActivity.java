@@ -181,10 +181,13 @@ public final class MainActivity extends Activity {
         if (saved == null || web.restoreState(saved) == null) web.loadUrl(HOME);
     }
 
-    /** A link to somewhere else opens in the browser. The app itself has no network. */
+    /**
+     * A link to somewhere else opens in the browser, and an address to write
+     * to in the mail app. The app itself has no network.
+     */
     private void openOutside(Uri address) {
         String scheme = address.getScheme();
-        if (!"https".equals(scheme) && !"http".equals(scheme)) return;
+        if (!"https".equals(scheme) && !"http".equals(scheme) && !"mailto".equals(scheme)) return;
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, address));
         } catch (ActivityNotFoundException nobody) {
