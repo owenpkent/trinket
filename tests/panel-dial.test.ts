@@ -42,8 +42,7 @@ const find = (element: Fake, label: string): Fake | undefined => {
   return undefined;
 };
 
-/** Open the panel as dials with Air set, and hand back its Air dial to work. */
-const openAir = (from: number) => {
+function stubPanel(): void {
   vi.stubGlobal('document', { createElement: fakeElement, body: {} });
   vi.stubGlobal(
     'MutationObserver',
@@ -51,6 +50,45 @@ const openAir = (from: number) => {
       observe(): void {}
     },
   );
+}
+
+describe('a dropdown in the side column', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('follows the selected value in both directions', () => {
+    stubPanel();
+    const params = createParamStore([
+      {
+        id: 'tool',
+        type: 'select',
+        label: 'Tool',
+        dropdown: true,
+        default: 'pen',
+        options: [
+          { value: 'pen', label: 'Pen' },
+          { value: 'brush', label: 'Brush' },
+        ],
+      },
+    ]);
+    const panel = createPanel(params, {
+      accent: '#fff',
+      intro: '',
+      style: 'column',
+      onStyle: () => {},
+    });
+    const menu = find(panel as unknown as Fake, 'Tool')!;
+    expect(menu.value).toBe('pen');
+    menu.value = 'brush';
+    menu.listeners.get('change')!({});
+    expect(params.get('tool')).toBe('brush');
+    params.reset();
+    expect(menu.value).toBe('pen');
+  });
+});
+
+/** Open the panel as dials with Air set, and hand back its Air dial to work. */
+const openAir = (from: number) => {
+  stubPanel();
   const params = createParamStore(cradle.controls ?? []);
   params.set('air', from);
   const panel = createPanel(params, {

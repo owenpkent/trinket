@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ToyDefinition } from '../src/sdk/types';
 import antFarm from '../src/toys/ant-farm';
 import aquarium from '../src/toys/aquarium';
+import bonsai from '../src/toys/bonsai';
 import bubbleWrap from '../src/toys/bubble-wrap';
 import clouds from '../src/toys/clouds';
 import drawingGears from '../src/toys/drawing-gears';
@@ -18,6 +19,7 @@ import murmuration from '../src/toys/murmuration';
 import newtonsCradle from '../src/toys/newtons-cradle';
 import ripplePool from '../src/toys/ripple-pool';
 import sandTable from '../src/toys/sand-table';
+import spinArt from '../src/toys/spin-art';
 import spinner from '../src/toys/spinner';
 import swirl from '../src/toys/swirl';
 import tessellation from '../src/toys/tessellation';
@@ -86,6 +88,26 @@ const cases: Case[] = [
     buttons: [LEFT],
   },
   { name: 'Spiro Gears', toy: drawingGears, at: [700, 250], way: [40, 60], buttons: [LEFT] },
+  ...[
+    'pour',
+    'ribbon',
+    'chain',
+    'lay',
+    'rake',
+    'wipe',
+    'sponge',
+    'torch',
+    'tilt',
+    'stir',
+    'twirl',
+  ].map((tool): Case => ({
+    name: `Spin Art, ${tool}`,
+    toy: spinArt,
+    settings: { tool },
+    at: [650, 390],
+    way: [60, 30],
+    buttons: tool === 'pour' ? [LEFT, RIGHT] : [LEFT],
+  })),
   { name: 'Bubble Wrap', toy: bubbleWrap, at: [500, 300], way: [200, 0], buttons: [LEFT] },
   {
     name: 'Kaleidoscope',
@@ -101,6 +123,8 @@ const cases: Case[] = [
   // Poured in the open air, where there is room for it.
   { name: 'Ant Farm', toy: antFarm, at: [500, 130], way: [60, 0], buttons: [RIGHT] },
   { name: 'Aquarium', toy: aquarium, at: [500, 300], way: [60, 0], buttons: [LEFT, RIGHT] },
+  // An empty hand: the shears, the wire and the can are picked up with a click, not dragged.
+  { name: 'Bonsai, the trunk', toy: bonsai, at: [551, 514], way: [60, 0], buttons: [LEFT] },
   { name: 'Ripple Pool', toy: ripplePool, at: [500, 300], way: [60, 0], buttons: [LEFT, RIGHT] },
   { name: 'Clouds', toy: clouds, at: [500, 300], way: [60, 0], buttons: [LEFT, RIGHT] },
   {

@@ -47,6 +47,8 @@ export interface ToggleControl extends ControlBase {
 
 export interface SelectControl extends ControlBase {
   type: 'select';
+  /** Keep a long list in a single dropdown even in the side column. */
+  dropdown?: boolean;
   options: ReadonlyArray<{ value: string; label: string }>;
   default: string;
 }

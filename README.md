@@ -80,6 +80,17 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
   </tr>
   <tr>
     <td width="50%"><img src="docs/media/tessellation-penrose.png" alt="Tessellation, as Penrose rhombs" /></td>
+    <td width="50%"><img src="docs/media/bonsai.png" alt="Bonsai: an old cherry in the summer of its thirteenth year, being watered, with one bough wired" /></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/bonsai-autumn.png" alt="Bonsai: an old maple in the autumn of its thirteenth year, in an oval pot, with the shears in the hand" /></td>
+    <td width="50%"><img src="docs/media/bonsai-winter.png" alt="Bonsai: an old pine in its thirteenth winter, green under the snow on its boughs" /></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/spin-art.png" alt="Spin Art, with ribbons of wet ink folded into curls" /></td>
+    <td width="50%"><a href="docs/media/spin-art.mp4">Watch Spin Art in motion</a> (MP4)</td>
+  </tr>
+  <tr>
     <td width="50%"><img src="docs/media/hyperflake.png" alt="Hyperflake, a snow crystal in eight dimensions" /></td>
   </tr>
 </table>
@@ -100,12 +111,14 @@ put it back. Runs as a native desktop window or in a browser tab from the same c
 | **Sand Table**      | A steel ball drifts and morphs through sand, forever. Drag to steer it, click for a new figure.          |
 | **Hourglasses**     | Brass hourglasses that turn themselves over. Set the time on a dial, click to flip, drag to turn it.     |
 | **Spiro Gears**     | Toothed gears of any shape roll round a ring and draw. Drag one in, pick a pen, click a line to edit it. |
+| **Spin Art**        | Pour wet ribbons of ink. Pull a chain through the colours, comb them with a rake or flick the rim.       |
 | **Kaleidoscope**    | Woven ribbons between mirrors. Move to draw, hold for bolder, right-drag to turn it, wheel for points.   |
 | **Tessellation**    | Tiles that always fit. Bend one edge and they all bend, or sweep to turn them, melt them, split them.    |
 | **Hyperflake**      | A snow crystal in 4, 6 or 8 dimensions. Move to turn it through them, click for another, wheel to spin.  |
 | **Liquid Light**    | Dyed oil and water over a lamp, as at a 1960s concert. Stir it, pour from a bottle, press the glass.     |
 | **Ant Farm**        | A colony digs sand between two panes. Draw a tunnel and they dig it, click to feed, right-drag to pour.  |
 | **Aquarium**        | A planted tank of tropical fish. Click to feed them, right-click to tap the glass, wheel for the lamp.   |
+| **Bonsai**          | A cherry, maple, pine or willow to keep as the years pass. Wheel to wind time on; shears, wire and can.  |
 | **Clouds**          | A sky to sculpt: wisps high up, heaps lower, mist on the hills. Hold to puff, hold on for rain.          |
 | **Murmuration**     | Thousands of starlings that fold and turn as one. They follow the cursor; click or hold to be the hawk.  |
 | **Growing Maze**    | A maze that carves itself. Drag to carve, click to pour water through it, right-drag to wall it up.      |
@@ -167,8 +180,18 @@ upright and at the side when it is turned over. The toys themselves are still ma
 for a mouse: anything a toy does with the right button, the wheel or a cursor that
 is only passing over has no finger equivalent yet.
 
+There is an Android app too, in `android/`: the same site carried inside the
+package, so it runs with no connection and asks for no permissions.
+[docs/ANDROID.md](docs/ANDROID.md) says how it is built. It has been run on the
+Android emulator, not yet on a real phone, and it is not on Google Play.
+
 Save picture, at the bottom right of every toy, saves it as a PNG with your other
-downloads.
+downloads. Record, in the bar along the top, films the toy for up to two minutes
+and saves that beside it as a video when you click it again. The video is of the
+toy alone, with no bar and no controls, and with its sound as you hear it: switch
+the speaker off and the video is silent too. Reload or close the page while it is
+recording and the browser asks first, since the video would be lost. The desktop
+app, the Android app and an upright phone do not have Record yet.
 
 If Trinket does not start and the error names a missing file or module, delete
 the `node_modules` folder and run it again for a clean install. `run.py` repairs

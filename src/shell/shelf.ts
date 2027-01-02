@@ -72,6 +72,13 @@ const PICTURES = new Map(
 
 const TAGLINE = 'A shelf of things to fiddle with. Pick one up.';
 
+/**
+ * What Trinket does with what it knows about you, which is nothing. The page
+ * goes wherever the site goes, the Android app included, where Google Play
+ * asks for it to be reachable from inside the app.
+ */
+export const PRIVACY = './privacy.html';
+
 /** The toy the shelf opens holding: the one just put back, or else the first. */
 export function heldAtFirst<T extends { id: string }>(
   toys: readonly T[],
@@ -107,6 +114,7 @@ export function renderShelf(putBack = ''): HTMLElement {
     <img class="shelf-mark" src="${markUrl}" alt="" width="40" height="40" />
     <h1 class="shelf-title">Trinket</h1>
     <p class="shelf-says">${TAGLINE}</p>
+    <a class="shelf-privacy" href="${PRIVACY}">Privacy</a>
   `;
   wrap.appendChild(header);
 
@@ -270,11 +278,21 @@ export function renderShelf(putBack = ''): HTMLElement {
     <a href="https://github.com/owenpkent/trinket#adding-a-toy" target="_blank" rel="noreferrer">
       Add your own
     </a>
+    <a href="${PRIVACY}">Privacy</a>
     <a class="shelf-credit" href="https://github.com/owenpkent/trinket" target="_blank" rel="noreferrer">
       Trinket by Owen P. Kent
     </a>
   `;
   wrap.appendChild(footer);
+
+  // Back from the privacy page has to find the shelf. At an address with no
+  // hash it would find whichever toy was played last, which by then may be one
+  // opened in another tab.
+  for (const link of wrap.querySelectorAll<HTMLAnchorElement>(`a[href="${PRIVACY}"]`)) {
+    link.addEventListener('click', () => {
+      if (window.location.hash === '') window.history.replaceState(null, '', '#/');
+    });
+  }
 
   return wrap;
 }

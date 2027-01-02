@@ -24,6 +24,101 @@ All notable changes to this project are documented here. The format follows
   first toy to draw geometry of its own on the graphics chip: one strip for
   each of up to 41,000 segments, placed there for the view of the moment. It
   makes no sound.
+- **Record**: a button in the bar of every toy films it. Click it, play,
+  and click it again: the video is saved with your other downloads, as an
+  MP4 where the browser can make one and a WebM where it cannot. It shows
+  the toy alone, without the bar, the controls or the buttons, at 30 frames
+  a second, with the toy's sound as it is heard: what the speaker in the bar
+  silences is silent in the video too. A recording stops and saves itself after two
+  minutes, when the toy changes size (the window, or Hide controls) and when
+  you go back to the shelf, and it waits while the window is hidden. Reload
+  or close the page while it records and the browser asks first, since that
+  would lose the video. A canvas of an odd width or height is recorded
+  one pixel smaller, at an even size: given an odd one, a graphics card's
+  encoder drops the first frames, up to 0.8 seconds of them, and the picture
+  then runs that far ahead of the sound. If the sound will not start within a second the
+  video is made without it, and the toy stays quiet until it is done, so
+  that the video is still what was heard. The
+  Android app does not have the button yet, since it can keep a picture but
+  not a video. Neither does the desktop app, whose window closes without
+  asking and would take a recording with it, nor an upright phone, whose bar
+  has no room.
+- **`audioOut(ac)`** in the SDK: where a toy's sound goes. It is what the
+  speaker in the bar silences and what a video listens to.
+- **A way to the privacy page from the shelf.** The footer has a **Privacy**
+  link, and on a phone, where there is no footer, the header has it. In the
+  Android app it opens the copy inside the package, as Google Play asks. The
+  page now says who to write to and how to erase what Trinket remembers on
+  Android, on the website and in the desktop app on Windows. Its link back
+  goes to the shelf, and leaves nothing extra for Back to go through.
+- **Spin Art** lets you pour ink on a spinning plate. Hold to grow a pool,
+  sweep out a thread or use Ribbon for two colours. Pick Ink and Ribbon
+  ink 2 in the panel, or left- and right-click the swatches with Ribbon
+  selected. Roll the wheel to change the first ink without switching
+  tools, or roll it over the rim to change speed. The controls start
+  along the bottom. The plate coasts to a stop and builds speed when
+  restarted. A cyan arc shows its speed. Grab the rim to brake or flick
+  it to throw paint.
+  Loose chain picks up colour from the plate. Lay chain pauses the plate
+  and dips up to 64 beads in the selected ink. Draw an S, release and
+  move the middle beads to reshape the loop. Changing the ink dips a
+  resting loop again. Pull either cyan end more than one link and let go.
+  The rest of the chain slips through that point, drawing fine fans of
+  colour before the plate starts up again. Rake draws seven grooves,
+  Stir folds a patch and Twirl winds it up. Marble keeps the colours
+  drifting while the plate spins.
+  Tilt pulls ink straight towards the pointer. Hold twice as far from the
+  centre for twice the pull. Set Runniness to zero to keep fine lines.
+  Tap Sponge on the plate to print the selected ink. A longer press fills
+  in more of the texture. Drag the sponge through wet colours to pick
+  them up and leave a speckled trail that fades as the sponge empties.
+  The sponge still wipes up splashes on the worktop. Use Squeegee or a
+  right-drag to clear a path through the paint.
+  Pass Torch over a finished pour to open cells of nearby colour. A quick
+  sweep makes tiny cells. Pause to grow larger ones. They stay in the wet
+  paint and move with it. Clean plate clears both surfaces at once.
+  Save picture keeps the painted disc at 1600 by 1600 pixels with transparent
+  corners. The fluid simulation uses WebGL2 and floating-point textures.
+- **An Android app.** The site, carried inside the package and shown in a web
+  view, for Android 10 and later. It asks for no permissions and never goes to
+  the network. Back goes from a toy to the shelf, **Save picture** puts the
+  PNG in `Pictures/Trinket`, and turning the phone over does not start a toy
+  again. It is in `android/`, and [docs/ANDROID.md](docs/ANDROID.md) says how
+  it is built and signed. Run on the Android emulator, not yet on a real phone.
+- **Bonsai**: a little tree to keep as the years go by, in a glazed pot
+  before a round window. Time passes on its own: a year is eighty seconds,
+  the seasons turn, the tree puts on a flush of growth in spring and next to
+  none in winter, and a tag on the wall counts its years. The wheel winds
+  time on, a season to the notch, as a time-lapse, and choosing a season
+  winds on to it. **Time** sets how fast the years go, and at nothing time
+  waits for the wheel. It opens as an old tree, in its thirteenth year, and
+  **New tree** plants a seedling to raise from the soil. A tree looks its
+  age: over ten years the bark furrows, the foot spreads into roots over the
+  soil with moss between them, and a dead snag bleaches on the trunk. There
+  are four kinds: a cherry that blossoms, a low wide maple with leaves like
+  hands and the reddest autumn, a pine with level pads of needles that stays
+  green under the snow, and a willow whose long twigs hang. No two trees are
+  alike, and each stands in a tray, an oval, a bowl or a tall pot, each with
+  a glaze of its own. Its tools stand on the table: a pair of shears, a coil
+  of copper wire and a watering can. Click one to pick it up, click the tree
+  to use it, and click the table to put it down (another tool, or the other
+  button, does as well). An empty hand cuts nothing: a drag bends the limb it
+  holds, a twig at once and a trunk in a long curve, and bare wood springs
+  back when it is let go. It takes wire to shape a tree: a click with the
+  coil winds wire along a limb, a drag with it binds the limb as it bends,
+  and bound wood stays where any hand puts it. Once the tree has grown into
+  its new shape, in a year or so, the wire comes off by itself. Taken off
+  sooner, with another click of the coil, the wood springs back. The shears
+  cut where they click: what is beyond falls in one piece, and the stub buds
+  again in a hurry. Swept through the leaves, they trim those. The can is
+  carried upright and pours while the button is held. A watered tree grows
+  several times as fast as one in dry soil, whose leaves hang, and nothing
+  dies of it. A ring, a line or a glow on the wood shows what the next press
+  would take hold of, cut or bind, and the cursor shows what the hand would
+  do. **Undo** takes back the last cut, wire or bend, eight deep. Left alone
+  a tree does not stay as it was trained: twigs grow on and old wood buds,
+  year after year. Cut at the foot, the whole tree comes down and a new one
+  grows on the old stump.
 - **Swirl**: a slow spiral in a porthole, drawing inward. Look into the middle,
   then click: it stops dead, and the still picture seems to swirl on. Drag
   turns it, a throw coasts back to its own pace, and the wheel winds the arms
@@ -279,6 +374,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- A toy connects its sound to `audioOut(ac)` and no longer to
+  `ac.destination`, which a video cannot hear. Bubble Wrap, Newton's Cradle,
+  Marble Maze and the click of a knob have been moved over, and a test fails
+  if a toy goes straight to the speakers.
 - **License**: Trinket is now under the Apache License 2.0 instead of MIT. It is
   as free to use as before. The new `NOTICE` file carries the credit, and anyone
   passing on Trinket or something built from it has to keep that credit with it.

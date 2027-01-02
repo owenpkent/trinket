@@ -83,6 +83,9 @@ export function runToy(
           // A real canvas throws for this one, and the host then stops the toy.
           if ((key === 'arc' && Number(args[2]) < 0) || (key === 'ellipse' && Number(args[2]) < 0))
             throw new RangeError(`${key} with a negative radius: ${print(args[2])}`);
+          // readPixels writes into its last argument. Printing a full-size
+          // export would turn millions of unfilled bytes into a string.
+          if (key === 'readPixels') args.pop();
           calls?.push(`${key}(${args.map(print).join()})`);
           return null;
         };
