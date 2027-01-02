@@ -13,7 +13,12 @@ a web view. It lives in `android/`, and it is one small class:
   picture goes through the media store, which needs no permission from
   Android 10 on.
 - **What the app adds to the site.** Back goes from a toy to the shelf, and
-  from the shelf out of the app. A link to somewhere else opens in the browser.
+  from the shelf out of the app. A link to somewhere else opens in the browser,
+  and a mail address in the mail app.
+- **The privacy page is inside the app.** Google Play asks for the policy to be
+  reachable from the app as well as from the store listing. **Privacy**, in the
+  shelf's header on a phone, opens `privacy.html` from the package. Back
+  returns to the shelf.
   **Save picture** writes the PNG to `Pictures/Trinket`, under the name the
   site would have given the download. Turning the phone over does not start
   the toy again, and a toy stops while the app is out of sight.
@@ -87,10 +92,16 @@ Not checked:
 
 - A real phone, and any Android before 16. Back on Android 10 to 12 goes
   through older code than the emulator ran.
-- A link out of the app. The phone layout of the shelf does not show one.
+- **Privacy** in the app by this project's own hand. `npm run phone` checks it
+  in a browser at a phone's size: two visits and back, then one Back leaves.
+  A reviewer ran the page, Back and the mail address in the app on an
+  Android 16 emulator, before **Back to Trinket** was changed to go back a
+  step where the shelf is the page behind it.
 - That a toy's sound stops when the app is out of sight.
-- A signed release bundle: the bundle builds, but there is no upload key yet.
+- A signed release bundle on a phone: it builds and its signature verifies,
+  and it has not been installed anywhere.
 
 To check on a phone: install `app-debug.apk`, open a toy, press **Save
 picture** and look for it in the gallery, press Back twice, and turn the phone
-over with a toy running.
+over with a toy running. Then press **Privacy** on the shelf, read to the end,
+and press Back.
